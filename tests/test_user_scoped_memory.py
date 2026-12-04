@@ -9,6 +9,7 @@ These tests exercise the isolation contract without a graph or an LLM:
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
@@ -135,3 +136,47 @@ def test_agent_scope_keeps_the_single_bound_service() -> None:
 
     assert ("recall", "hello") in agent_svc.calls
     assert ("capture", "ignored") in agent_svc.calls
+
+
+def test_capture_writes_are_serialized_per_service() -> None:
+    """Two experts capturing into one account store must not write concurrently."""
+    import threading
+
+    active = 0
+    max_active = 0
+    guard = threading.Lock()
+
+    class SlowService(StubService):
+        def capture_turn(self, **kwargs: Any) -> None:
+            nonlocal active, max_active
+            with guard:
+                active += 1
+                max_active = max(max_active, active)
+            time.sleep(0.05)
+            with guard:
+                active -= 1
+            super().capture_turn(**kwargs)
+
+    service = SlowService("alice")
+    mw = MemoryMiddleware(
+        service=service,
+        jsonl_enabled=False,
+        extract_idle_seconds=0.0,
+        extract_interval_seconds=0.0,
+    )
+    runtime = Runtime({"thread_id": "t1", "session_id": "t1", "user": "1"})
+
+    # Two turns racing on the same store (as two experts would).
+    threads = [threading.Thread(target=_turn, args=(mw, "1", f"t{i}")) for i in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    # Capture runs on background workers; wait for them before asserting.
+    drained = threading.Event()
+    mw.shutdown(on_idle=drained.set)
+    assert drained.wait(2), "background capture did not drain"
+
+    assert max_active == 1, f"captures overlapped: {max_active}"
+    assert len([c for c in service.calls if c[0] == "capture"]) == 2

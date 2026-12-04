@@ -60,10 +60,49 @@ _MANUAL_REVIEW_BATCH = 20
 # The memory tools read this to stay in the same store as recall/capture.
 _TURN_SERVICE: ContextVar[Any | None] = ContextVar("octop_memory_turn_service", default=None)
 
+# One writer per memory store. In user scope several experts capture into the
+# same account store concurrently; serializing capture/extract per service
+# keeps SQLite/WAL from busy-looping and keeps atom writes consistent.
+_SERVICE_WRITE_LOCKS: "weakref.WeakKeyDictionary[Any, threading.RLock]" = weakref.WeakKeyDictionary()
+_SERVICE_WRITE_LOCKS_GUARD = threading.Lock()
+_SERVICE_WRITE_LOCK_ATTR = "_octop_memory_write_lock"
+
 
 def current_memory_service() -> Any | None:
     """Service for the current turn (``None`` when memory is disabled)."""
     return _TURN_SERVICE.get()
+
+
+def service_write_lock(service: Any) -> threading.RLock:
+    """Per-service write lock (shared by capture and extraction).
+
+    Stored on the service itself when possible so unhashable wrappers work too;
+    falls back to a weak registry keyed by identity.
+    """
+    lock = getattr(service, _SERVICE_WRITE_LOCK_ATTR, None)
+    if isinstance(lock, type(threading.RLock())):
+        return lock
+    with _SERVICE_WRITE_LOCKS_GUARD:
+        lock = getattr(service, _SERVICE_WRITE_LOCK_ATTR, None)
+        if isinstance(lock, type(threading.RLock())):
+            return lock
+        lock = threading.RLock()
+        try:
+            setattr(service, _SERVICE_WRITE_LOCK_ATTR, lock)
+            return lock
+        except (AttributeError, TypeError):
+            pass
+        try:
+            existing = _SERVICE_WRITE_LOCKS.get(service)
+        except TypeError:
+            existing = None
+        if existing is None:
+            existing = lock
+            try:
+                _SERVICE_WRITE_LOCKS[service] = existing
+            except TypeError:  # pragma: no cover - unhashable and immutable
+                return lock
+        return existing
 
 
 def _review_pending_manual_documents(service: Any) -> None:
@@ -688,12 +727,13 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
                     promote,
                     regen_pages,
                 )
-                result = service.extract(
-                    session_id,
-                    incremental=incremental,
-                    promote=promote,
-                    regen_pages=regen_pages,
-                )
+                with service_write_lock(service):
+                    result = service.extract(
+                        session_id,
+                        incremental=incremental,
+                        promote=promote,
+                        regen_pages=regen_pages,
+                    )
                 result_dict = result if isinstance(result, dict) else None
                 failure_reason = result_dict.get("failure_reason") if result_dict else None
                 if failure_reason:
@@ -792,13 +832,14 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
                 len(user_text or ""),
                 len(assistant_text or ""),
             )
-            service.capture_turn(
-                user=user_text,
-                assistant=assistant_text,
-                session_id=session_id,
-                thread_id=thread_id,
-                user_id=user_id,
-            )
+            with service_write_lock(service):
+                service.capture_turn(
+                    user=user_text,
+                    assistant=assistant_text,
+                    session_id=session_id,
+                    thread_id=thread_id,
+                    user_id=user_id,
+                )
 
         self._submit_background(_run, label="capture")
 
