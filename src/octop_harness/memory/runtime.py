@@ -70,24 +70,34 @@ class MemoryRuntime:
         self._closed = False
         # Retired middleware can still have accepted work using this memory.
         self._live_middlewares: set[MemoryMiddleware] = set()
+        # Ownership scope: "agent" (one store per agent) or "user" (one store
+        # per speaking user; the agent itself holds no memory).
+        self._scope = str(getattr(config, "memory_scope", "agent") or "agent").strip().lower()
+        self._user_services: dict[str, MemoryService] = {}
+        self._user_services_lock = threading.RLock()
 
         if config.memory_enabled:
-            self._memory = self._build_memory()
+            if self._scope != "user":
+                self._memory = self._build_memory()
             self._llm_client = self._build_llm_client() if config.memory_aux_model_enabled else None
-            self._service = MemoryService(
-                self._memory,
-                llm=self._llm_client,
-                config=_extraction_service_config(config),
-                host="octop-harness",
-                manual_documents_provider=(
-                    lambda: {
-                        name: (workspace.download_bytes(name) or b"").decode("utf-8")
-                        for name in ("USER.md", "MEMORY.md")
-                    }
+            if self._scope == "user":
+                # No per-agent store: services are created lazily per user.
+                self._service = None
+            else:
+                self._service = MemoryService(
+                    self._memory,
+                    llm=self._llm_client,
+                    config=_extraction_service_config(config),
+                    host="octop-harness",
+                    manual_documents_provider=(
+                        lambda: {
+                            name: (workspace.download_bytes(name) or b"").decode("utf-8")
+                            for name in ("USER.md", "MEMORY.md")
+                        }
+                    )
+                    if workspace is not None
+                    else None,
                 )
-                if workspace is not None
-                else None,
-            )
 
     @property
     def memory(self) -> Any | None:
@@ -104,8 +114,86 @@ class MemoryRuntime:
         """The cached middleware instance, once built for the graph."""
         return self._middleware
 
+    @property
+    def memory_scope(self) -> str:
+        """``"agent"`` (per-agent store) or ``"user"`` (per speaking user)."""
+        return self._scope
+
+    def service_for_user(self, user_id: str | None) -> MemoryService | None:
+        """Resolve the ``MemoryService`` for one speaking user.
+
+        Agent scope returns the single bound service. User scope returns a
+        lazily created per-user service (``user_<id>`` namespace). A missing
+        user id is **fail-closed**: ``None`` means the turn gets no memory at
+        all — never fall back to another user or to a shared store.
+        """
+        if self._scope != "user":
+            return self._service
+        key = str(user_id or "").strip()
+        if not key:
+            return None
+        if self._closed:
+            return None
+        with self._user_services_lock:
+            cached = self._user_services.get(key)
+            if cached is not None:
+                return cached
+            service = self._build_user_service(key)
+            if service is not None:
+                self._user_services[key] = service
+            return service
+
+    def _build_user_service(self, user_id: str) -> MemoryService | None:
+        """Create one user's ``MemoryService`` (store isolated by namespace/path)."""
+        cfg = self._config
+        prefix = str(getattr(cfg, "memory_user_namespace_prefix", "user_") or "user_")
+        namespace = f"{prefix}{user_id}"
+        spec = cfg.memory_backend
+        backend_type = "sqlite"
+        backend_config: dict[str, Any] | None = None
+        if isinstance(spec, str):
+            backend_type = spec
+            backend_config = dict(cfg.memory_backend_config or {})
+        elif isinstance(spec, dict):
+            backend_type = str(spec.get("type", "sqlite"))
+            backend_config = {str(k): v for k, v in spec.items() if k != "type"}
+        else:
+            # A pre-built backend instance is per-agent by construction and
+            # cannot be re-scoped per user.
+            logger.warning(
+                "memory_scope=user ignores a pre-built memory_backend instance; memory disabled"
+            )
+            return None
+        if backend_type == "sqlite":
+            root = getattr(cfg, "memory_user_store_dir", None)
+            if root is None:
+                logger.warning("memory_scope=user requires memory_user_store_dir; memory disabled")
+                return None
+            db_dir = Path(root).expanduser().joinpath(user_id)
+            try:
+                db_dir.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                logger.warning("cannot create user memory dir %s", db_dir, exc_info=True)
+                return None
+            backend_config = {**(backend_config or {}), "db_path": str(db_dir / "memory.sqlite")}
+        try:
+            memory = Memory(namespace=namespace, backend=backend_type, backend_config=backend_config)
+        except Exception:  # pragma: no cover - misconfigured backend
+            logger.warning("cannot open user memory store %s", namespace, exc_info=True)
+            return None
+        return MemoryService(
+            memory,
+            llm=self._llm_client,
+            config=_extraction_service_config(cfg),
+            host="octop-harness",
+            manual_documents_provider=None,
+        )
+
     def build_tools(self) -> list[Any]:
-        """Return service-backed memory tools for the agent tool list."""
+        """Return memory tools for the agent tool list."""
+        if self._scope == "user":
+            # Tools resolve the current turn's user at call time.
+            return list(build_memory_tools(None, resolve_service=self.service_for_user))
         if self._service is None:
             return []
         return list(build_memory_tools(self._service))
@@ -132,7 +220,8 @@ class MemoryRuntime:
     def _build_middleware(self) -> MemoryMiddleware | None:
         cfg = self._config
         service = self._service
-        if service is None and not cfg.session_log_enabled:
+        user_scope = self._scope == "user"
+        if service is None and not user_scope and not cfg.session_log_enabled:
             return None
 
         jsonl_active = cfg.session_log_enabled and (service is None or cfg.memory_jsonl_enabled)
@@ -157,9 +246,11 @@ class MemoryRuntime:
         on_chat_model = self._llm_client.set_current_model if self._llm_client is not None else None
         # Slimming is host-scheduled (ADR-027). Default on when MemoryService
         # is bound; one-shot MemoryMiddleware() elsewhere stays off (0).
-        maintenance_interval = 3600.0 if service is not None else 0.0
+        # User scope has no per-agent service, so slimming stays host-scheduled.
+        maintenance_interval = 3600.0 if service is not None and not user_scope else 0.0
         kwargs: dict[str, Any] = {
             "service": service,
+            "service_resolver": self.service_for_user if user_scope else None,
             "recall_inject_enabled": cfg.memory_recall_inject_enabled,
             "capture_enabled": cfg.memory_capture_enabled,
             "extract_idle_seconds": extract_idle_seconds,
@@ -214,7 +305,7 @@ class MemoryRuntime:
         """Trigger MemoryService extraction for a finished logical session."""
         if not self._config.memory_extract_on_session_end:
             return
-        if self._service is None:
+        if self._service is None and self._scope != "user":
             return
         middleware = self._middleware
         if middleware is None:
@@ -242,6 +333,12 @@ class MemoryRuntime:
             self._middleware = None
             self._middleware_kwargs = None
             self._llm_client = None
+            with self._user_services_lock:
+                user_services = list(self._user_services.values())
+                self._user_services.clear()
+
+        for service in user_services:
+            _close_service(service)
 
         def release_memory() -> None:
             if key is not None:
@@ -350,6 +447,16 @@ def _extraction_service_config(config: HarnessAgentConfig) -> dict[str, Any] | N
     if config.memory_extract_max_tokens is None:
         return None
     return {"extraction": {"max_tokens": config.memory_extract_max_tokens}}
+
+
+def _close_service(service: Any) -> None:
+    """Best-effort close for a per-user service (memory package has no close())."""
+    for target in (service, getattr(service, "memory", None)):
+        closer = getattr(target, "close", None)
+        if callable(closer):
+            with contextlib.suppress(Exception):
+                closer()
+            return
 
 
 __all__ = ["MemoryRuntime"]

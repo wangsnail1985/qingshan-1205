@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
 from langchain_core.tools import StructuredTool, tool
@@ -35,7 +36,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def build_memory_tools(service: MemoryService) -> list[StructuredTool]:
+def build_memory_tools(
+    service: MemoryService | None,
+    *,
+    resolve_service: Callable[[], MemoryService | None] | None = None,
+) -> list[StructuredTool]:
     """Build :class:`MemoryService`-backed LLM tools.
 
     Exposes recall and explicit persistence tools:
@@ -50,12 +55,29 @@ def build_memory_tools(service: MemoryService) -> list[StructuredTool]:
       service, independently of the user-maintained ``MEMORY.md``.
 
     Args:
-        service: A :class:`MemoryService` to bind the tools to.
+        service: A :class:`MemoryService` to bind the tools to. ``None`` is
+            allowed together with *resolve_service* for user-scoped memory,
+            where the store is chosen per turn.
+        resolve_service: Optional zero-arg callable returning the service for
+            the current turn. When set it takes precedence over *service*;
+            ``None`` means "memory unavailable for this turn" (fail-closed).
     """
-    save_parameters = inspect.signature(service.save).parameters
-    supports_kind = "kind" in save_parameters or any(
-        parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in save_parameters.values()
-    )
+    if service is None and resolve_service is None:
+        return []
+
+    def _current_service() -> MemoryService | None:
+        if resolve_service is not None:
+            return resolve_service()
+        return service
+
+    if service is not None:
+        save_parameters = inspect.signature(service.save).parameters
+        supports_kind = "kind" in save_parameters or any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in save_parameters.values()
+        )
+    else:
+        # Bound at call time; current octop-memory supports kind=.
+        supports_kind = True
 
     @tool
     def memory_search(query: str, max_results: int = 5) -> str:
@@ -69,8 +91,11 @@ def build_memory_tools(service: MemoryService) -> list[StructuredTool]:
             query: Natural-language search query.
             max_results: Cap on returned hits (default 5, max ~20).
         """
+        target = _current_service()
+        if target is None:
+            return "No matching memory entries. (memory_unavailable)"
         try:
-            result = service.search(query, max_results=max_results)
+            result = target.search(query, max_results=max_results)
         except Exception as exc:  # pragma: no cover - storage / ranker / model fault; pylint: disable=broad-except
             logger.warning("memory_search failed: %s", exc, exc_info=True)
             return f"memory_search failed: {exc.__class__.__name__}"
@@ -101,8 +126,11 @@ def build_memory_tools(service: MemoryService) -> list[StructuredTool]:
             start: Optional 1-based line number to start at.
             lines: Optional number of lines to return.
         """
+        target = _current_service()
+        if target is None:
+            return "memory_get unavailable: memory is disabled for this turn"
         try:
-            result = service.get(path, start=start, lines=lines)
+            result = target.get(path, start=start, lines=lines)
         except Exception as exc:  # pragma: no cover - storage / IO fault; pylint: disable=broad-except
             logger.warning("memory_get failed: %s", exc, exc_info=True)
             return f"memory_get failed: {exc.__class__.__name__}"
@@ -140,13 +168,16 @@ def build_memory_tools(service: MemoryService) -> list[StructuredTool]:
         """
         if not content.strip():
             return "memory_save failed: content is empty"
+        target = _current_service()
+        if target is None:
+            return "memory_save unavailable: memory is disabled for this turn"
         if kind != "Fact" and not supports_kind:
             return "memory_save failed: upgrade octop-memory to a version supporting MemoryService.save(kind=...)"
         try:
             if kind == "Fact":
-                service.save(content.strip(), topic=topic)
+                target.save(content.strip(), topic=topic)
             else:
-                service.save(content.strip(), topic=topic, kind=kind)
+                target.save(content.strip(), topic=topic, kind=kind)
         except Exception as exc:  # pragma: no cover - fail softly at the tool boundary; pylint: disable=broad-except
             logger.warning("memory_save failed: %s", exc, exc_info=True)
             return f"memory_save failed: {exc.__class__.__name__}"

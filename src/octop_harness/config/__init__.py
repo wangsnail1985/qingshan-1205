@@ -820,6 +820,16 @@ class HarnessAgentConfig:
     # use ``self.name`` so each agent gets its own isolated memory partition
     # by default (decision A: per-agent isolation).
     memory_namespace: str | None = None
+    # Ownership scope. ``"agent"`` (default) keeps one store per agent.
+    # ``"user"`` gives every *speaking user* their own store; the agent holds
+    # no memory of its own and only reads the current user's store. Per-turn
+    # user identity comes from ``RunnableConfig.configurable["user"]``.
+    memory_scope: Literal["agent", "user"] = "agent"
+    # Root directory for per-user stores when ``memory_scope="user"``:
+    # ``{root}/{user_id}/memory.sqlite`` for the default sqlite backend.
+    memory_user_store_dir: str | Path | None = None
+    # Namespace prefix for per-user stores (``user_<id>`` by default).
+    memory_user_namespace_prefix: str = "user_"
     # Auxiliary model (extractor / promotion / page regen). ``False`` → run
     # MemoryService without an LLM; capture + raw FTS recall still work,
     # extraction degrades to ``failure_reason``.
@@ -1146,6 +1156,11 @@ class HarnessAgentConfig:
             "memory_jsonl_enabled": self.memory_jsonl_enabled,
             "memory_jsonl_dir": _path_to_str(self.memory_jsonl_dir) if self.memory_jsonl_dir else None,
             "memory_namespace": self.memory_namespace,
+            "memory_scope": self.memory_scope,
+            "memory_user_store_dir": (
+                _path_to_str(self.memory_user_store_dir) if self.memory_user_store_dir else None
+            ),
+            "memory_user_namespace_prefix": self.memory_user_namespace_prefix,
             "memory_aux_model_enabled": self.memory_aux_model_enabled,
             "memory_aux_light_model": self.memory_aux_light_model,
             "memory_aux_heavy_model": self.memory_aux_heavy_model,
