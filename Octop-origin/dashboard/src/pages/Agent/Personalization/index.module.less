@@ -1,0 +1,117 @@
+.panels {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  flex-direction: column;
+  display: flex;
+}
+
+/* 专家栏行:左下拉选专家,其后紧跟页签或工具栏控件(不折叠、与下拉对齐) */
+.agentBarRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+
+/* 本 fork 的 antd 前缀是 octop-;页签组件不参与压缩,避免溢出折叠 */
+.agentBarRow > :global(.octop-tabs) {
+  flex: none;
+  height: 30px; /* 与专家下拉等高 */
+  margin-bottom: 0;
+}
+
+/* 专家选择器容器默认 width:100%,会把页签挤到最右;改回内容宽度,页签紧随其后 */
+.agentBarRow > :first-child {
+  width: auto;
+}
+
+/* 创建/导入技能按钮:整体靠右,导入在创建左侧 */
+.skillActionBtn,
+.skillActionBtnPrimary {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--fn-radius-md, 8px);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.skillActionBtn {
+  border: 1px solid var(--fn-color-brand);
+  background: var(--fn-color-brand-bg, rgba(232, 93, 117, 0.08));
+  color: var(--fn-color-brand);
+  margin-left: auto;
+}
+
+.skillActionBtnPrimary {
+  border: 1px solid var(--fn-color-brand);
+  background: var(--fn-color-brand);
+  color: #fff;
+}
+
+/* nav/wrap/list 三层撑满 30px 并垂直居中(antd nav 本身是 flex) */
+.agentBarRow > :global(.octop-tabs .octop-tabs-nav),
+.agentBarRow > :global(.octop-tabs .octop-tabs-nav .octop-tabs-nav-wrap),
+.agentBarRow
+  > :global(
+    .octop-tabs .octop-tabs-nav .octop-tabs-nav-wrap .octop-tabs-nav-list
+  ) {
+  height: 100%;
+  align-items: center;
+}
+
+/* 四段类名压过 antd css-in-js 的三段同名规则;页签无上下留白,文字与下拉文字同中线 */
+.agentBarRow
+  > :global(
+    .octop-tabs
+      .octop-tabs-nav
+      .octop-tabs-nav-wrap
+      .octop-tabs-nav-list
+      .octop-tabs-tab
+  ) {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  font-size: 13px;
+}
+
+/* 空 Tabs 无内容,内容占位会把页签顶高、与左侧下拉错位 */
+.agentBarRow > :global(.octop-tabs) .octop-tabs-content-holder {
+  display: none;
+}
+
+/* 去掉激活页签底部的墨条线(四段类名压过 antd 同权重规则,注入顺序不再影响) */
+.agentBarRow > :global(.octop-tabs .octop-tabs-nav .octop-tabs-ink-bar) {
+  display: none !important;
+}
+
+/* 去掉整条页签基线(antd nav::before 的全宽 border-bottom 长横线) */
+.agentBarRow > :global(.octop-tabs .octop-tabs-nav)::before {
+  display: none;
+}
+
+/* 子智能体专家栏搜索框:与下拉等高,窄屏允许弹性收缩 */
+.agentBarSearch {
+  flex: 0 1 240px;
+  min-width: 140px;
+  height: 30px;
+}

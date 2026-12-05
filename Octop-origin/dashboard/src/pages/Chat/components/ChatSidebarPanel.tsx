@@ -1,0 +1,163 @@
+import type { RefObject } from "react";
+import { useTranslation } from "react-i18next";
+import cx from "classnames";
+import SessionList from "./SessionList";
+import MinimalAgentSessionNav from "./MinimalAgentSessionNav";
+import type { Session } from "../hooks/useSessions";
+import type { OctopAgent } from "../../../context/AgentContext";
+import RailEdgeControl from "../../../components/RailEdgeControl";
+import styles from "../index.module.less";
+
+interface ChatSidebarPanelProps {
+  isMobile: boolean;
+  sidebarOpen: boolean;
+  sidebarWidth: number;
+  isSidebarResizing?: boolean;
+  sidebarElRef?: RefObject<HTMLDivElement>;
+  agents: OctopAgent[];
+  sessions: Session[];
+  activeThreadId: string | null;
+  resolvedAgentId: string | null | undefined;
+  sessionsHasMore: boolean;
+  sessionsLoadingMore: boolean;
+  onLoadMoreSessions: () => void;
+  onSelectSession: (sessionId: string, agentId: string) => void;
+  /** Scope-dropdown pick of a different expert → point the chat pane at it. */
+  onPickAgent?: (agentId: string) => void;
+  onDeleteSession: (
+    id: string,
+    compact: boolean,
+  ) => void | Promise<boolean | null | void>;
+  onRenameSession: (id: string, name: string) => void;
+  onPinSession: (id: string, pinned: boolean) => void;
+  onForkSession: (id: string, agentId?: string | null) => void;
+  forkDisabled?: boolean;
+  forkDisabledHint?: string;
+  onSidebarOpenChange: (open: boolean) => void;
+  onSidebarResizeStart: (e: React.PointerEvent) => void;
+  /** Mounted in MainLayout left rail (between app nav and content). */
+  layoutRail?: boolean;
+  /**
+   * Minimal layout: render SessionList only inside the nav "records" pane
+   * (no second rail chrome / mobile overlay).
+   */
+  navEmbedded?: boolean;
+}
+
+export default function ChatSidebarPanel({
+  isMobile,
+  sidebarOpen,
+  sidebarWidth,
+  isSidebarResizing = false,
+  sidebarElRef,
+  agents,
+  sessions,
+  activeThreadId,
+  resolvedAgentId,
+  sessionsHasMore,
+  sessionsLoadingMore,
+  onLoadMoreSessions,
+  onSelectSession,
+  onPickAgent,
+  onDeleteSession,
+  onRenameSession,
+  onPinSession,
+  onForkSession,
+  forkDisabled,
+  forkDisabledHint,
+  onSidebarOpenChange,
+  onSidebarResizeStart,
+  layoutRail = false,
+  navEmbedded = false,
+}: ChatSidebarPanelProps) {
+  const { t } = useTranslation();
+
+  const sessionList = navEmbedded ? (
+    <MinimalAgentSessionNav
+      agents={agents}
+      activeId={activeThreadId}
+      activeAgentId={resolvedAgentId ?? null}
+      activeSessions={sessions}
+      onSelect={onSelectSession}
+      onPickAgent={onPickAgent}
+      onDeleteActive={onDeleteSession}
+      onRenameActive={onRenameSession}
+      onPinActive={onPinSession}
+      onFork={onForkSession}
+      activeForkDisabled={forkDisabled}
+      activeForkDisabledHint={forkDisabledHint}
+    />
+  ) : (
+    <SessionList
+      agents={agents}
+      sessions={sessions}
+      activeId={activeThreadId}
+      activeAgentId={resolvedAgentId ?? null}
+      hasMore={sessionsHasMore}
+      loadingMore={sessionsLoadingMore}
+      onLoadMore={onLoadMoreSessions}
+      onSelect={onSelectSession}
+      onPickAgent={onPickAgent}
+      onDelete={onDeleteSession}
+      onRename={onRenameSession}
+      onPin={onPinSession}
+      onFork={onForkSession}
+      activeForkDisabled={forkDisabled}
+      activeForkDisabledHint={forkDisabledHint}
+    />
+  );
+
+  if (navEmbedded) {
+    return (
+      <div className={styles.sidebarNavEmbedded} data-testid="chat-nav-records">
+        {sessionList}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cx(
+        styles.sidebarWrapper,
+        layoutRail && styles.sidebarWrapperLayoutRail,
+        !isMobile && !sidebarOpen && styles.sidebarWrapperCollapsed,
+      )}
+    >
+      {isMobile && sidebarOpen && (
+        <div
+          className={styles.overlay}
+          onClick={() => onSidebarOpenChange(false)}
+        />
+      )}
+
+      <div
+        ref={sidebarElRef}
+        className={cx(
+          styles.sidebar,
+          sidebarOpen && styles.sidebarOpen,
+          isSidebarResizing && styles.sidebarResizing,
+        )}
+        style={
+          !isMobile && sidebarOpen
+            ? { width: sidebarWidth, minWidth: sidebarWidth }
+            : undefined
+        }
+      >
+        {sessionList}
+      </div>
+
+      {!isMobile && sidebarOpen && (
+        <RailEdgeControl
+          expanded
+          side="end"
+          showLine
+          showToggle={false}
+          placement="center"
+          className={styles.chatRailEdgeOpen}
+          onResizeStart={onSidebarResizeStart}
+          resizeLabel={t("chat.resizeSidebar", "调整侧栏宽度")}
+        />
+      )}
+    </div>
+  );
+}
