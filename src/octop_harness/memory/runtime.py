@@ -119,6 +119,31 @@ class MemoryRuntime:
         """``"agent"`` (per-agent store) or ``"user"`` (per speaking user)."""
         return self._scope
 
+    def _user_manual_docs_from_configurable(
+        self, configurable: dict[str, Any] | None
+    ) -> dict[str, str]:
+        """Middleware resolver form: read the speaker's docs from run config."""
+        raw = (configurable or {}).get("user")
+        user_id = str(raw).strip() if raw is not None else ""
+        return self._user_manual_docs(user_id)
+
+    def _user_manual_docs(self, user_id: str) -> dict[str, str]:
+        """Read USER.md / MEMORY.md from this user's store directory."""
+        raw = str(user_id or "").strip()
+        root = getattr(self._config, "memory_user_store_dir", None)
+        if not raw or not root:
+            return {}
+        base = Path(root).expanduser() / raw
+        docs: dict[str, str] = {}
+        for name in ("USER.md", "MEMORY.md"):
+            doc_file = base / name
+            try:
+                if doc_file.exists():
+                    docs[name] = doc_file.read_text(encoding="utf-8")
+            except OSError:
+                logger.debug("cannot read user doc %s", doc_file, exc_info=True)
+        return docs
+
     def service_for_user(self, user_id: str | None) -> MemoryService | None:
         """Resolve the ``MemoryService`` for one speaking user.
 
@@ -186,7 +211,7 @@ class MemoryRuntime:
             llm=self._llm_client,
             config=_extraction_service_config(cfg),
             host="octop-harness",
-            manual_documents_provider=None,
+            manual_documents_provider=self._user_manual_docs(user_id),
         )
 
     def build_tools(self) -> list[Any]:
@@ -251,6 +276,8 @@ class MemoryRuntime:
         kwargs: dict[str, Any] = {
             "service": service,
             "service_resolver": self.service_for_user if user_scope else None,
+            "manual_docs_resolver": self._user_manual_docs_from_configurable if user_scope else None,
+            "manual_docs_resolver": self._user_manual_docs if user_scope else None,
             "recall_inject_enabled": cfg.memory_recall_inject_enabled,
             "capture_enabled": cfg.memory_capture_enabled,
             "extract_idle_seconds": extract_idle_seconds,

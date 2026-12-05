@@ -423,6 +423,7 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
         maintenance_initial_delay_seconds: float = 60.0,
         checkpoint_messages_channel: DeltaChannel[list[Any]] | None = None,
         service_resolver: Callable[[str], Any | None] | None = None,
+        manual_docs_resolver: Callable[[dict[str, Any]], dict[str, str]] | None = None,
     ) -> None:
         super().__init__()
         if jsonl_max_bytes <= 0:
@@ -434,6 +435,9 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
         # When set, ``service`` is normally ``None`` and a missing user id
         # disables memory for that turn (fail-closed).
         self._service_resolver = service_resolver
+        # User scope: resolve the speaking user's own USER.md / MEMORY.md for
+        # recall dedup, instead of the agent workspace's dormant copies.
+        self._manual_docs_resolver = manual_docs_resolver
         self._session_users: dict[str, str] = {}
         self._recall_inject_enabled = recall_inject_enabled
         self._recall_limit = recall_limit
@@ -545,11 +549,16 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
                 and isinstance(messages[-1], HumanMessage)
                 and not has_recall_snapshot(messages[-1])
             ):
-                manual_context = {
-                    str(path).replace("\\", "/").rsplit("/", 1)[-1]: body
-                    for path, body in state.get("memory_contents", {}).items()
-                    if str(path).replace("\\", "/").rsplit("/", 1)[-1] in {"USER.md", "MEMORY.md"}
-                }
+                if self._manual_docs_resolver is not None:
+                    # User scope: dedup against the speaker's own dossier files.
+                    configurable = _get_configurable(runtime)
+                    manual_context = self._manual_docs_resolver(configurable) or {}
+                else:
+                    manual_context = {
+                        str(path).replace("\\", "/").rsplit("/", 1)[-1]: body
+                        for path, body in state.get("memory_contents", {}).items()
+                        if str(path).replace("\\", "/").rsplit("/", 1)[-1] in {"USER.md", "MEMORY.md"}
+                    }
                 stamped = self._prepare_recall(
                     messages[-1], runtime, service=service, manual_context=manual_context or None
                 )

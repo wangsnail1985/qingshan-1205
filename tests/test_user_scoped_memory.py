@@ -111,18 +111,27 @@ def test_tools_follow_the_turn_service() -> None:
     mw = _middleware(resolver)
     _turn(mw, "1", thread_id="ta")
 
-    tools = {tool.name: tool for tool in build_memory_tools(None, resolve_service=lambda: current_memory_service())}
+    tools = {
+        tool.name: tool
+        for tool in build_memory_tools(None, resolve_service=resolver)
+    }
     assert set(tools) == {"memory_search", "memory_get", "memory_save"}
 
-    assert "alice" in tools["memory_search"].invoke({"query": "hello"})
-    assert "content:alice" == tools["memory_get"].invoke({"path": "atom/alice.md"})
-    tools["memory_save"].invoke({"content": "likes tea"})
+    # Tools resolve the speaking user from the live graph run config.
+    turn_cfg = {"configurable": {"thread_id": "ta", "session_id": "ta", "user": "1"}}
+    assert "alice" in tools["memory_search"].invoke(
+        {"query": "hello"}, config=turn_cfg
+    )
+    assert "content:alice" == tools["memory_get"].invoke(
+        {"path": "atom/alice.md"}, config=turn_cfg
+    )
+    tools["memory_save"].invoke({"content": "likes tea"}, config=turn_cfg)
     assert ("save", "likes tea") in alice.calls
     assert bob.calls == []
 
 
 def test_tools_degrade_when_no_service_is_bound() -> None:
-    tools = {tool.name: tool for tool in build_memory_tools(None, resolve_service=lambda: None)}
+    tools = {tool.name: tool for tool in build_memory_tools(None, resolve_service=lambda uid: None)}
     assert "memory_unavailable" in tools["memory_search"].invoke({"query": "x"})
     assert "unavailable" in tools["memory_get"].invoke({"path": "atom/x.md"})
     assert "unavailable" in tools["memory_save"].invoke({"content": "y"})

@@ -66,9 +66,14 @@ def build_memory_tools(
         return []
 
     def _current_service() -> MemoryService | None:
-        if resolve_service is not None:
-            return resolve_service()
-        return service
+        if resolve_service is None:
+            return service
+        # User-scope: resolve the speaking user from the live graph run config
+        # (same source the middleware uses). Missing user → unavailable.
+        user_id = _current_turn_user()
+        if not user_id:
+            return None
+        return resolve_service(user_id)
 
     if service is not None:
         save_parameters = inspect.signature(service.save).parameters
@@ -184,6 +189,19 @@ def build_memory_tools(
         return "Memory saved to octop-memory."
 
     return [memory_search, memory_get, memory_save]  # type: ignore[list-item]
+
+
+def _current_turn_user() -> str | None:
+    """Speaking user id from the live graph run config, if any."""
+    try:
+        from langgraph.config import get_config
+
+        configurable = (get_config() or {}).get("configurable") or {}
+    except (RuntimeError, ImportError):  # pragma: no cover - outside a graph run
+        return None
+    raw = configurable.get("user")
+    text = str(raw).strip() if raw is not None else ""
+    return text or None
 
 
 __all__ = ["build_memory_tools"]
