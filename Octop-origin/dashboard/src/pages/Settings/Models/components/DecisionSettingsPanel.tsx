@@ -38,19 +38,23 @@ const JEV_MODEL = "typesafe/jev-1.13";
 const MICROSOFT_MODEL = "microsoft/microsoft-decision-1";
 const LAYA_ENDPOINT = "http://127.0.0.1:8000/v1/systemone";
 const LAYA_AUTO = "auto";
+const QWEN_ENDPOINT = "https://maas.qianwenaiapi.com/compatible-mode/v1";
+const QWEN_MODEL = "qwen3-omni-flash";
 
-type PresetId = "jev" | "microsoft" | "laya" | "custom";
+type PresetId = "jev" | "microsoft" | "laya" | "custom" | "qwen";
 
-const PRESETS: PresetId[] = ["jev", "microsoft", "laya", "custom"];
+const PRESETS: PresetId[] = ["jev", "microsoft", "laya", "qwen", "custom"];
 
 const JEV_MODELS = [JEV_MODEL, "~typesafe/jev-latest"];
 const MICROSOFT_MODELS = [MICROSOFT_MODEL];
+const QWEN_MODELS = [QWEN_MODEL, "qwen3.5-omni-flash"];
 
 function inferPreset(settings: DecisionSettings): PresetId {
   if (
     settings.provider === "custom" ||
     settings.provider === "microsoft" ||
     settings.provider === "laya" ||
+    settings.provider === "qwen" ||
     settings.provider === "jev"
   ) {
     return settings.provider;
@@ -81,7 +85,7 @@ function blankDraft(): ServiceDraft {
 function savedEndpointsFrom(
   settings: DecisionSettings,
 ): Record<PresetId, string> {
-  const endpoints = { jev: "", microsoft: "", laya: "", custom: "" };
+  const endpoints = { jev: "", microsoft: "", laya: "", qwen: "", custom: "" };
   for (const id of PRESETS) {
     const saved = settings.services?.find((item) => item.provider === id);
     endpoints[id] =
@@ -97,6 +101,7 @@ function draftsFrom(
     jev: blankDraft(),
     microsoft: blankDraft(),
     laya: blankDraft(),
+    qwen: blankDraft(),
     custom: blankDraft(),
   };
   for (const id of PRESETS) {
@@ -127,6 +132,7 @@ function draftsFrom(
 
 function defaultEndpoint(preset: PresetId): string {
   if (preset === "laya") return LAYA_ENDPOINT;
+  if (preset === "qwen") return QWEN_ENDPOINT;
   if (preset === "custom") return "";
   return OPENROUTER_DECISIONS;
 }
@@ -135,6 +141,7 @@ function defaultModel(preset: PresetId): string {
   if (preset === "jev") return JEV_MODEL;
   if (preset === "microsoft") return MICROSOFT_MODEL;
   if (preset === "laya") return LAYA_AUTO;
+  if (preset === "qwen") return QWEN_MODEL;
   return "";
 }
 
@@ -154,6 +161,8 @@ function connectionFor(
       ? "microsoft"
       : preset === "laya"
       ? "laya"
+      : preset === "qwen"
+      ? "qwen"
       : preset === "custom"
       ? "custom"
       : "jev";
@@ -195,7 +204,7 @@ function DrawerFields({
 }) {
   const { t } = useTranslation();
   const cloud = preset === "jev" || preset === "microsoft";
-  const modelRequired = cloud;
+  const modelRequired = cloud || preset === "qwen";
   const keyRequired =
     endpoint.includes("openrouter.ai") && !apiKeySet && !filledSavedKey;
   const label = (text: string, required: boolean) => (
@@ -218,6 +227,8 @@ function DrawerFields({
   const modelOptions =
     preset === "laya"
       ? layaModels
+      : preset === "qwen"
+      ? QWEN_MODELS.map((value) => ({ value, label: value }))
       : (preset === "microsoft" ? MICROSOFT_MODELS : JEV_MODELS).map(
           (value) => ({ value, label: value }),
         );
@@ -233,6 +244,8 @@ function DrawerFields({
             ? "models.decisionMsDetail"
             : preset === "laya"
             ? "models.decisionLayaDetail"
+            : preset === "qwen"
+            ? "models.decisionQwenDetail"
             : "models.decisionCustomDetail",
         )}
       </div>
@@ -254,7 +267,12 @@ function DrawerFields({
         layout="vertical"
         requiredMark={false}
       >
-        <Form.Item label={label(t("models.decisionEndpoint"), true)}>
+        <Form.Item
+          label={label(t("models.decisionEndpoint"), true)}
+          extra={
+            preset === "custom" ? t("models.decisionCustomEndpointHint") : undefined
+          }
+        >
           <Input
             value={endpoint}
             placeholder={defaultEndpoint(preset) || OPENROUTER_DECISIONS}
@@ -381,7 +399,7 @@ export function DecisionSettingsPanel({
   const [savedProvider, setSavedProvider] = useState<PresetId>("jev");
   const [savedEndpoints, setSavedEndpoints] = useState<
     Record<PresetId, string>
-  >({ jev: "", microsoft: "", laya: "", custom: "" });
+  >({ jev: "", microsoft: "", laya: "", qwen: "", custom: "" });
   const [savedActive, setSavedActive] = useState(false);
   const [layaReady, setLayaReady] = useState(false);
   const [editing, setEditing] = useState<PresetId | null>(null);
@@ -582,6 +600,7 @@ export function DecisionSettingsPanel({
     jev: { src: jevLogo, mark: true },
     microsoft: { src: microsoftLogo, mark: false },
     laya: { src: layaLogo, mark: false },
+    qwen: { src: customProviderLogo, mark: false },
     custom: { src: customProviderLogo, mark: false },
   };
 
@@ -606,6 +625,12 @@ export function DecisionSettingsPanel({
       host: t("models.decisionLayaHost"),
       blurb: t("models.decisionLayaBlurb"),
       hostTone: styles.hostLocal,
+    },
+    qwen: {
+      name: t("models.decisionQwenName"),
+      host: t("models.decisionQwenHost"),
+      blurb: t("models.decisionQwenBlurb"),
+      hostTone: styles.hostCloud,
     },
     custom: {
       name: t("models.decisionCustomName"),

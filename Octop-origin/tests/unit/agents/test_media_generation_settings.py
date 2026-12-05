@@ -13,6 +13,7 @@ from octop.infra.agents.settings.media_generation import (
     MediaProviderUpdate,
     verify_media_credentials,
 )
+from octop.infra.agents.settings.media_qwen import QwenMediaProvider
 from octop.infra.connectors.crypto import encrypt_credentials
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
@@ -56,6 +57,11 @@ def _provider(
             "https://dashscope.aliyuncs.com/api/v1",
             "wan-image-test",
             "wan-video-test",
+        ),
+        "qwen": (
+            "https://maas.qianwenaiapi.com/compatible-mode/v1",
+            "qwen-image-3.0-pro",
+            "",
         ),
     }
     base_url, image_model, video_model = defaults[provider]
@@ -115,6 +121,38 @@ def test_media_generation_settings_encrypt_keys_and_build_routes(
     assert [item.provider for item in config.providers] == ["volcengine", "dashscope"]
 
 
+def test_qwen_provider_registers_its_own_harness_adapter(
+    store: tuple[MediaGenerationSettingsStore, SettingsRepo, SecretRepo],
+) -> None:
+    media, _, _ = store
+    media.save(
+        enabled=True,
+        providers=[
+            _provider(
+                "qwen-image",
+                "qwen",
+                api_key="qwen-secret-test",
+                video_enabled=False,
+            )
+        ],
+        default_image_provider="qwen-image",
+        default_video_provider=None,
+    )
+
+    config = media.harness_config()
+
+    assert config is not None
+    assert [item.provider for item in config.providers] == ["qwen"]
+    assert config.providers[0].image_model == "qwen-image-3.0-pro"
+    assert config.providers[0].image_enabled is True
+    assert config.providers[0].video_enabled is False
+
+    from octop_harness.media.registry import BUILTIN_MEDIA_PROVIDERS, create_media_provider
+
+    assert BUILTIN_MEDIA_PROVIDERS["qwen"] is QwenMediaProvider
+    assert isinstance(create_media_provider(config.providers[0]), QwenMediaProvider)
+
+
 def test_legacy_ark_settings_are_exposed_as_default_provider(
     store: tuple[MediaGenerationSettingsStore, SettingsRepo, SecretRepo],
 ) -> None:
@@ -171,6 +209,11 @@ def test_disabled_media_generation_does_not_build_harness_config(
             "minimax",
             "https://api.minimax.cn",
             "https://api.minimax.cn/v1/models",
+        ),
+        (
+            "qwen",
+            "https://maas.qianwenaiapi.com/compatible-mode/v1",
+            "https://maas.qianwenaiapi.com/compatible-mode/v1/models",
         ),
     ],
 )

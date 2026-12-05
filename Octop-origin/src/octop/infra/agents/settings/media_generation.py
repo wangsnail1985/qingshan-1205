@@ -11,6 +11,11 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from octop.infra.agents.settings.media_qwen import (
+    QWEN_BASE_URL,
+    QWEN_IMAGE_MODELS,
+    register_qwen_media_provider,
+)
 from octop.infra.connectors.crypto import decrypt_credentials, encrypt_credentials
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.settings import SettingsRepo
@@ -19,7 +24,7 @@ from octop.infra.errors import ErrorCode, OctopError
 if TYPE_CHECKING:
     from octop_harness import MediaGenerationConfig
 
-MediaProviderName = Literal["volcengine", "dashscope", "minimax"]
+MediaProviderName = Literal["volcengine", "dashscope", "minimax", "qwen"]
 MediaTestKind = Literal["image", "video"]
 
 DEFAULT_PROVIDER_ID = "volcengine-default"
@@ -54,11 +59,11 @@ class MediaProviderPreset:
 
     @property
     def default_image_model(self) -> str:
-        return self.image_models[0]
+        return self.image_models[0] if self.image_models else ""
 
     @property
     def default_video_model(self) -> str:
-        return self.video_models[0]
+        return self.video_models[0] if self.video_models else ""
 
 
 MEDIA_PROVIDER_PRESETS: dict[MediaProviderName, MediaProviderPreset] = {
@@ -104,6 +109,14 @@ MEDIA_PROVIDER_PRESETS: dict[MediaProviderName, MediaProviderPreset] = {
         base_url="https://api.minimax.cn",
         image_models=("image-01", "image-01-live"),
         video_models=("MiniMax-H3", "MiniMax-H3-Max"),
+    ),
+    "qwen": MediaProviderPreset(
+        provider="qwen",
+        display_name="Qwen",
+        base_url=QWEN_BASE_URL,
+        image_models=QWEN_IMAGE_MODELS,
+        # The OpenAI-compatible gateway exposes no video model.
+        video_models=(),
     ),
 }
 
@@ -228,6 +241,7 @@ def _probe_url(provider: MediaProviderName, base_url: str) -> str:
         return urlunsplit((parsed.scheme, parsed.netloc, "/ping", "", ""))
     if provider == "dashscope":
         return f"{base}/models?page_no=1&page_size=1"
+    # Volcengine pings its own host; Qwen and MiniMax speak OpenAI-compatible models.
     return f"{base}/models" if base.endswith("/v1") else f"{base}/v1/models"
 
 
@@ -295,6 +309,7 @@ async def verify_media_model(
         create_media_provider,
     )
 
+    register_qwen_media_provider()
     config = MediaProviderConfig(
         id=item.id,
         provider=item.provider,
@@ -576,6 +591,7 @@ class MediaGenerationSettingsStore:
             MediaProviderConfig,
         )
 
+        register_qwen_media_provider()
         credentials = self._credentials()
         providers = [
             MediaProviderConfig(

@@ -154,6 +154,14 @@ class VoiceManager:
             if row is None:
                 raise OctopError(ErrorCode.NOT_FOUND, "Mimo voice provider is not configured")
             return await adapters.transcribe_mimo(row, audio, mime=mime, language=language)
+        if kind == "qwen":
+            if row is None:
+                raise OctopError(ErrorCode.NOT_FOUND, "Qwen voice provider is not configured")
+            return await adapters.transcribe_qwen(row, audio, mime=mime, language=language)
+        if kind == "deepseek":
+            if row is None:
+                raise OctopError(ErrorCode.NOT_FOUND, "DeepSeek voice provider is not configured")
+            return await adapters.transcribe_deepseek(row, audio, mime=mime, language=language)
         raise OctopError(ErrorCode.VOICE_KIND_UNSUPPORTED, f"unsupported STT kind {kind!r}")
 
     async def synthesize(

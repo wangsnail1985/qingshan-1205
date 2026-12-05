@@ -256,8 +256,8 @@ export function MediaGenerationSettingsPanel() {
         display_name: preset.display_name,
         enabled: true,
         base_url: preset.base_url,
-        image_enabled: true,
-        video_enabled: true,
+        image_enabled: preset.image_models.length > 0,
+        video_enabled: preset.video_models.length > 0,
         image_model: preset.image_models[0] || "",
         video_model: preset.video_models[0] || "",
         api_key_set: false,
@@ -774,30 +774,34 @@ export function MediaGenerationSettingsPanel() {
                         {preset.base_url}
                       </span>
                     </div>
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>
-                        <Images size={13} />
-                        {t("mediaGeneration.image")}
-                      </span>
-                      <span
-                        className={styles.detailValue}
-                        title={preset.image_models[0]}
-                      >
-                        {preset.image_models[0]}
-                      </span>
-                    </div>
-                    <div className={styles.detailRow}>
-                      <span className={styles.detailLabel}>
-                        <Video size={13} />
-                        {t("mediaGeneration.video")}
-                      </span>
-                      <span
-                        className={styles.detailValue}
-                        title={preset.video_models[0]}
-                      >
-                        {preset.video_models[0]}
-                      </span>
-                    </div>
+                    {preset.image_models.length > 0 && (
+                      <div className={styles.detailRow}>
+                        <span className={styles.detailLabel}>
+                          <Images size={13} />
+                          {t("mediaGeneration.image")}
+                        </span>
+                        <span
+                          className={styles.detailValue}
+                          title={preset.image_models[0]}
+                        >
+                          {preset.image_models[0]}
+                        </span>
+                      </div>
+                    )}
+                    {preset.video_models.length > 0 && (
+                      <div className={styles.detailRow}>
+                        <span className={styles.detailLabel}>
+                          <Video size={13} />
+                          {t("mediaGeneration.video")}
+                        </span>
+                        <span
+                          className={styles.detailValue}
+                          title={preset.video_models[0]}
+                        >
+                          {preset.video_models[0]}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className={styles.cardFooter}>

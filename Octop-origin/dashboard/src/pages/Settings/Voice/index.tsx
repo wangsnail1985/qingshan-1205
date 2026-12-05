@@ -52,6 +52,7 @@ export function VoiceSettingsPanel() {
     "payg",
   );
   const [mimoVoiceId, setMimoVoiceId] = useState("冰糖");
+  const [qwenModel, setQwenModel] = useState("qwen3-omni-flash");
   const [saving, setSaving] = useState(false);
   const [probing, setProbing] = useState(false);
 
@@ -116,6 +117,7 @@ export function VoiceSettingsPanel() {
     setAppId(String(extra.app_id ?? ""));
     setMimoEndpoint(extra.endpoint_type === "tokenplan" ? "tokenplan" : "payg");
     setMimoVoiceId(String(extra.voice_id ?? "冰糖"));
+    setQwenModel(String(extra.model ?? "qwen3-omni-flash"));
   };
 
   const buildProviderPayload = (): VoiceProviderInput | null => {
@@ -142,6 +144,12 @@ export function VoiceSettingsPanel() {
         endpoint_type: mimoEndpoint,
         voice_id: preset.capability === "tts" ? mimoVoiceId : undefined,
       };
+    } else if (preset.kind === "qwen") {
+      baseUrl = "https://maas.qianwenaiapi.com/compatible-mode/v1";
+      extra = { model: qwenModel };
+    } else if (preset.kind === "deepseek") {
+      baseUrl = "https://api.deepseek.com/v1/tools/asr";
+      extra = {};
     } else {
       extra = { model: preset.kind === "openai" ? "whisper-1" : undefined };
     }
@@ -473,6 +481,64 @@ export function VoiceSettingsPanel() {
                     {
                       value: "https://api.openai.com/v1",
                       label: "OpenAI API",
+                    },
+                  ]}
+                />
+              </Form.Item>
+            </>
+          )}
+          {configure?.preset.kind === "qwen" && (
+            <>
+              <div className={styles.drawerHint}>{t("voice.qwenHint")}</div>
+              <Form.Item label="API Key" required>
+                <Input.Password
+                  placeholder="API Key"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                />
+              </Form.Item>
+              <Form.Item label={t("voice.qwenModel")}>
+                <Select
+                  value={qwenModel}
+                  onChange={(value) => setQwenModel(value)}
+                  options={[
+                    { value: "qwen3-omni-flash", label: "qwen3-omni-flash" },
+                    { value: "qwen3.5-omni-flash", label: "qwen3.5-omni-flash" },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item label={t("voice.mimoEndpoint")}>
+                <Select
+                  value="https://maas.qianwenaiapi.com/compatible-mode/v1"
+                  disabled
+                  options={[
+                    {
+                      value: "https://maas.qianwenaiapi.com/compatible-mode/v1",
+                      label: "Qwen MaaS (OpenAI 兼容)",
+                    },
+                  ]}
+                />
+              </Form.Item>
+            </>
+          )}
+          {configure?.preset.kind === "deepseek" && (
+            <>
+              <div className={styles.drawerHint}>{t("voice.deepseekHint")}</div>
+              <Form.Item label="API Key" required>
+                <Input.Password
+                  placeholder="API Key"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                />
+              </Form.Item>
+              <Form.Item label={t("voice.mimoEndpoint")}>
+                <Select
+                  value="https://api.deepseek.com/v1/tools/asr"
+                  disabled
+                  options={[
+                    {
+                      value: "https://api.deepseek.com/v1/tools/asr",
+                      label: "DeepSeek ASR",
                     },
                   ]}
                 />

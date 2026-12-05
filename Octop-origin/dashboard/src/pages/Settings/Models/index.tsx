@@ -15,6 +15,7 @@ import { Button, Divider, Empty, Space, Tabs, Typography } from "antd";
 import {
   Boxes,
   Images,
+  Library,
   MessageSquareText,
   Mic2,
   Plus,
@@ -46,6 +47,7 @@ import {
   ProviderCard,
 } from "./components";
 import { EmbeddingSettingsPanel } from "./components/EmbeddingSettingsPanel";
+import { KnowledgeSettingsPanel } from "./components/KnowledgeSettingsPanel";
 import styles from "./index.module.less";
 import { MediaGenerationSettingsPanel } from "../MediaGeneration";
 import { VoiceSettingsPanel } from "../Voice";
@@ -58,7 +60,8 @@ type ModelCategory =
   | "generation"
   | "voice"
   | "search"
-  | "decision";
+  | "decision"
+  | "knowledge";
 
 function resolveModelCategory(
   requestedTab: string | null,
@@ -68,12 +71,14 @@ function resolveModelCategory(
   canVoice: boolean,
   canSearch: boolean,
   canDecision: boolean,
+  canKnowledge: boolean,
 ): ModelCategory {
   if (requestedTab === "embedding" && canEmbedding) return "embedding";
   if (requestedTab === "generation" && canGeneration) return "generation";
   if (requestedTab === "decision" && canDecision) return "decision";
   if (requestedTab === "voice" && canVoice) return "voice";
   if (requestedTab === "search" && canSearch) return "search";
+  if (requestedTab === "knowledge" && canKnowledge) return "knowledge";
   if ((requestedTab === "chat" || requestedTab === null) && canChat) {
     return "chat";
   }
@@ -83,6 +88,7 @@ function resolveModelCategory(
   if (canVoice) return "voice";
   if (canDecision) return "decision";
   if (canSearch) return "search";
+  if (canKnowledge) return "knowledge";
   return "chat";
 }
 
@@ -98,6 +104,7 @@ export default function ModelsPage() {
   const canDecision = userCan(user, "model_decision");
   const canVoice = userCan(user, "voice");
   const canSearch = userCan(user, "search");
+  const canKnowledge = userCan(user, "knowledge_settings");
   const canChat = canProviders || canOllama;
   const canEmbedding = canProviders || canOnnx;
   const {
@@ -122,6 +129,7 @@ export default function ModelsPage() {
     canVoice,
     canSearch,
     canDecision,
+    canKnowledge,
   );
   const setModelCategory = (next: string) => {
     const updated = new URLSearchParams(searchParams);
@@ -130,7 +138,8 @@ export default function ModelsPage() {
       next === "generation" ||
       next === "voice" ||
       next === "search" ||
-      next === "decision"
+      next === "decision" ||
+      next === "knowledge"
     ) {
       updated.set("tab", next);
     } else updated.delete("tab");
@@ -357,6 +366,19 @@ export default function ModelsPage() {
                 },
               ]
             : []),
+          ...(canKnowledge
+            ? [
+                {
+                  key: "knowledge",
+                  label: (
+                    <Space className={styles.modelTabLabel} size={6}>
+                      <Library size={15} />
+                      {t("models.knowledgeModelsTab")}
+                    </Space>
+                  ),
+                },
+              ]
+            : []),
           ...(canSearch
             ? [
                 {
@@ -376,6 +398,8 @@ export default function ModelsPage() {
         <MediaGenerationSettingsPanel />
       ) : modelCategory === "voice" ? (
         <VoiceSettingsPanel />
+      ) : modelCategory === "knowledge" ? (
+        <KnowledgeSettingsPanel />
       ) : modelCategory === "search" ? (
         <SearchSettingsPanel />
       ) : modelCategory === "decision" ? (

@@ -1,0 +1,80 @@
+/* Page layout for the knowledge-base model configuration tab.
+   Inner controls reuse the knowledge-base settings styles. */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.headerCard {
+  :global(.octop-card-body) {
+    padding: 16px 20px;
+  }
+}
+
+.headerRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.headerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.headerTitle {
+  margin: 0;
+  color: var(--fn-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.headerLead {
+  margin: 0;
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.scopeHint {
+  margin: 0;
+  color: var(--fn-text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.enableToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fn-text-primary);
+  font-size: 13px;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sectionCard {
+  :global(.octop-card-body) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+}

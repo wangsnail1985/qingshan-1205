@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from typing import Any
 
+from octop.infra.agents.settings.decision_qwen import (
+    QwenDecisionClient,
+    register_qwen_decision_provider,
+)
 from octop.infra.crypto.fernet import PURPOSE_SETTINGS, open_secret_bytes, seal_secret_bytes
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.settings import SettingsRepo
@@ -12,7 +17,7 @@ from octop.infra.errors import ErrorCode, OctopError
 
 _SETTINGS_KEY = "decision_model"
 _SECRET_KEY = "decision_api_key"
-_PROVIDER_ORDER = ("jev", "microsoft", "laya", "custom")
+_PROVIDER_ORDER = ("jev", "microsoft", "laya", "custom", "qwen")
 _PROVIDERS = frozenset(_PROVIDER_ORDER)
 
 
@@ -188,6 +193,7 @@ class DecisionSettingsStore:
             return None
         from octop_harness.decision.config import DecisionConfig
 
+        register_qwen_decision_provider()
         return DecisionConfig(
             enabled=True,
             provider=view.provider,  # type: ignore[arg-type]
@@ -225,12 +231,21 @@ class DecisionSettingsStore:
             )
             saved_key = self._stored_key(owner, legacy_owner=view.legacy_key_owner)
         probe_key = api_key if api_key is not None else saved_key
-        client = HttpDecisionClient(
-            endpoint=target,
-            api_key=probe_key,
-            model=(model if model is not None else view.model).strip(),
-            provider=(provider or view.provider).strip(),
-        )
+        selected_provider = (provider or view.provider).strip().lower()
+        if selected_provider == "qwen":
+            client: Any = QwenDecisionClient(
+                endpoint=target,
+                api_key=probe_key,
+                model=(model if model is not None else view.model).strip(),
+                provider=selected_provider,
+            )
+        else:
+            client = HttpDecisionClient(
+                endpoint=target,
+                api_key=probe_key,
+                model=(model if model is not None else view.model).strip(),
+                provider=selected_provider,
+            )
         try:
             probabilities = await client.score_async(
                 state="连接测试",
@@ -309,7 +324,7 @@ def _validate_service(provider: str, endpoint: str, model: str, *, required: boo
             ErrorCode.SLASH_BAD_ARGS,
             "endpoint is required when the decision model is enabled",
         )
-    if provider in {"jev", "microsoft"} and not model.strip():
+    if provider in {"jev", "microsoft", "qwen"} and not model.strip():
         raise OctopError(
             ErrorCode.SLASH_BAD_ARGS,
             "model is required for this decision provider",

@@ -387,6 +387,111 @@ async def transcribe_mimo(
     return STTResult(text=text)
 
 
+#: The Qwen gateway exposes no ``/audio/transcriptions`` route, so ASR runs
+#: through the OpenAI-compatible chat endpoint with an omni model.
+QWEN_DEFAULT_BASE_URL = "https://maas.qianwenaiapi.com/compatible-mode/v1"
+QWEN_DEFAULT_MODEL = "qwen3-omni-flash"
+
+
+def _qwen_audio_mime(mime: str) -> str:
+    """Normalize incoming mime to a Qwen-supported format (wav or mp3)."""
+    lowered = mime.lower()
+    if "wav" in lowered:
+        return "audio/wav"
+    if "mp3" in lowered or "mpeg" in lowered:
+        return "audio/mpeg"
+    raise OctopError(
+        ErrorCode.VOICE_KIND_UNSUPPORTED,
+        f"unsupported audio format {mime!r}",
+        details={"mime": mime},
+    )
+
+
+def _qwen_transcribe_instruction(language: str) -> str:
+    if language.lower().startswith("en"):
+        return "Transcribe this audio verbatim. Output only the transcript, with no explanation."
+    return "请将这段音频逐字转写为文本，只输出转写内容，不要添加任何解释。"
+
+
+async def transcribe_qwen(
+    row: VoiceProviderRow, audio: bytes, *, mime: str, language: str
+) -> STTResult:
+    api_key = row.api_key or ""
+    if not api_key:
+        raise ValueError("Qwen API key is required")
+    base_url = (row.base_url or QWEN_DEFAULT_BASE_URL).rstrip("/")
+    await validate_https_url_resolved(base_url)
+    extra = row.get_extra()
+    model = str(extra.get("model") or QWEN_DEFAULT_MODEL)
+    qwen_mime = _qwen_audio_mime(mime)
+    data_url = f"data:{qwen_mime};base64,{base64.b64encode(audio).decode('ascii')}"
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "input_audio",
+                        "input_audio": {
+                            "data": data_url,
+                            "format": "mp3" if qwen_mime == "audio/mpeg" else "wav",
+                        },
+                    },
+                    {"type": "text", "text": _qwen_transcribe_instruction(language)},
+                ],
+            }
+        ],
+    }
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        resp = await client.post(
+            f"{base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+    choices = body.get("choices") or []
+    if not choices:
+        raise RuntimeError("Qwen ASR returned no choices")
+    text = str(choices[0].get("message", {}).get("content") or "").strip()
+    return STTResult(text=text)
+
+
+#: DeepSeek exposes a Whisper-style multipart ASR endpoint; the model field is
+#: accepted but not required.
+DEEPSEEK_ASR_URL = "https://api.deepseek.com/v1/tools/asr"
+
+
+async def transcribe_deepseek(
+    row: VoiceProviderRow, audio: bytes, *, mime: str, language: str
+) -> STTResult:
+    api_key = row.api_key or ""
+    if not api_key:
+        raise ValueError("DeepSeek API key is required")
+    url = (row.base_url or DEEPSEEK_ASR_URL).strip()
+    await validate_https_url_resolved(url)
+    lowered = mime.lower()
+    extension = "mp3" if "mp3" in lowered or "mpeg" in lowered else "wav"
+    files = {"file": (f"audio.{extension}", audio, mime or "audio/wav")}
+    data: dict[str, str] = {}
+    if language:
+        data["language"] = language.split("-")[0]
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        resp = await client.post(
+            url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            files=files,
+            data=data,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+    return STTResult(text=str(body.get("text") or "").strip())
+
+
 async def synthesize_mimo(
     row: VoiceProviderRow,
     text: str,
@@ -481,7 +586,7 @@ def _missing_credentials(row: VoiceProviderRow, kind: str, *, locale: str = "en"
         except ValueError:
             return voice_credentials_error(kind, locale)
         return None
-    if kind in {"openai", "mimo"} and not row.api_key:
+    if kind in {"openai", "mimo", "qwen", "deepseek"} and not row.api_key:
         return voice_credentials_error(kind, locale)
     return None
 
@@ -502,14 +607,18 @@ async def test_stt(
         return {"ok": True, "mode": "browser"}
     if row is None:
         return {"ok": False, "error": voice_not_configured(locale)}
-    if kind not in {"openai", "tencent", "mimo"}:
+    if kind not in {"openai", "tencent", "mimo", "qwen", "deepseek"}:
         # edge is TTS-only and unknown kinds have no adapter: keep offline pass.
         return {"ok": True, "mode": kind}
     missing = _missing_credentials(row, kind, locale=locale)
     if missing:
         return {"ok": False, "error": missing}
     transcribe = (
-        transcribe_mimo
+        transcribe_deepseek
+        if kind == "deepseek"
+        else transcribe_qwen
+        if kind == "qwen"
+        else transcribe_mimo
         if kind == "mimo"
         else transcribe_openai
         if kind == "openai"

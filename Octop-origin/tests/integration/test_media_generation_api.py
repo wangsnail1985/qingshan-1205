@@ -92,6 +92,7 @@ async def test_media_provider_presets_include_all_p0_adapters(
         "volcengine",
         "dashscope",
         "minimax",
+        "qwen",
     ]
     presets = {item["provider"]: item for item in response.json()}
     assert "doubao-seedream-5-0-pro-260628" in presets["volcengine"]["image_models"]
@@ -100,3 +101,11 @@ async def test_media_provider_presets_include_all_p0_adapters(
     assert "qwen-image-3.0-pro" in presets["dashscope"]["image_models"]
     assert "wan3.0-video-prime" in presets["dashscope"]["video_models"]
     assert "image-01-live" in presets["minimax"]["image_models"]
+    assert presets["qwen"]["base_url"] == "https://maas.qianwenaiapi.com/compatible-mode/v1"
+    assert presets["qwen"]["image_models"] == [
+        "qwen-image-3.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-2.1-pro",
+        "qwen-image-2.0-pro",
+    ]
+    assert presets["qwen"]["video_models"] == []
