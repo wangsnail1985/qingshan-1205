@@ -4,3 +4,30 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+
+# Workspace tooling (ZCode skills / plans) — not part of the project
+.zcode/
+
+# Runtime data (OCTOP_HOME) — contains real keys and user data, never commit
+.octop-data/
+
+# Virtualenvs / node
+.venv/
+node_modules/
+
+# Tooling caches
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local worktrees / scratch
+.worktrees/
+
+# Env & OS
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.log
