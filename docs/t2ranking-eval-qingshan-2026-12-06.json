@@ -1,0 +1,4616 @@
+{
+  "kb": "t2ranking-eval",
+  "mode": "basic",
+  "k": 8,
+  "overall": {
+    "cases": 100,
+    "passed": 97,
+    "pass_rate": 0.97,
+    "recall": 0.8928214285714285,
+    "mrr": 0.97,
+    "anchor_hit_rate": null,
+    "rejection_accuracy": null
+  },
+  "by_category": {
+    "few-long": {
+      "cases": 16,
+      "passed": 14,
+      "pass_rate": 0.875,
+      "recall": 0.8125,
+      "mrr": 0.875,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "few-short": {
+      "cases": 16,
+      "passed": 15,
+      "pass_rate": 0.9375,
+      "recall": 0.875,
+      "mrr": 0.9375,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "many-long": {
+      "cases": 16,
+      "passed": 16,
+      "pass_rate": 1.0,
+      "recall": 0.921875,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "many-short": {
+      "cases": 18,
+      "passed": 18,
+      "pass_rate": 1.0,
+      "recall": 0.9295634920634921,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "mid-long": {
+      "cases": 16,
+      "passed": 16,
+      "pass_rate": 1.0,
+      "recall": 0.91875,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "mid-short": {
+      "cases": 18,
+      "passed": 18,
+      "pass_rate": 1.0,
+      "recall": 0.8944444444444445,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    }
+  },
+  "cases": [
+    {
+      "id": "t2r-100",
+      "category": "mid-short",
+      "query": "看肝癌北京哪个医院好",
+      "answers": true,
+      "recall": 0.6666666666666666,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "160.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "242810.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "462096.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "34038.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "399017.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "57139.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "9033.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "56241.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-10128",
+      "category": "few-short",
+      "query": "水成膜低氯是什么意思",
+      "answers": true,
+      "recall": 0.5,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "448723.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "587846.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "602995.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "218940.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "137248.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "258191.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "332202.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "402891.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-10198",
+      "category": "few-short",
+      "query": "赛马车换个车外壳多少钱",
+      "answers": true,
+      "recall": 0.5,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "675404.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "573679.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "44770.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "352864.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-10401",
+      "category": "many-long",
+      "query": "坦克世界闪击战短号是什么",
+      "answers": true,
+      "recall": 0.5,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "500345.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "151529.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "54588.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "401433.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-10728",
+      "category": "mid-short",
+      "query": "吃咯吱合好不好",
+      "answers": true,
+      "recall": 0.6666666666666666,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "252977.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "303394.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "131681.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "25366.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "79608.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "39593.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "59022.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "267017.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-10745",
+      "category": "mid-long",
+      "query": "人物绰初见成效打一外国地名谜底",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "326329.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "563447.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "16896.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "436543.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-10938",
+      "category": "many-short",
+      "query": "牙齿疼痛特效药",
+      "answers": true,
+      "recall": 0.875,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "17278.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "221332.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "501989.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "330769.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "331898.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "596817.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "37512.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "158530.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-11020",
+      "category": "mid-short",
+      "query": "中医养生学书籍",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "379722.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "611010.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "253998.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "54786.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "707387.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "29036.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "381431.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-11098",
+      "category": "mid-long",
+      "query": "comes是什么意思中文翻译成为",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "342673.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "106154.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "17528.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "55835.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "496393.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "402891.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "218940.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "258191.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-11222",
+      "category": "many-long",
+      "query": "热水器排气阀门开关方向图",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "643686.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "675604.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "173977.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "486856.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "317445.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "588486.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "17731.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "304280.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-11253",
+      "category": "few-long",
+      "query": "专业硕士校盲 没创新点能毕业吗",
+      "answers": true,
+      "recall": 0.5,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "695432.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "34421.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "495375.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "10051.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "748270.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "44212.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "9033.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "695344.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-11425",
+      "category": "few-short",
+      "query": "怎样用牙膏壳补塑料盆",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "349790.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "599146.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-11429",
+      "category": "few-short",
+      "query": "柔性线路板是危废吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "68925.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "290567.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "491716.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-1148",
+      "category": "few-long",
+      "query": "玉环华鸿哪里有修自行车的",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "515328.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-11747",
+      "category": "few-short",
+      "query": "qqqq如何阴线",
+      "answers": true,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "anchor_hit": null,
+      "predicted": [],
+      "passed": false
+    },
+    {
+      "id": "t2r-11953",
+      "category": "mid-long",
+      "query": "为什么水的最高温度是100",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "102229.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "224013.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "731617.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "671695.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "102230.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "257455.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "141292.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "4604.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-12111",
+      "category": "few-long",
+      "query": "发那科mc3001报警什么意思",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "190580.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "711133.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "263411.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "655174.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "142719.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "137248.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "5003.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "557583.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-12165",
+      "category": "mid-long",
+      "query": "全国高中生物联赛二等奖高考加分吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "574286.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "273933.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "659858.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "235397.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "441627.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "183357.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-12356",
+      "category": "many-short",
+      "query": "韩非子怎么死的",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "135799.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "246665.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "372039.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "54852.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "19641.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "278638.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "367774.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "372042.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-12628",
+      "category": "mid-long",
+      "query": "优盘怎样才能在小米6手机上播放",
+      "answers": true,
+      "recall": 0.8,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "185218.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "411750.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "652873.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "41055.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "674582.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "617685.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "146854.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "159011.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-12930",
+      "category": "many-short",
+      "query": "宝出生后皮肤变化",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "328887.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "20686.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "203719.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "661230.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "75744.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "611801.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "123576.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "213773.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-13538",
+      "category": "few-short",
+      "query": "闽侯自来水公司几点上班",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "508407.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "17713.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "322102.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-13893",
+      "category": "many-long",
+      "query": "春暖睡鸳鸯的上一句是什么",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "675487.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "248521.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "555661.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "22459.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "303582.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "595166.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "23023.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "734006.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-1408",
+      "category": "few-long",
+      "query": "和平精英能开到144hz吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "373219.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "2039.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "185687.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "307443.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "401434.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "124666.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "88401.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "475454.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-14184",
+      "category": "mid-long",
+      "query": "5平米卫生间集成吊顶暖风机用多大功率",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "115887.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "23021.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "516321.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "179140.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-14442",
+      "category": "few-short",
+      "query": "岳父阻拦复婚怎么办",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "408762.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "340920.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "420694.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "306471.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "27091.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "239105.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-14772",
+      "category": "mid-long",
+      "query": "晚上测有一点点印,早上没了",
+      "answers": true,
+      "recall": 0.6666666666666666,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "533252.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "24027.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "316572.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "661230.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "224.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "755662.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "494344.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "747978.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-14836",
+      "category": "many-short",
+      "query": "地沟油的危害",
+      "answers": true,
+      "recall": 0.875,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "445524.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "692190.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "330622.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "131113.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "350563.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "330621.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "747071.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "330623.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-14971",
+      "category": "many-long",
+      "query": "妄想山海10强宠物排行榜",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "168311.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "601855.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "24403.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "699459.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "145350.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "195590.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "649698.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "449367.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-15485",
+      "category": "mid-short",
+      "query": "名创优品有笔吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "327840.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "46674.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "436846.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "297399.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-1586",
+      "category": "mid-long",
+      "query": "两个没来月经来后出血量是平时多倍",
+      "answers": true,
+      "recall": 0.8333333333333334,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "445061.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "536043.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "585106.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "507102.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "173657.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "9153.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "299457.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "446175.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-15963",
+      "category": "mid-long",
+      "query": "取暖炉最低烧几度不会冻坏",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "440401.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "749623.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "186027.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "469603.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "56975.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "115887.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "141292.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "671695.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-16057",
+      "category": "few-short",
+      "query": "我叫mt4和mt3区别",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "218676.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "307443.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-16382",
+      "category": "few-short",
+      "query": "魅聊是真的吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "302122.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "308565.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "711898.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "489202.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "111767.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "101332.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "248769.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "29036.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-1648",
+      "category": "mid-short",
+      "query": "植物组培 配方",
+      "answers": true,
+      "recall": 0.75,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "175245.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "533102.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "403260.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "356998.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "668891.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "184440.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "157594.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "64677.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-16484",
+      "category": "few-long",
+      "query": "疯狂的外星人会出第二部吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "738923.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "286504.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "337928.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "248288.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-16785",
+      "category": "few-long",
+      "query": "严重逾期黑户烂户必放款的网贷",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "27823.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "481985.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "165979.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "179007.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "698985.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-1688",
+      "category": "many-long",
+      "query": "男兔和女龙的婚姻会长久吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "148746.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "640591.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "430186.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "152279.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "151314.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "108806.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "2461.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "671212.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-1727",
+      "category": "mid-short",
+      "query": "酸枣怎么熬成白色",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "2513.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "312826.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "483398.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "54786.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "98880.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "348465.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "46079.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "476230.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-17594",
+      "category": "mid-short",
+      "query": "贷款被骗要验证码",
+      "answers": true,
+      "recall": 0.75,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "696909.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "682590.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "577122.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "694363.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "402763.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "461741.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "679163.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "635071.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-17663",
+      "category": "many-long",
+      "query": "先领证还是先买房对女方有利",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "634347.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "513110.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "568309.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "262676.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "384806.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "738160.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "284067.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "5523.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-18208",
+      "category": "many-short",
+      "query": "耳朵晚上发热 有人想你",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "302985.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "482300.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "721919.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "397167.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "562513.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "110112.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "104143.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "671087.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-18486",
+      "category": "many-short",
+      "query": "金牛女狮子男 天生一对",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "31054.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "234272.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "126483.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "126484.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "489441.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "356239.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "657272.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "598635.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-18897",
+      "category": "many-long",
+      "query": "陕西388分理科上什么大学",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "434336.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "31923.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "120270.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "519803.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "400743.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "519802.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "113595.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "113594.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-19043",
+      "category": "many-short",
+      "query": "八宝惊风散的功效与作用",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "595040.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "650657.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "678918.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "252105.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "424872.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "38498.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "111316.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "60994.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-19109",
+      "category": "many-short",
+      "query": "找靓机编号怎么查询",
+      "answers": true,
+      "recall": 0.8571428571428571,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "146854.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "183348.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "96382.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "209079.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "737453.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "159011.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "345617.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "488464.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-19573",
+      "category": "few-long",
+      "query": "汾阳二中录取分数线2020",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "347175.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "539924.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "305829.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "31923.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "400743.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "434336.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-19589",
+      "category": "mid-short",
+      "query": "斯里兰卡用什么聊天软件",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "673980.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "121611.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "260062.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "14327.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "485767.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "687175.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-19631",
+      "category": "many-long",
+      "query": "汽车能开每小时1000公里吗",
+      "answers": true,
+      "recall": 0.875,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "130662.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "366688.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "494545.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "516870.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "124666.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "33520.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "257717.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "86099.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-20073",
+      "category": "many-short",
+      "query": "颈椎骨质增生怎么治疗",
+      "answers": true,
+      "recall": 0.875,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "123079.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "70870.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "396753.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "379777.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "34426.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "347913.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "688147.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "166602.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-20220",
+      "category": "few-short",
+      "query": "冰球突破豪华版骗局",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "681310.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "208446.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-20249",
+      "category": "mid-long",
+      "query": "三极管输出特性曲线只有一条",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "746523.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "369349.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "569577.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "11626.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-20342",
+      "category": "many-short",
+      "query": "陕西十大家常菜",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "114557.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "170507.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "40175.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "518284.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "155908.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "518285.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "155907.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "155910.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-20602",
+      "category": "few-short",
+      "query": "如何让蚕卵不孵化",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "189299.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "348998.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "712698.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "336568.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-20959",
+      "category": "many-long",
+      "query": "晚上睡觉心口窝出汗是什么原因",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "267244.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "157054.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "714673.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "438454.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "162277.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "747978.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "207195.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "328634.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-21060",
+      "category": "many-long",
+      "query": "用简洁的语言描述儿童早慧的故事",
+      "answers": true,
+      "recall": 0.875,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "180912.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "435250.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "263960.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "263958.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "314239.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "322852.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "59789.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "36232.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-21574",
+      "category": "mid-long",
+      "query": "顺丰快递cx开头是什么意思",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "601331.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "318537.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "229267.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "37602.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "258191.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "524056.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "137248.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "328763.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-21792",
+      "category": "few-long",
+      "query": "手术不用拆得闲啥时候嫩账号",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "57873.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "88323.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "8860.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "37803.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "520779.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "158269.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "162786.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "270752.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-22059",
+      "category": "many-long",
+      "query": "学生卷面成绩总体评价及原因",
+      "answers": true,
+      "recall": 0.625,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "235397.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "348510.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "535539.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "192197.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "535538.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "481446.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-22263",
+      "category": "many-short",
+      "query": "党的基础性建设",
+      "answers": true,
+      "recall": 0.75,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "210338.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "540048.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "434193.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "429592.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "330678.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "570826.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "268749.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "749593.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-22742",
+      "category": "mid-long",
+      "query": "肾小管重吸收能力最强的部位是",
+      "answers": true,
+      "recall": 0.4,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "300331.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "706433.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "645605.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "210564.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "173111.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "350574.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-22780",
+      "category": "many-short",
+      "query": "孔子的父亲",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "516154.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "566750.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "506201.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "565146.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "615892.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "127758.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "211934.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "40355.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-23289",
+      "category": "few-short",
+      "query": "侯卫东几个女人",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "41497.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "40669.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "636150.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "203396.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "513324.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "737198.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-23336",
+      "category": "mid-short",
+      "query": "小肠分泌多少消化液",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "493189.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "654857.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "142156.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "541944.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "64557.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "753322.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "580946.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "453973.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-23381",
+      "category": "many-long",
+      "query": "液压油封经常反是什么原因",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "596060.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "703149.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "598360.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "427201.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "291402.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "286146.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "286147.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "562717.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-2409",
+      "category": "few-long",
+      "query": "感染hpv39阳性友邦保险公司会理赔吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "467828.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "636865.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "274340.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "538369.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "494344.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "106090.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "88264.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "205517.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-24287",
+      "category": "many-short",
+      "query": "志愿者礼仪原则",
+      "answers": true,
+      "recall": 0.875,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "304254.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "265627.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "359723.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "131985.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "76350.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "206382.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "304255.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-24668",
+      "category": "few-long",
+      "query": "双屏快捷键amd集成显卡",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "44815.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "299657.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "326927.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "452139.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "474839.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "178904.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "439390.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "561777.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-24881",
+      "category": "many-long",
+      "query": "上海市市花为什么是白玉兰",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "295866.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "254351.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "288319.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "261621.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "299154.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "299156.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "271056.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "45360.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-24960",
+      "category": "many-short",
+      "query": "制作沙棘干果有几种方法",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "272321.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "242848.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "45557.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "45551.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "272343.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "45552.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "98880.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "252185.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-2621",
+      "category": "few-short",
+      "query": "贵州磷化集团有几位副总",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "695344.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "706404.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "742326.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-2819",
+      "category": "mid-short",
+      "query": "锦绣湖旅馆攻略",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "301550.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "157594.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "488244.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "4176.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "41848.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-2861",
+      "category": "many-short",
+      "query": "领导生日朋友圈怎么发",
+      "answers": true,
+      "recall": 0.75,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "526610.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "754818.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "185030.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "477389.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "234404.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "293794.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-2944",
+      "category": "many-short",
+      "query": "卓沿白金护肤品怎么样",
+      "answers": true,
+      "recall": 0.875,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "245175.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "4354.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "70769.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "4357.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "514901.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "4355.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "541002.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "64677.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-3296",
+      "category": "mid-short",
+      "query": "淋巴瘤用异烟肼",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "280154.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "666196.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "477583.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "407973.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "710422.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "340734.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "446505.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "300331.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-3486",
+      "category": "mid-long",
+      "query": "高拍仪拍完的照片去哪里了",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "202743.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "152604.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "209285.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "88401.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "210936.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "414237.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-474",
+      "category": "mid-long",
+      "query": "oppo桌面键盘怎么调出来",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "748776.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "515305.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "267286.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "592244.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "348140.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "64941.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "87126.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "561777.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-4923",
+      "category": "mid-short",
+      "query": "未来可期押韵的下一句",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "20054.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "140457.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "371741.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "90711.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "306772.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "497269.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "541247.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "20997.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-5748",
+      "category": "few-long",
+      "query": "万里学院webvpn毕业还可以",
+      "answers": true,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "541867.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "16382.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "500675.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "193104.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "15794.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "55374.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "34363.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "t2r-5826",
+      "category": "mid-long",
+      "query": "为什么我的拼多多没有摇钱树",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "234554.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "749928.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "201645.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "352599.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "8865.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "520704.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "5216.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "322126.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-6311",
+      "category": "mid-short",
+      "query": "中山马鞍岛有多少个楼盘",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "384543.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "351807.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "91364.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "202175.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "322126.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "670109.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "591512.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "44884.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-6584",
+      "category": "many-short",
+      "query": "野战蓝鲫适合搓饵吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "299113.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "658275.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "739284.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "60350.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "328574.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "587794.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "658277.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "10095.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-6631",
+      "category": "few-long",
+      "query": "为什么喝酒要先到点在地上",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "432703.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "569442.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "130147.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "611635.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "57077.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "323967.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "586020.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "723221.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-6682",
+      "category": "few-long",
+      "query": "塑料颗粒 原生的是什么颜色",
+      "answers": true,
+      "recall": 0.5,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "721515.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "541867.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "387115.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "494545.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "123791.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "474837.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-6880",
+      "category": "few-short",
+      "query": "陆巡整车重量",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "320373.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "198932.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "386628.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "26333.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "82180.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-6903",
+      "category": "mid-short",
+      "query": "昨日响声是打雷吗",
+      "answers": true,
+      "recall": 0.6,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "188191.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "314738.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "592878.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "700504.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "458251.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "477191.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-7124",
+      "category": "few-long",
+      "query": "一块奶酪出自哪本童话故事",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "131958.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "552151.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "214616.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-7663",
+      "category": "many-short",
+      "query": "蛋壳公寓倒闭了吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "250073.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "413992.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "234158.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "120940.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "469063.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "188860.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "11845.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "367906.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-7738",
+      "category": "few-long",
+      "query": "缺血总负荷0.0@1是什么",
+      "answers": true,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "135320.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "218940.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "205517.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "137248.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "138.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "225130.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "211075.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "516870.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "t2r-7849",
+      "category": "mid-short",
+      "query": "刘强东属什么生肖",
+      "answers": true,
+      "recall": 0.6666666666666666,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "104214.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "638378.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "430186.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "148746.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "174837.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "151314.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "2461.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "559697.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-8109",
+      "category": "mid-short",
+      "query": "变频器c2报警",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "58648.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "711133.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "12549.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "434334.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "112935.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "231982.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "462761.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "603383.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-8480",
+      "category": "mid-long",
+      "query": "做无水蛋糕用什么面粉最好",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "664591.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "74289.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "105843.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "724885.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "155661.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "19725.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "285766.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-8526",
+      "category": "many-long",
+      "query": "之礼中国古代婚姻的六种手续和礼仪是什么",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "668323.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "278326.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "151278.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "431925.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "243469.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "193320.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "691894.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "201459.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-8590",
+      "category": "many-long",
+      "query": "平凡的荣耀李慎思是好人吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "436294.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "154969.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "256360.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "264447.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "604448.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "325075.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "154971.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "368671.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-8877",
+      "category": "many-long",
+      "query": "中国特色社会主义法律体系已经形成",
+      "answers": true,
+      "recall": 0.875,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "418980.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "297776.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "297777.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "477330.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "509325.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "13813.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "242934.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "206370.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-9007",
+      "category": "mid-short",
+      "query": "中秋月舞诗该怎么背",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "512007.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "431575.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "219159.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "137506.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "654561.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "122935.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "541867.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "552276.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-9107",
+      "category": "few-short",
+      "query": "急诊科能碎石吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "330168.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "21911.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "110306.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "567160.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "181765.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "86759.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "15695.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-9210",
+      "category": "few-short",
+      "query": "广州聚源文化是骗子吗",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "632127.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-9588",
+      "category": "few-long",
+      "query": "在excel表格中,若要选择连续的多格单元格,可以选单继续",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "14994.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "584328.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "344015.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "573421.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "706433.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "133025.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "304045.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "t2r-9761",
+      "category": "mid-short",
+      "query": "粗加工与精加工食品",
+      "answers": true,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "anchor_hit": null,
+      "predicted": [
+        {
+          "filename": "171319.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "272669.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "221528.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "331678.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "348345.md",
+          "page": null,
+          "anchor": "¶1"
+        },
+        {
+          "filename": "672684.md",
+          "page": null,
+          "anchor": "¶1"
+        }
+      ],
+      "passed": true
+    }
+  ]
+}

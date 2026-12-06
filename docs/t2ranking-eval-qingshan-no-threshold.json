@@ -1,0 +1,76 @@
+  scored 20/100
+  scored 40/100
+  scored 60/100
+  scored 80/100
+  scored 100/100
+{
+  "kb": "t2ranking-eval",
+  "mode": "basic",
+  "k": 8,
+  "overall": {
+    "cases": 100,
+    "passed": 99,
+    "pass_rate": 0.99,
+    "recall": 0.9343214285714286,
+    "mrr": 0.985,
+    "anchor_hit_rate": null,
+    "rejection_accuracy": null
+  },
+  "by_category": {
+    "few-long": {
+      "cases": 16,
+      "passed": 15,
+      "pass_rate": 0.9375,
+      "recall": 0.90625,
+      "mrr": 0.90625,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "few-short": {
+      "cases": 16,
+      "passed": 16,
+      "pass_rate": 1.0,
+      "recall": 0.96875,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "many-long": {
+      "cases": 16,
+      "passed": 16,
+      "pass_rate": 1.0,
+      "recall": 0.9375,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "many-short": {
+      "cases": 18,
+      "passed": 18,
+      "pass_rate": 1.0,
+      "recall": 0.9295634920634921,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "mid-long": {
+      "cases": 16,
+      "passed": 16,
+      "pass_rate": 1.0,
+      "recall": 0.93125,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    },
+    "mid-short": {
+      "cases": 18,
+      "passed": 18,
+      "pass_rate": 1.0,
+      "recall": 0.9333333333333333,
+      "mrr": 1.0,
+      "anchor_hit_rate": null,
+      "rejection_accuracy": null
+    }
+  },
+  "cases": null
+}
