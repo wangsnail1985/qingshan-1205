@@ -17,6 +17,7 @@ import {
   memoryDashboardApi,
   type MemoryStorageInspection,
   type MemoryStorageStatus,
+  type MemoryScope,
 } from "../../../api/modules/memoryDashboard";
 import { useServerTimezone } from "../../../hooks/useServerTimezone";
 import { message } from "../../../utils/antdMessage";
@@ -39,7 +40,14 @@ const bytes = (value?: number | null): string => {
   return `${value < 0 ? "−" : ""}${n.toFixed(i ? 1 : 0)} ${units[i]}`;
 };
 
-export default function MemoryStorage({ agentId }: { agentId: string }) {
+export default function MemoryStorage({
+  agentId,
+  memoryScope = "agent",
+}: {
+  agentId: string;
+  /** In account scope the store belongs to the account, not to this expert. */
+  memoryScope?: MemoryScope;
+}) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
   const [inspection, setInspection] = useState<MemoryStorageInspection | null>(
@@ -96,6 +104,8 @@ export default function MemoryStorage({ agentId }: { agentId: string }) {
   };
 
   useEffect(() => {
+    // An expert in account scope has no store of its own to inspect or poll.
+    if (memoryScope === "user") return;
     mounted.current = true;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -133,7 +143,7 @@ export default function MemoryStorage({ agentId }: { agentId: string }) {
     };
     // The parent keys this component by agentId; polling must not restart on renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId]);
+  }, [agentId, memoryScope]);
 
   const start = async () => {
     if (
@@ -213,6 +223,28 @@ export default function MemoryStorage({ agentId }: { agentId: string }) {
     starting ||
     connectionLost ||
     !inspection?.maintenance_supported;
+
+  if (memoryScope === "user") {
+    return (
+      <section
+        className={styles.storageSection}
+        aria-label={t("memory.storage.title")}
+      >
+        <Divider />
+        <Typography.Title level={5}>
+          {t("memory.storage.title")}
+        </Typography.Title>
+        <Alert
+          type="info"
+          showIcon
+          message={t(
+            "memory.storage.accountScope",
+            "当前使用账号级记忆：存储属于你的账号并由系统定期自动整理，不需要按专家手动维护。",
+          )}
+        />
+      </section>
+    );
+  }
 
   return (
     <section

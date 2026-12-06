@@ -22,12 +22,19 @@ from typing import Any
 
 from octop.config import OctopConfig
 from octop.infra.agents.memory.backend import open_memory_kwargs
+from octop.infra.agents.memory.scope import (
+    user_memory_dir,
+    user_memory_filenames,
+    user_memory_namespace,
+    user_memory_store_backend,
+)
 from octop.infra.agents.workspace.dir import (
     agent_host_data_dirs,
     host_system_dir,
     workspace_dir_from_config_json,
 )
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
 
@@ -357,6 +364,44 @@ def _all_live_threads(services: Any) -> set[str]:
     return live
 
 
+def delete_user_memory(
+    *,
+    user_id: int,
+    octop_config: OctopConfig,
+    paths: PathLayout | None = None,
+) -> None:
+    """Remove one account's own memory store (``memory_scope=user``).
+
+    On SQLite the store and dossier files inside ``users/<id>/`` are deleted
+    one by one, and the directory itself only once nothing else is in it: a
+    numeric account name makes the same path that account's legacy home. On
+    PostgreSQL the rows of the account's namespace are deleted from every
+    shared memory schema, as for an expert. This runs whether or not the
+    instance currently uses account scope, so memory written before a scope
+    change does not outlive the account. The caller must first close every
+    open handle on the store.
+    """
+    backend, backend_config = user_memory_store_backend(octop_config, user_id, paths=paths)
+    if backend == "postgres":
+        _delete_postgres_namespace(
+            ns=user_memory_namespace(user_id),
+            dsn=str((backend_config or {}).get("dsn") or ""),
+        )
+        return
+    directory = user_memory_dir(user_id, paths=paths)
+    try:
+        for name in user_memory_filenames():
+            (directory / name).unlink(missing_ok=True)
+        if directory.is_dir() and not any(directory.iterdir()):
+            directory.rmdir()
+    except OSError as exc:
+        logger.exception("could not remove user memory %s", directory)
+        raise OctopError(
+            ErrorCode.CHECKPOINT_DELETE_FAILED,
+            f"could not remove {directory}",
+        ) from exc
+
+
 def close_memory(memory: Any) -> None:
     """Release the checkpointer connection and the memory backend."""
     cp = getattr(memory, "_checkpointer", None)
@@ -510,14 +555,19 @@ def _quote_ident(name: str) -> str:
 
 def _purge_postgres_namespace(store: Any) -> None:
     """Delete this namespace from every shared memory schema on the DSN."""
+    _delete_postgres_namespace(
+        ns=str(getattr(store, "_ns", "") or ""),
+        dsn=str(getattr(store, "_dsn", "") or ""),
+    )
+
+
+def _delete_postgres_namespace(*, ns: str, dsn: str) -> None:
     import psycopg
 
-    ns = str(getattr(store, "_ns", "") or "")
-    dsn = str(getattr(store, "_dsn", "") or "")
     if _IDENT.fullmatch(ns) is None or not dsn:
         raise OctopError(
             ErrorCode.CHECKPOINT_DELETE_FAILED,
-            "could not delete agent memory: backend namespace is missing",
+            "could not delete memory: backend namespace is missing",
         )
     with psycopg.connect(dsn, autocommit=True) as conn, conn.cursor() as cur:
         cur.execute(

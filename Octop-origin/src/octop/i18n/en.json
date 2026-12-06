@@ -564,7 +564,8 @@
     "MFA_LAST_FACTOR": "Cannot remove the last MFA factor.",
     "WEBAUTHN_CONFIG_INVALID": "Passkeys are not available on this address yet. An administrator needs to enter this site’s domain and full URL under App settings → Passkeys. If that is already saved, open the exact URL that was registered. localhost does not need this setup.",
     "WEBAUTHN_INVALID_DOMAIN": "Passkeys need a hostname. Open Coxwork via http://localhost (not an IP address such as 127.0.0.1).",
-    "WEBAUTHN_LOGIN_DISABLED": "Passkey sign-in on the login page is turned off. An administrator can enable it under App settings → Passkeys."
+    "WEBAUTHN_LOGIN_DISABLED": "Passkey sign-in on the login page is turned off. An administrator can enable it under App settings → Passkeys.",
+    "MEMORY_ACCOUNT_SCOPE": "This instance uses account-level memory: memory belongs to each user, not to an expert, so an expert's store cannot be exported, imported, or checked."
   },
   "desktop": {
     "install_log_deps": "Installing Python dependencies…",
@@ -990,6 +991,7 @@
     "forbidden": "You can only maintain or inspect memory for agents owned by your signed-in user.",
     "backend_unsupported": "This agent uses {backend} memory. This command only maintains SQLite files and does not apply to this database. No maintenance was started.",
     "memory_disabled": "This agent has no memory enabled, so there is no database to maintain. No maintenance was started.",
+    "user_scope": "This instance uses account-level memory: memory belongs to each user and is cleaned up automatically on a schedule, so there is nothing to maintain per expert. No maintenance was started.",
     "agent_not_running": "This agent is not running or failed to start. Start it successfully before maintenance. No maintenance was started.",
     "postgres_unsupported": "This agent uses {backend} memory. PostgreSQL can also accumulate duplicate data or storage bloat and may need maintenance based on its actual usage. This command does not yet support PostgreSQL slimming; it currently supports SQLite only. No maintenance was performed, and you can continue chatting.",
     "inspecting": "Checking this expert’s expired records",

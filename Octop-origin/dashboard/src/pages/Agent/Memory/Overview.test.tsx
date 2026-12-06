@@ -131,4 +131,23 @@ describe("<Overview />", () => {
     await waitFor(() => expect(api.statsCounts).toHaveBeenCalledTimes(2));
     expect(api.getExtractConfig).toHaveBeenCalledTimes(2);
   });
+
+  it("agent scope keeps the expert's migration entry", async () => {
+    stubOverview();
+    render(<Overview agentId="ZYWZTD" />);
+    await screen.findByText("记忆概览");
+    expect(screen.getByText(/迁移记忆/)).toBeInTheDocument();
+  });
+
+  it("account scope reads the account's store and hides expert-only controls", async () => {
+    stubOverview();
+    render(<Overview agentId="current-user" memoryScope="user" />);
+
+    await screen.findByText("记忆概览");
+    expect(api.statsCounts).toHaveBeenCalledWith("current-user");
+    // No expert is involved: nothing to switch off and no expert file to move.
+    expect(api.getExtractConfig).not.toHaveBeenCalled();
+    expect(screen.queryByText("记忆运行中")).not.toBeInTheDocument();
+    expect(screen.queryByText(/迁移记忆/)).not.toBeInTheDocument();
+  });
 });

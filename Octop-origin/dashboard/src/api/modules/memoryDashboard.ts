@@ -39,6 +39,12 @@ export type AtomKind =
 export type Importance = "low" | "medium" | "high";
 export type Confidence = "low" | "medium" | "high";
 
+/**
+ * Who memory belongs to: the selected expert ("agent"), or the signed-in
+ * account ("user"), in which case every expert reads and writes one store.
+ */
+export type MemoryScope = "agent" | "user";
+
 export interface AtomItem {
   id: string;
   entity_id: string;
@@ -741,7 +747,7 @@ export const memoryDashboardApi = {
     }),
 
   /** Whether memory follows the signed-in account ("user") or the expert ("agent"). */
-  getScope: () => request<{ scope: "agent" | "user" }>("/memory/scope"),
+  getScope: () => request<{ scope: MemoryScope }>("/memory/scope"),
 };
 
 export default memoryDashboardApi;

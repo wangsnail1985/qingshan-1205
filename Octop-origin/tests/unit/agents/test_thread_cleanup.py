@@ -5,16 +5,20 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
 from octop.config import OctopConfig
 from octop.infra.agents.manager import AgentManager
+from octop.infra.agents.memory.scope import user_memory_dir, user_memory_filenames
 from octop.infra.agents.memory.thread_cleanup import (
     close_memory,
     compact_agent_store_file,
     delete_agent_memory_and_checkpoints,
     delete_stored_thread,
+    delete_user_memory,
     gc_orphan_checkpoints,
     sqlite_freelist_bytes,
 )
@@ -343,6 +347,71 @@ def test_remove_user_deletes_workspace_and_foreign_checkpoints(tmp_path: Path) -
         assert services.agent_repo.get("ag_alice") is not None
     finally:
         db.close()
+
+
+def test_delete_user_memory_removes_store_dossier_and_sqlite_sidecars(tmp_path: Path) -> None:
+    paths = PathLayout(tmp_path / ".octop")
+    account = user_memory_dir(7, paths=paths)
+    account.mkdir(parents=True)
+    for name in user_memory_filenames():
+        (account / name).write_bytes(b"x")
+
+    delete_user_memory(user_id=7, octop_config=OctopConfig(), paths=paths)
+
+    assert not account.exists()
+
+
+def test_delete_user_memory_leaves_what_is_not_memory(tmp_path: Path) -> None:
+    """A numeric account name makes ``users/<id>`` that account's legacy home directory."""
+    paths = PathLayout(tmp_path / ".octop")
+    account = user_memory_dir(7, paths=paths)
+    (account / "workspace").mkdir(parents=True)
+    (account / "workspace" / "old.txt").write_text("legacy home", encoding="utf-8")
+    (account / "memory.sqlite").write_bytes(b"store")
+    (account / "USER.md").write_text("name: Alice", encoding="utf-8")
+
+    delete_user_memory(user_id=7, octop_config=OctopConfig(), paths=paths)
+
+    assert not (account / "memory.sqlite").exists()
+    assert not (account / "USER.md").exists()
+    assert (account / "workspace" / "old.txt").read_text(encoding="utf-8") == "legacy home"
+
+
+def test_delete_user_memory_without_a_store_changes_nothing(tmp_path: Path) -> None:
+    paths = PathLayout(tmp_path / ".octop")
+
+    delete_user_memory(user_id=7, octop_config=OctopConfig(), paths=paths)
+
+    assert not user_memory_dir(7, paths=paths).exists()
+
+
+def test_delete_user_memory_purges_the_namespace_on_postgres(tmp_path: Path, monkeypatch) -> None:
+    """Account memory in the control-plane database is deleted by namespace, not by file."""
+    psycopg = pytest.importorskip("psycopg")
+    connect = MagicMock()
+    conn = connect.return_value.__enter__.return_value
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchall.return_value = [("octop_memory", "memory_nodes"), ("octop_memory", "atoms")]
+    cursor.fetchone.return_value = None
+    monkeypatch.setattr(psycopg, "connect", connect)
+    config = SimpleNamespace(
+        database=SimpleNamespace(
+            is_postgresql=True, postgresql_conninfo=lambda: "postgresql://control-plane/octop"
+        )
+    )
+
+    delete_user_memory(user_id=7, octop_config=config, paths=PathLayout(tmp_path / ".octop"))
+
+    deletes = [
+        call.args
+        for call in cursor.execute.call_args_list
+        if call.args[0].startswith("DELETE FROM")
+    ]
+    assert deletes == [
+        ('DELETE FROM "octop_memory"."memory_nodes" WHERE namespace = %s', ("user_7",)),
+        ('DELETE FROM "octop_memory"."atoms" WHERE namespace = %s', ("user_7",)),
+    ]
+    connect.assert_called_once_with("postgresql://control-plane/octop", autocommit=True)
 
 
 def test_compact_skips_when_disk_cannot_hold_a_rewrite(

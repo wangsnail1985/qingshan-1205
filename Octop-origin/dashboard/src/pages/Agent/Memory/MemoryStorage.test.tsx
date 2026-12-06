@@ -74,6 +74,22 @@ beforeEach(() => {
 });
 
 describe("memory storage", () => {
+  it("explains account-level memory instead of inspecting an expert's store", async () => {
+    render(<MemoryStorage agentId="a" memoryScope="user" />);
+    expect(
+      screen.getByText(
+        "当前使用账号级记忆：存储属于你的账号并由系统定期自动整理，不需要按专家手动维护。",
+      ),
+    ).toBeInTheDocument();
+    // The server would refuse: an expert in account scope has no store of its own.
+    expect(
+      screen.queryByText("memory.storage.maintain"),
+    ).not.toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.storageMaintenanceStatus).not.toHaveBeenCalled();
+    expect(api.checkStorage).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["first", 7, "memory.storage.checkpointBackup_first"],
     ["always", 0, "memory.storage.checkpointBackup_always"],

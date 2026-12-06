@@ -58,9 +58,11 @@ def build_memory_tools(
         service: A :class:`MemoryService` to bind the tools to. ``None`` is
             allowed together with *resolve_service* for user-scoped memory,
             where the store is chosen per turn.
-        resolve_service: Optional zero-arg callable returning the service for
-            the current turn. When set it takes precedence over *service*;
-            ``None`` means "memory unavailable for this turn" (fail-closed).
+        resolve_service: Optional ``Callable[[str], MemoryService | None]`` that
+            returns the service for a speaking user id, read from the live
+            graph run config at call time. When set it takes precedence over
+            *service*; an unresolved speaker means "memory unavailable for
+            this turn" (fail-closed).
     """
     if service is None and resolve_service is None:
         return []
@@ -192,16 +194,10 @@ def build_memory_tools(
 
 
 def _current_turn_user() -> str | None:
-    """Speaking user id from the live graph run config, if any."""
-    try:
-        from langgraph.config import get_config
+    """Speaking user id for memory in the live graph run, if any."""
+    from octop_harness.memory.scope import current_turn_memory_user
 
-        configurable = (get_config() or {}).get("configurable") or {}
-    except (RuntimeError, ImportError):  # pragma: no cover - outside a graph run
-        return None
-    raw = configurable.get("user")
-    text = str(raw).strip() if raw is not None else ""
-    return text or None
+    return current_turn_memory_user()
 
 
 __all__ = ["build_memory_tools"]

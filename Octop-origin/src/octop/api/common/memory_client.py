@@ -3,6 +3,9 @@
 Owns a tiny LRU cache of ``octop_memory.core.Memory`` instances
 keyed by ``agent_id``. Backend may be sqlite (default workspace file) or
 postgres when ``config_json.memory.backend`` says so.
+
+In user scope (``memory_scope=user``) the same cache also holds one entry per
+account store; see :func:`_open_memory_for_user`.
 """
 
 from __future__ import annotations
@@ -15,12 +18,51 @@ from typing import Any
 
 from octop.api.common.agent import require_agent_owner_row
 from octop.infra.agents.memory.backend import open_memory_kwargs
+from octop.infra.agents.memory.scope import (
+    MEMORY_SCOPE_USER,
+    resolve_memory_scope,
+    user_memory_dir,
+    user_memory_namespace,
+    user_memory_store_backend,
+)
+from octop.infra.agents.memory.thread_cleanup import close_memory
 from octop.infra.agents.workspace.dir import host_system_dir
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
 
 _MEMORY_NS_PREFIX = "agent_"
+_USER_MEMORY_CACHE_PREFIX = "user:"
+
+# Bridge methods that only read. Everything else — including methods added
+# later — changes the store and is refused when an admin reaches into another
+# account (see :func:`cross_user_memory_target`).
+_MEMORY_READ_METHODS = frozenset(
+    {
+        "list_atoms",
+        "list_raw_events",
+        "list_entities",
+        "list_episodes",
+        "list_journal",
+        "list_candidates",
+        "get_raw_event",
+        "get_candidate",
+        "get_atom",
+        "get_entity",
+        "get_episode",
+        "stats_counts",
+        "stats_growth",
+        "stats_atom_kinds",
+        "recent_journal",
+        "terminal_about_me",
+        "terminal_current_focus",
+        "terminal_things_you_told_me",
+        "terminal_recent_stories",
+        "terminal_entities",
+        "manual_document_review_status",
+    }
+)
 
 
 def memory_namespace(agent_id: str) -> str:
@@ -99,6 +141,13 @@ class _MemoryCache:
             else:
                 self._entries.pop(agent_id, None)
 
+    def release(self, cache_key: str) -> None:
+        """Drop one entry and close its store, so the file can then be deleted."""
+        with self._lock:
+            entry = self._entries.pop(cache_key, None)
+        if entry is not None:
+            close_memory(entry[0])
+
 
 _CACHE = _MemoryCache()
 
@@ -149,34 +198,77 @@ def _open_memory_for_agent(server: Any, agent_id: str) -> tuple[Any, Any]:
     )
 
 
-def user_memory_store_path(user_id: int) -> Path:
-    """SQLite store shared with the harness for ``user_scope`` memory."""
-    from octop.infra.utils.paths import PathLayout  # noqa: PLC0415
-
-    return PathLayout.from_env().root / "users" / str(user_id) / "memory.sqlite"
+def user_memory_store_path(user_id: int, *, paths: PathLayout | None = None) -> Path:
+    """SQLite store shared with the harness for ``memory_scope=user``."""
+    return user_memory_dir(user_id, paths=paths) / "memory.sqlite"
 
 
 def _open_memory_for_user(server: Any, user_id: int) -> tuple[Any, Any]:
-    """Open the dashboard bridge onto one user's memory store.
+    """Open the dashboard bridge onto one account's memory store.
 
-    The harness keeps user-scope memory at ``{OCTOP_HOME}/users/<id>/memory.sqlite``
-    under the ``user_<id>`` namespace; the dashboard must read the same file to
-    show live data.
+    The harness opens account stores wherever the instance puts them (see
+    ``octop.infra.agents.memory.scope.user_memory_store_backend``): the
+    control-plane database, or ``users/<id>/memory.sqlite`` under the
+    instance root on a SQLite control plane. The dashboard must resolve the
+    same place, or it would show — and edit — a different store than the
+    experts use.
     """
-    db_path = user_memory_store_path(user_id)
-    try:
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        logger.warning("cannot create user memory dir %s", db_path.parent, exc_info=True)
-    backend_config = {"db_path": str(db_path)}
-    fingerprint = f"user:{user_id}:sqlite:{db_path}"
+    paths = getattr(server.services, "paths", None)
+    backend, backend_config = user_memory_store_backend(server.services.config, user_id, paths=paths)
+    if backend == "sqlite":
+        db_path = Path((backend_config or {}).get("db_path", ""))
+        try:
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            logger.warning("cannot create user memory dir %s", db_path.parent, exc_info=True)
+    fingerprint = f"user:{user_id}:{backend}:{backend_config}"
     return _CACHE.get_or_open(
-        f"user:{user_id}",
-        namespace=f"user_{user_id}",
-        backend="sqlite",
+        f"{_USER_MEMORY_CACHE_PREFIX}{user_id}",
+        namespace=user_memory_namespace(user_id),
+        backend=backend,
         backend_config=backend_config,
         fingerprint=fingerprint,
     )
+
+
+def close_cached_user_memory(user_id: int) -> None:
+    """Drop the dashboard's handle on one account's store (the account is being deleted)."""
+    _CACHE.release(f"{_USER_MEMORY_CACHE_PREFIX}{user_id}")
+
+
+def cross_user_memory_target(
+    user: Any,
+    as_user: int | None,
+    *,
+    server: Any,
+    action: str,
+    write: bool,
+) -> int | None:
+    """Another account an admin asks to reach, once the access rules are applied.
+
+    Returns ``None`` unless an admin targets an account other than their own;
+    a non-admin's ``as_user`` is ignored by the caller and never gets here.
+    Reading another account's memory is written to the audit log. Changing it
+    is refused: memory belongs to the account it was captured from, admins
+    included.
+
+    Raises ``NOT_FOUND`` when the target account does not exist, so a deleted
+    account's leftover store cannot be opened by id.
+    """
+    if as_user is None or not bool(getattr(user, "is_admin", False)) or int(as_user) == int(user.id):
+        return None
+    target = int(as_user)
+    if server.services.user_repo.get(target) is None:
+        raise OctopError.localized(ErrorCode.NOT_FOUND)
+    if write:
+        raise OctopError.localized(ErrorCode.FORBIDDEN)
+    server.services.audit_repo.write(
+        actor=getattr(user, "username", None),
+        action=action,
+        target=f"user:{target}",
+        payload=None,
+    )
+    return target
 
 
 def call_memory_rpc(
@@ -188,11 +280,6 @@ def call_memory_rpc(
     as_user: int | None,
     server: Any,
 ) -> Any:
-    from octop.infra.agents.memory.scope import (  # noqa: PLC0415
-        MEMORY_SCOPE_USER,
-        resolve_memory_scope,
-    )
-
     settings_repo = getattr(getattr(server, "services", None), "settings_repo", None)
     user_scope = settings_repo is not None and (
         resolve_memory_scope(settings_repo.get) == MEMORY_SCOPE_USER
@@ -217,13 +304,19 @@ def call_memory_rpc(
             # SQLite busy wait while maintenance status needs to remain visible.
             raise OctopError.localized(ErrorCode.AGENT_BUSY)
     if user_scope:
-        # Memory belongs to the speaking user; experts hold no store. Admins
-        # may inspect another user's store through ``as_user``.
-        target_user = (
-            int(as_user)
-            if as_user is not None and bool(getattr(user, "is_admin", False))
-            else int(user.id)
+        # Memory belongs to the speaking account; experts hold no store. Admins
+        # may inspect another account's store through ``as_user`` (read-only,
+        # audited).
+        target_user = int(user.id)
+        other = cross_user_memory_target(
+            user,
+            as_user,
+            server=server,
+            action=f"memory.as_user.read.{method}",
+            write=method not in _MEMORY_READ_METHODS,
         )
+        if other is not None:
+            target_user = other
         _memory, bridge = _open_memory_for_user(server, target_user)
     else:
         require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
@@ -271,8 +364,11 @@ def invalidate_cached_memory(agent_id: str | None = None) -> None:
 
 __all__ = [
     "call_memory_rpc",
+    "close_cached_user_memory",
+    "cross_user_memory_target",
     "invalidate_cached_memory",
     "memory_db_path",
     "memory_db_path_for_cfg",
     "memory_namespace",
+    "user_memory_store_path",
 ]

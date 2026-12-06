@@ -109,6 +109,39 @@ def user_id_from_message(msg: InboundMessage) -> int:
     return resolve_user_id_for_message(msg, agent_owner_id=None)
 
 
+def resolve_memory_speaker_id(msg: InboundMessage) -> int | None:
+    """User whose account-level memory this turn may read and write, or ``None``.
+
+    Only an authenticated speaker may touch a personal memory store. IM senders
+    are attributed to the expert owner for session ownership (see
+    :func:`resolve_user_id_for_message`), but that is a stand-in, not the
+    speaker: several people can share one bot, so letting them into the owner's
+    store would mix their memories. Until an IM account can be bound to a
+    platform user, memory stays closed on IM turns.
+    """
+    return authenticated_subject_id(msg)
+
+
+def authenticated_subject_id(msg: InboundMessage) -> int | None:
+    """Numeric ``users.id`` when the message comes from an authenticated user session.
+
+    Dashboard, CLI and MCP carry the signed-in user's id as the subject. The IM
+    channels are deliberately absent: their subject ids belong to the IM
+    platform's own identity space.
+    """
+    if msg.channel_type not in (
+        ThreadRegistry.CHANNEL_DASHBOARD,
+        ThreadRegistry.CHANNEL_CLI,
+        ThreadRegistry.CHANNEL_MCP,
+    ):
+        return None
+    try:
+        uid = int(subject_id_from_message(msg))
+    except (ValueError, TypeError):
+        return None
+    return uid if uid > 0 else None
+
+
 def resolve_user_id_for_message(
     msg: InboundMessage,
     *,
@@ -122,18 +155,9 @@ def resolve_user_id_for_message(
     Browser cookies follow this same id (``user-<id>``): IM members of one
     agent share the owner's profile, they are not isolated from each other.
     """
-    if msg.channel_type in (
-        ThreadRegistry.CHANNEL_DASHBOARD,
-        ThreadRegistry.CHANNEL_CLI,
-        ThreadRegistry.CHANNEL_MCP,
-    ):
-        sid = subject_id_from_message(msg)
-        try:
-            uid = int(sid)
-            if uid > 0:
-                return uid
-        except (ValueError, TypeError):
-            pass
+    uid = authenticated_subject_id(msg)
+    if uid is not None:
+        return uid
     if agent_owner_id is not None and agent_owner_id > 0:
         return agent_owner_id
     return 0

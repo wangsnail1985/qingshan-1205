@@ -564,7 +564,8 @@
     "MFA_LAST_FACTOR": "无法移除最后一个二次验证方式。",
     "WEBAUTHN_CONFIG_INVALID": "还不能使用通行密钥。请管理员在「应用设置 → 通行密钥」填写本站域名和完整网址。如果已经填过，请改用登记的那个网址打开。用 localhost 打开则不用填。",
     "WEBAUTHN_INVALID_DOMAIN": "通行密钥需要有效域名。请通过 http://localhost 打开（不要用 127.0.0.1 等 IP 地址）。",
-    "WEBAUTHN_LOGIN_DISABLED": "登录页的通行密钥登录已关闭。管理员可在「应用设置 → 通行密钥」中开启。"
+    "WEBAUTHN_LOGIN_DISABLED": "登录页的通行密钥登录已关闭。管理员可在「应用设置 → 通行密钥」中开启。",
+    "MEMORY_ACCOUNT_SCOPE": "当前实例使用账号级记忆：记忆属于每个用户，不归属于专家，因此无法导出、导入或体检某个专家的记忆库。"
   },
   "desktop": {
     "install_log_deps": "正在安装 Python 依赖…",
@@ -990,6 +991,7 @@
     "forbidden": "只能整理或查看属于当前登录用户的智能体记忆库。",
     "backend_unsupported": "当前智能体使用 {backend} 记忆库；此命令仅整理 SQLite 文件，不适用于当前数据库。本次未执行整理。",
     "memory_disabled": "当前智能体没有启用记忆库，因此没有可整理的数据库。本次未执行整理。",
+    "user_scope": "当前使用账号级记忆：记忆属于每个用户并由系统定期自动清理，不提供按专家的手动整理。本次未执行整理。",
     "agent_not_running": "当前智能体尚未启动或启动失败，请先启动成功后再整理。本次未执行整理。",
     "postgres_unsupported": "当前智能体使用 {backend} 记忆库。PostgreSQL 也可能出现重复数据或空间膨胀，需要根据实际占用评估整理方式；本命令目前尚未支持 PostgreSQL 瘦身，仅支持 SQLite。本次未执行任何整理，聊天可继续。",
     "inspecting": "正在检查本专家的过期记录",

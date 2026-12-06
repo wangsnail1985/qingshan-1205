@@ -38,16 +38,19 @@ from octop_harness.mcp import load_mcp_tools, mcp_tool_names, validate_mcp_defau
 from octop_harness.memory import MemoryRuntime
 from octop_harness.memory.checkpoint_activity import checkpoint_activity
 from octop_harness.memory.policy import (
+    effective_manual_document_policy,
     manual_documents_locked,
     memory_system_prompt,
     render_memory_policy_prompt,
 )
+from octop_harness.memory.scope import DOSSIER_FILES
 from octop_harness.middleware.bootstrap import BootstrapMiddleware, bootstrap_marker_exists
 from octop_harness.middleware.checkpoint_ts import CheckpointTsMiddleware
 from octop_harness.middleware.context_usage import ContextUsageMiddleware
 from octop_harness.middleware.mcp_tool_error import McpToolErrorMiddleware
 from octop_harness.middleware.mcp_tools import MCPToolMiddleware
 from octop_harness.middleware.media_offload import MediaOffloadMiddleware
+from octop_harness.middleware.memory_dossier import UserDossierMiddleware
 from octop_harness.middleware.model_refusal import RefusalPassthroughMiddleware
 from octop_harness.middleware.model_retry import ModelRetryMiddleware
 from octop_harness.middleware.model_router import ModelRouterMiddleware
@@ -1364,18 +1367,12 @@ class HarnessAgent:
         # deepagents owns loading, session snapshots, formatting and caching.
         memory_files = DEFAULT_MEMORY_FILES if memory_override is None else memory_override
         memory_paths = self._workspace.memory_paths(
-            tuple(dict.fromkeys([*memory_files, "MEMORY.md", "USER.md"])), include_missing=True
+            tuple(dict.fromkeys([*memory_files, *DOSSIER_FILES])), include_missing=True
         )
+        dossier = self._dossier_source_paths()
         tools = self._build_tools()
         middleware = [
-            DeepAgentsMemoryMiddleware(
-                backend=self._backend,
-                sources=memory_paths,
-                # AGENTS.md owns memory policy. Suppress upstream's default
-                # edit_file learning instructions, keeping only the wrapper.
-                system_prompt=memory_system_prompt(language=self._config.language),
-                add_cache_control=True,
-            ),
+            self._build_prompt_memory_middleware(memory_paths, dossier),
             *self._build_middleware(),
         ]
         if self._config.todos_enabled:
@@ -1386,12 +1383,56 @@ class HarnessAgent:
             tools=tools,
             middleware=middleware,
             skills=self._workspace.skill_paths(extra=self._config.skills_dir),
-            memory=memory_paths,
+            # deepagents adds a MemoryMiddleware of its own for these sources,
+            # on forked subagents too, reading straight from the workspace. The
+            # per-speaker dossier must not reach it.
+            memory=[path for path in memory_paths if path not in dossier],
         )
         # Bound at compile time; ModelRouterMiddleware swaps on every call.
         self._seed_model_ref = self._config.pick_default_model_ref()
         self._graph = self._wrap_graph(self._base_graph)
         self._sync_protocol_graph()
+
+    def _dossier_source_paths(self) -> dict[str, str]:
+        """Dossier sources served per speaker: ``{source path: file name}``.
+
+        Empty in agent scope, where the expert workspace owns both files.
+        """
+        if self._memory_runtime.memory_scope != "user":
+            return {}
+        return {
+            paths[0]: name
+            for name in DOSSIER_FILES
+            for paths in (self._workspace.memory_paths((name,), include_missing=True),)
+            if paths
+        }
+
+    def _build_prompt_memory_middleware(self, memory_paths: list[str], dossier: dict[str, str]) -> Any:
+        """Load the context files that frame every session.
+
+        AGENTS.md owns memory policy. Suppress upstream's default edit_file
+        learning instructions, keeping only the wrapper.
+        """
+        common: dict[str, Any] = {
+            "system_prompt": memory_system_prompt(language=self._config.language),
+            "add_cache_control": True,
+        }
+        if not dossier:
+            return DeepAgentsMemoryMiddleware(backend=self._backend, sources=memory_paths, **common)
+        return UserDossierMiddleware(
+            backend=self._backend,
+            sources=memory_paths,
+            dossier=dossier,
+            read_document=self._memory_runtime.read_user_dossier,
+            **common,
+        )
+
+    def _manual_document_policy(self) -> str:
+        """Policy in force for agent edits to USER.md / MEMORY.md."""
+        return effective_manual_document_policy(
+            scope=self._memory_runtime.memory_scope,
+            policy=self._config.manual_document_policy,
+        )
 
     def set_langfuse_callbacks(self, callbacks: list[Any] | None) -> None:
         """Bind Langfuse (or other) callbacks on the compiled graph via ``with_config``."""
@@ -1608,7 +1649,7 @@ class HarnessAgent:
                 workspace=self._workspace,
                 protect_user_memory=manual_documents_locked(
                     memory_enabled=cfg.memory_enabled,
-                    policy=cfg.manual_document_policy,
+                    policy=self._manual_document_policy(),
                 ),
             )
         )
@@ -1891,7 +1932,7 @@ class HarnessAgent:
             + render_memory_policy_prompt(
                 language=cfg.language,
                 memory_enabled=cfg.memory_enabled,
-                policy=cfg.manual_document_policy,
+                policy=self._manual_document_policy(),
             )
             + "\n\n"
             + render_slash_skill_prompt(language=cfg.language)

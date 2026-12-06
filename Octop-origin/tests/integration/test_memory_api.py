@@ -38,7 +38,13 @@ def _now() -> datetime:
 
 
 def _seed_memory(srv: Any, agent_id: str) -> None:
-    """Populate the agent's memory.sqlite with one row per layer."""
+    """Populate the agent's memory.sqlite with one row per layer.
+
+    The instance defaults to account-level memory (``memory_scope=user``),
+    where the dashboard reads the signed-in account's store instead. These
+    tests cover the expert's own store, so they pin expert scope.
+    """
+    srv.services.settings_repo.set("memory_scope", "agent")
     from octop_memory.core import Memory  # noqa: PLC0415
     from octop_memory.types import (  # noqa: PLC0415
         AtomCard,

@@ -20,6 +20,12 @@ from octop_memory import Memory, MemoryService
 
 from octop_harness.builtin.tools.memory_tools import build_memory_tools
 from octop_harness.memory.llm_client import HarnessAgentLLMClient
+from octop_harness.memory.scope import (
+    DOSSIER_FILES,
+    MEMORY_USER_KEY,
+    current_turn_memory_user,
+    turn_memory_user,
+)
 from octop_harness.memory.store import (
     MemoryIdentity,
     close_memory_resources,
@@ -75,6 +81,9 @@ class MemoryRuntime:
         self._scope = str(getattr(config, "memory_scope", "agent") or "agent").strip().lower()
         self._user_services: dict[str, MemoryService] = {}
         self._user_services_lock = threading.RLock()
+        # Accounts deleted while this runtime lives. Their ids are never reused,
+        # so they resolve to no service for good (see ``release_user``).
+        self._released_users: set[str] = set()
 
         if config.memory_enabled:
             if self._scope != "user":
@@ -129,20 +138,27 @@ class MemoryRuntime:
 
     def _user_manual_docs(self, user_id: str) -> dict[str, str]:
         """Read USER.md / MEMORY.md from this user's store directory."""
-        raw = str(user_id or "").strip()
-        root = getattr(self._config, "memory_user_store_dir", None)
-        if not raw or not root:
-            return {}
-        base = Path(root).expanduser() / raw
         docs: dict[str, str] = {}
-        for name in ("USER.md", "MEMORY.md"):
-            doc_file = base / name
-            try:
-                if doc_file.exists():
-                    docs[name] = doc_file.read_text(encoding="utf-8")
-            except OSError:
-                logger.debug("cannot read user doc %s", doc_file, exc_info=True)
+        for name in DOSSIER_FILES:
+            data = self.read_user_dossier(user_id, name)
+            if data is not None:
+                docs[name] = data.decode("utf-8", errors="replace")
         return docs
+
+    def read_user_dossier(self, user_id: str | None, name: str) -> bytes | None:
+        """Raw bytes of one dossier file in the speaker's store directory.
+
+        ``None`` when the speaker is unresolved, memory has no user directory,
+        or the file does not exist — the dossier then stays out of the prompt.
+        """
+        key = turn_memory_user({MEMORY_USER_KEY: user_id})
+        root = getattr(self._config, "memory_user_store_dir", None)
+        if key is None or not root or name not in DOSSIER_FILES:
+            return None
+        try:
+            return (Path(root).expanduser() / key / name).read_bytes()
+        except OSError:
+            return None
 
     def service_for_user(self, user_id: str | None) -> MemoryService | None:
         """Resolve the ``MemoryService`` for one speaking user.
@@ -154,12 +170,14 @@ class MemoryRuntime:
         """
         if self._scope != "user":
             return self._service
-        key = str(user_id or "").strip()
-        if not key:
+        key = turn_memory_user({MEMORY_USER_KEY: user_id})
+        if key is None:
             return None
         if self._closed:
             return None
         with self._user_services_lock:
+            if key in self._released_users:
+                return None
             cached = self._user_services.get(key)
             if cached is not None:
                 return cached
@@ -167,6 +185,42 @@ class MemoryRuntime:
             if service is not None:
                 self._user_services[key] = service
             return service
+
+    def release_user(self, user_id: str | None) -> None:
+        """Close one user's store and make sure nothing here reopens it.
+
+        Called when the account is deleted. Besides closing the cached service,
+        the user's sessions are dropped from the middlewares (no pending idle
+        extraction) and the id stops resolving to a service: a turn that was
+        still running for the account must not create the store again. Account
+        ids are never reused, so this holds until the expert restarts.
+        """
+        key = turn_memory_user({MEMORY_USER_KEY: user_id})
+        if self._scope != "user" or key is None:
+            return
+        with self._user_services_lock:
+            self._released_users.add(key)
+            service = self._user_services.pop(key, None)
+        for middleware in list(self._live_middlewares):
+            middleware.forget_user(key)
+        if service is not None:
+            _close_service(service)
+
+    def maintenance_services(self) -> list[MemoryService]:
+        """Snapshot of the cached per-user services, for the maintenance tick."""
+        with self._user_services_lock:
+            return list(self._user_services.values())
+
+    def current_turn_service(self) -> MemoryService | None:
+        """Service of the speaker in the graph run that is calling us."""
+        user_id = current_turn_memory_user()
+        return self.service_for_user(user_id) if user_id is not None else None
+
+    def _schedule_manual_review(self) -> None:
+        """``MemoryService.save`` hook: review the calling user's store in the background."""
+        middleware = self._middleware
+        if middleware is not None:
+            middleware.schedule_manual_review()
 
     def _build_user_service(self, user_id: str) -> MemoryService | None:
         """Create one user's ``MemoryService`` (store isolated by namespace/path)."""
@@ -206,13 +260,19 @@ class MemoryRuntime:
         except Exception:  # pragma: no cover - misconfigured backend
             logger.warning("cannot open user memory store %s", namespace, exc_info=True)
             return None
-        return MemoryService(
+        service = MemoryService(
             memory,
             llm=self._llm_client,
             config=_extraction_service_config(cfg),
             host="octop-harness",
-            manual_documents_provider=self._user_manual_docs(user_id),
+            # A callable, re-read on every review, so edits made on the memory
+            # page are picked up without rebuilding the service.
+            manual_documents_provider=lambda: self._user_manual_docs(user_id),
         )
+        setter = getattr(service, "set_manual_review_scheduler", None)
+        if callable(setter):
+            setter(self._schedule_manual_review)
+        return service
 
     def build_tools(self) -> list[Any]:
         """Return memory tools for the agent tool list."""
@@ -271,13 +331,15 @@ class MemoryRuntime:
         on_chat_model = self._llm_client.set_current_model if self._llm_client is not None else None
         # Slimming is host-scheduled (ADR-027). Default on when MemoryService
         # is bound; one-shot MemoryMiddleware() elsewhere stays off (0).
-        # User scope has no per-agent service, so slimming stays host-scheduled.
-        maintenance_interval = 3600.0 if service is not None and not user_scope else 0.0
+        # User scope has no per-agent service, but its per-user stores still
+        # need the same periodic reclaim, so the middleware sweeps them instead.
+        maintenance_interval = 3600.0 if (service is not None or user_scope) else 0.0
         kwargs: dict[str, Any] = {
             "service": service,
             "service_resolver": self.service_for_user if user_scope else None,
             "manual_docs_resolver": self._user_manual_docs_from_configurable if user_scope else None,
-            "manual_docs_resolver": self._user_manual_docs if user_scope else None,
+            "turn_service_resolver": self.current_turn_service if user_scope else None,
+            "maintenance_services": self.maintenance_services if user_scope else None,
             "recall_inject_enabled": cfg.memory_recall_inject_enabled,
             "capture_enabled": cfg.memory_capture_enabled,
             "extract_idle_seconds": extract_idle_seconds,
@@ -364,10 +426,11 @@ class MemoryRuntime:
                 user_services = list(self._user_services.values())
                 self._user_services.clear()
 
-        for service in user_services:
-            _close_service(service)
-
         def release_memory() -> None:
+            # Same rule as the shared store below: accepted capture / extract
+            # work may still be using these handles.
+            for service in user_services:
+                _close_service(service)
             if key is not None:
                 shared_memory_store().release(key)
             elif memory is not None:
@@ -477,13 +540,28 @@ def _extraction_service_config(config: HarnessAgentConfig) -> dict[str, Any] | N
 
 
 def _close_service(service: Any) -> None:
-    """Best-effort close for a per-user service (memory package has no close())."""
-    for target in (service, getattr(service, "memory", None)):
+    """Best-effort close of a per-user service's store handles.
+
+    octop-memory has no ``MemoryService.close()``: the checkpointer and the
+    backend each own a database connection, and both must be closed
+    explicitly or a deleted user's store file stays locked on Windows.
+    """
+    memory = getattr(service, "memory", None)
+    for target in (service, memory):
         closer = getattr(target, "close", None)
         if callable(closer):
             with contextlib.suppress(Exception):
                 closer()
             return
+    conn = getattr(getattr(memory, "_checkpointer", None), "conn", None)
+    if conn is not None:
+        with contextlib.suppress(Exception):
+            conn.close()
+    for holder in (getattr(memory, "_checkpointer_pool", None), getattr(memory, "backend", None)):
+        closer = getattr(holder, "close", None)
+        if callable(closer):
+            with contextlib.suppress(Exception):
+                closer()
 
 
 __all__ = ["MemoryRuntime"]

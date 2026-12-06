@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -446,6 +447,71 @@ async def test_remove_deletes_db_and_dir(manager: UserManager, tmp_path: Path):
     await manager.remove("a")
     assert (tmp_path / ".octop" / "users" / "a").exists() is False
     assert manager.get("a") is None
+
+
+async def test_remove_deletes_account_memory_after_releasing_the_store(manager: UserManager):
+    """The store must be closed before it is deleted, or Windows keeps the file."""
+    from octop.api.common.memory_client import (  # noqa: PLC0415
+        _CACHE,
+        _USER_MEMORY_CACHE_PREFIX,
+    )
+    from octop.infra.agents.memory.scope import (  # noqa: PLC0415
+        user_memory_dir,
+        user_memory_namespace,
+    )
+
+    alice = await manager.create(username="alice", password="TestPass12", role=Role.USER)
+    paths = manager._services.paths
+    store = user_memory_dir(alice.id, paths=paths) / "memory.sqlite"
+    store.parent.mkdir(parents=True)
+    memory, _bridge = _CACHE.get_or_open(
+        f"{_USER_MEMORY_CACHE_PREFIX}{alice.id}",
+        namespace=user_memory_namespace(alice.id),
+        backend="sqlite",
+        backend_config={"db_path": str(store)},
+        fingerprint="test",
+    )
+    (store.parent / "USER.md").write_text("name: Alice", encoding="utf-8")
+    released: list[int] = []
+
+    agents = SimpleNamespace(
+        assert_agents_deletable=lambda agent_ids: None, release_user_memory=released.append
+    )
+    await manager.remove("alice", agent_manager=agents)
+
+    assert released == [alice.id]
+    assert not store.parent.exists()
+    assert manager.get("alice") is None
+    assert f"{_USER_MEMORY_CACHE_PREFIX}{alice.id}" not in _CACHE._entries
+    assert memory.backend._closed is True
+
+
+async def test_removing_a_numeric_name_spares_the_other_accounts_memory(manager: UserManager):
+    """``users/<name>`` is a legacy home; ``users/<id>`` is account memory."""
+    from octop.infra.agents.memory.scope import user_memory_dir  # noqa: PLC0415
+
+    alice = await manager.create(username="alice", password="TestPass12", role=Role.USER)
+    numeric_name = str(alice.id)
+    await manager.create(username=numeric_name, password="TestPass12", role=Role.USER)
+    shared = user_memory_dir(alice.id, paths=manager._services.paths)
+    shared.mkdir(parents=True)
+    (shared / "USER.md").write_text("name: Alice", encoding="utf-8")
+    (shared / "memory.sqlite").write_bytes(b"alice's store")
+    (shared / "workspace").mkdir()
+    (shared / "workspace" / "old.txt").write_text("legacy", encoding="utf-8")
+    (shared / "notes.txt").write_text("legacy", encoding="utf-8")
+
+    await manager.remove(numeric_name)
+
+    assert manager.get(numeric_name) is None
+    assert (shared / "USER.md").read_text(encoding="utf-8") == "name: Alice"
+    assert (shared / "memory.sqlite").read_bytes() == b"alice's store"
+    assert not (shared / "workspace").exists()
+    assert not (shared / "notes.txt").exists()
+
+    await manager.remove("alice")
+
+    assert not shared.exists()
 
 
 async def test_count(manager: UserManager):

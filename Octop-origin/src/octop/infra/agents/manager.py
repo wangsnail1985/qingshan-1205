@@ -31,7 +31,11 @@ from octop.infra.agents.acp import (
     install_acp_tool_titles,
 )
 from octop.infra.agents.memory.backend import memory_backend_from_agent_config
-from octop.infra.agents.memory.scope import memory_scope_harness_kwargs
+from octop.infra.agents.memory.scope import (
+    MEMORY_SCOPE_USER,
+    memory_scope_harness_kwargs,
+    user_memory_backend_kwargs,
+)
 from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.providers import HostModelFactory, ProviderStore, sync_providers_to_harness
 from octop.infra.agents.providers.health import ModelHealthRegistry
@@ -369,7 +373,17 @@ def _resolve_memory_backend_kwargs(
     *,
     workspace_dir: Any,
     config: Any,
+    user_scope: bool = False,
 ) -> dict[str, Any]:
+    """``HarnessAgentConfig`` kwargs for the memory backend.
+
+    In user scope the stores belong to accounts, not experts, so they follow
+    the instance (see ``user_memory_backend_kwargs``) and the expert's own
+    ``memory.backend`` is not consulted — otherwise experts could scatter one
+    user's memory across different databases, away from the dashboard.
+    """
+    if user_scope:
+        return user_memory_backend_kwargs(config)
     return memory_backend_from_agent_config(cfg, octop_config=config, workspace_dir=workspace_dir)
 
 
@@ -1778,6 +1792,44 @@ class AgentManager:
             return self._harness_manager.get_agent(agent_id).agent
         except KeyError:
             raise self._unavailable_error(agent_id) from None
+
+    def release_user_memory(self, user_id: int) -> None:
+        """Close one account's memory in every running expert; the account is being deleted.
+
+        Idempotent. Experts that keep no store for the account, or that run
+        in agent scope, are untouched. A harness build without
+        ``release_user`` only gets its cached store closed here; a pending
+        extraction can still reopen it until the expert runs the newer build.
+        """
+        hm = self._harness_manager
+        if hm is None:
+            return
+        for entry in hm.list_agents():
+            agent = getattr(entry, "agent", entry)
+            runtime = getattr(agent, "_memory_runtime", None)
+            release = getattr(runtime, "release_user", None)
+            if callable(release):
+                with suppress(Exception):
+                    release(str(user_id))
+                continue
+            self._release_cached_user_store(runtime, str(user_id))
+
+    @staticmethod
+    def _release_cached_user_store(runtime: Any, user_key: str) -> None:
+        """Drop one account's cached store from an older harness runtime and close it.
+
+        Without this the store's file stays open and cannot be deleted on
+        Windows.
+        """
+        from octop.infra.agents.memory.thread_cleanup import close_memory  # noqa: PLC0415
+
+        services = getattr(runtime, "_user_services", None)
+        if not isinstance(services, dict):
+            return
+        with getattr(runtime, "_user_services_lock", None) or nullcontext():
+            service = services.pop(user_key, None)
+        if service is not None:
+            close_memory(getattr(service, "memory", None))
 
     def _unavailable_error(self, agent_id: str) -> OctopError:
         """Map a missing live harness handle to the right public error code."""
@@ -4804,6 +4856,11 @@ class AgentManager:
         if "decision" in _HARNESS_AGENT_CONFIG_FIELDS:
             harness_fields["decision"] = self._decision.harness_config()
 
+        memory_scope_kwargs = memory_scope_harness_kwargs(
+            self._repos.settings_repo.get,
+            paths=self._paths,
+            supported_fields=_HARNESS_AGENT_CONFIG_FIELDS,
+        )
         harness_cfg = HarnessAgentConfig(
             name=_memory_namespace(row.agent_id),
             workspace_dir=harness_workspace,
@@ -4838,12 +4895,13 @@ class AgentManager:
             media_generation=self._media_generation.harness_config(),
             **harness_fields,
             **_memory_extract_settings(cfg, is_ref_usable=self._providers.is_model_ref_usable),
-            **_resolve_memory_backend_kwargs(cfg, workspace_dir=workspace_dir, config=self._config),
-            **memory_scope_harness_kwargs(
-                self._repos.settings_repo.get,
-                paths=self._paths,
-                supported_fields=_HARNESS_AGENT_CONFIG_FIELDS,
+            **_resolve_memory_backend_kwargs(
+                cfg,
+                workspace_dir=workspace_dir,
+                config=self._config,
+                user_scope=memory_scope_kwargs.get("memory_scope") == MEMORY_SCOPE_USER,
             ),
+            **memory_scope_kwargs,
             **harness_summarization_kwargs(cfg, supported_fields=_HARNESS_AGENT_CONFIG_FIELDS),
         )
         if "tools_disabled" in _HARNESS_AGENT_CONFIG_FIELDS:

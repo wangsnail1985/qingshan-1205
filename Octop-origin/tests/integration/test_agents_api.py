@@ -366,9 +366,8 @@ async def test_patch_heals_workspace_drifted_outside_scoped_root(env, tmp_path):
     assert patched.json()["config"]["workspace_dir"] == f"/.octop/workspaces/{agent_id}"
 
 
-async def test_user_scope_memory_routes_to_user_store(env, tmp_path, monkeypatch):
+async def test_user_scope_memory_routes_to_user_store(env):
     """user scope: the memory dashboard reads the account's store, not the agent's."""
-    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     c, srv, auth = env
     created = await c.post("/api/agents", headers=auth, json={"name": "user-memory"})
     assert created.status_code == 201, created.text
@@ -391,8 +390,9 @@ async def test_user_scope_memory_routes_to_user_store(env, tmp_path, monkeypatch
         assert listed.status_code == 200, listed.text
         assert listed.json()["items"] == []
 
-        # The user store is created on demand under OCTOP_HOME/users/<id>/.
-        users_dir = tmp_path / "users"
+        # The account store is created on demand under ``users/<id>/`` of the
+        # layout the server serves, which is also where the harness puts it.
+        users_dir = srv.paths.root / "users"
         assert users_dir.is_dir()
         assert list(users_dir.iterdir())
     finally:
@@ -515,3 +515,167 @@ async def test_user_scope_manual_docs_live_in_user_store(env, tmp_path):
             doc.unlink()
     finally:
         srv.services.settings_repo.set("memory_scope", "agent")
+
+
+async def test_user_scope_admin_can_read_but_not_change_another_users_memory(env):
+    """Cross-account access is read-only and audited, even for admins."""
+    from octop.infra.agents.memory.scope import user_memory_dir  # noqa: PLC0415
+    from octop.infra.utils.paths import PathLayout  # noqa: PLC0415
+
+    c, srv, admin_auth = env
+    created = await c.post("/api/agents", headers=admin_auth, json={"name": "admin-peek"})
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+    user_a = await create_user(c, admin_auth, username="peek-a")
+
+    srv.services.settings_repo.set("memory_scope", "user")
+    try:
+        users = await c.get("/api/users", headers=admin_auth)
+        a_id = {row["username"]: row["id"] for row in users.json()}["peek-a"]
+
+        reads = [
+            ("POST", f"/api/agents/{agent_id}/memory/atoms/list", {}),
+            ("GET", f"/api/agents/{agent_id}/memory/user", None),
+            ("GET", f"/api/agents/{agent_id}/memory/strong", None),
+            ("GET", f"/api/agents/{agent_id}/memory/manual-review", None),
+        ]
+        for method, path, body in reads:
+            response = await c.request(method, f"{path}?as_user={a_id}", headers=admin_auth, json=body)
+            assert response.status_code == 200, f"{method} {path}: {response.text}"
+
+        writes = [
+            ("PUT", f"/api/agents/{agent_id}/memory/user?as_user={a_id}", {"content": "rewritten"}),
+            ("PUT", f"/api/agents/{agent_id}/memory/strong?as_user={a_id}", {"content": "rewritten"}),
+            ("POST", f"/api/agents/{agent_id}/memory/manual-review?as_user={a_id}", None),
+            ("POST", f"/api/agents/{agent_id}/memory/atoms/x:deprecate?as_user={a_id}", {}),
+            ("POST", f"/api/agents/{agent_id}/memory/candidates/x:reject?as_user={a_id}", {}),
+        ]
+        for method, path, body in writes:
+            response = await c.request(method, path, headers=admin_auth, json=body)
+            assert response.status_code == 403, f"{method} {path}: {response.text}"
+
+        # Nothing was written into the other account's directory.
+        user_dir = user_memory_dir(a_id)
+        assert not (user_dir / "USER.md").exists()
+        assert not (user_dir / "MEMORY.md").exists()
+
+        audited = srv.services.audit_repo.query(action="memory.as_user.read.list_atoms")
+        assert [row.target for row in audited] == [f"user:{a_id}"]
+        assert audited[0].actor
+
+        # Every account still edits its own dossier: admins without ``as_user``…
+        own_admin = await c.put(
+            f"/api/agents/{agent_id}/memory/user", headers=admin_auth, json={"content": "admin's own"}
+        )
+        assert own_admin.status_code == 200, own_admin.text
+        # …and non-admins, whose ``as_user`` is ignored.
+        own_member = await c.put(
+            f"/api/agents/{agent_id}/memory/user?as_user={a_id}", headers=user_a, json={"content": "mine"}
+        )
+        assert own_member.status_code == 200, own_member.text
+        assert "mine" in (user_dir / "USER.md").read_text(encoding="utf-8")
+
+        # A deleted account's leftover store cannot be opened by id.
+        ghost = await c.get(f"/api/agents/{agent_id}/memory/user?as_user=999999999", headers=admin_auth)
+        assert ghost.status_code == 404
+    finally:
+        srv.services.settings_repo.set("memory_scope", "agent")
+        for doc in PathLayout.from_env().root.glob("users/*/USER.md"):
+            doc.unlink()
+
+
+async def test_user_scope_works_without_any_expert(env):
+    """The memory page must open for an account that owns no expert."""
+    c, srv, admin_auth = env
+    user_a = await create_user(c, admin_auth, username="no-expert")
+    srv.services.settings_repo.set("memory_scope", "user")
+    try:
+        # What the dashboard sends when it has no current expert to name.
+        listed = await c.post("/api/agents/current-user/memory/atoms/list", headers=user_a, json={})
+        assert listed.status_code == 200, listed.text
+        profile = await c.get("/api/agents/current-user/memory/user", headers=user_a)
+        assert profile.status_code == 200, profile.text
+    finally:
+        srv.services.settings_repo.set("memory_scope", "agent")
+
+
+async def test_deleting_a_user_removes_their_account_memory(env):
+    """The dashboard may still hold the store open; it is closed and then removed."""
+    from octop.infra.agents.memory.scope import user_memory_dir  # noqa: PLC0415
+
+    c, srv, admin_auth = env
+    created = await c.post("/api/agents", headers=admin_auth, json={"name": "vanishing"})
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+    user_a = await create_user(c, admin_auth, username="gone-soon")
+
+    srv.services.settings_repo.set("memory_scope", "user")
+    try:
+        users = await c.get("/api/users", headers=admin_auth)
+        a_id = {row["username"]: row["id"] for row in users.json()}["gone-soon"]
+
+        # Reach the store the way the memory page does.
+        listed = await c.post(f"/api/agents/{agent_id}/memory/atoms/list", headers=user_a, json={})
+        assert listed.status_code == 200, listed.text
+        profile = await c.put(
+            f"/api/agents/{agent_id}/memory/user", headers=user_a, json={"content": "soon gone"}
+        )
+        assert profile.status_code == 200, profile.text
+        account_dir = user_memory_dir(a_id, paths=srv.paths)
+        assert (account_dir / "memory.sqlite").is_file()
+        assert (account_dir / "USER.md").is_file()
+
+        deleted = await c.delete(f"/api/users/{a_id}", headers=admin_auth)
+        assert deleted.status_code == 204, deleted.text
+
+        assert not account_dir.exists()
+        ghost = await c.get(f"/api/agents/{agent_id}/memory/user?as_user={a_id}", headers=admin_auth)
+        assert ghost.status_code == 404
+    finally:
+        srv.services.settings_repo.set("memory_scope", "agent")
+
+
+@pytest.mark.parametrize(
+    ("route", "files"),
+    [
+        ("pack", None),
+        ("adopt", {"pkg_file": ("memory.hmpkg", b"PK", "application/octet-stream")}),
+        ("doctor", None),
+    ],
+)
+async def test_portable_memory_is_refused_in_user_scope(env, route, files):
+    """Pack / adopt / doctor move an expert's own store; in user scope it has none."""
+    c, srv, auth = env
+    created = await c.post("/api/agents", headers=auth, json={"name": "no-portable-store"})
+    assert created.status_code == 201, created.text
+    url = f"/api/agents/{created.json()['agent_id']}/memory/portable/{route}"
+    assert (await c.get("/api/memory/scope", headers=auth)).json()["scope"] == "user"
+
+    response = await c.post(url, headers=auth, files=files, data={})
+
+    assert response.status_code == 501, response.text
+    body = response.json()["error"]
+    assert body["code"] == "MEMORY_ACCOUNT_SCOPE"
+    assert "memory_scope=user" not in body["message"], "the reason is spelled out, not a code name"
+
+
+async def test_portable_memory_guard_follows_the_scope_setting():
+    """Only account scope refuses; an expert-scoped instance is left to the backend checks."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from octop.api.routers.memory_portable import _refuse_account_scope_portable  # noqa: PLC0415
+    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+    scoped = SimpleNamespace(services=SimpleNamespace(settings_repo=SimpleNamespace(get={"memory_scope": "agent"}.get)))
+    assert _refuse_account_scope_portable(scoped) is None
+    assert _refuse_account_scope_portable(SimpleNamespace()) is None
+
+    account = SimpleNamespace(
+        services=SimpleNamespace(settings_repo=SimpleNamespace(get={"memory_scope": "user"}.get))
+    )
+    with pytest.raises(OctopError) as raised:
+        _refuse_account_scope_portable(account)
+    assert raised.value.code is ErrorCode.MEMORY_ACCOUNT_SCOPE
+    assert raised.value.status == 501
+    assert "account-level memory" in raised.value.localized_message("en")
+    assert "账号级记忆" in raised.value.localized_message("zh")

@@ -209,6 +209,17 @@ def manual_documents_locked(*, memory_enabled: bool, policy: str) -> bool:
     return memory_enabled
 
 
+def effective_manual_document_policy(*, scope: str, policy: str) -> str:
+    """Manual-document policy in force.
+
+    In user scope the dossier lives in the speaking user's store directory.
+    File tools are bound to the expert workspace and can only reach the
+    expert's dormant copies, so the documents stay owner-maintained whatever
+    the expert configured.
+    """
+    return "user" if scope == "user" else policy
+
+
 def render_reply_language_prompt(*, language: str) -> str:
     """Stable reply-and-thinking language rule.
 

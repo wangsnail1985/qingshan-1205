@@ -29,6 +29,7 @@ import {
   memoryDashboardApi,
   type ExtractConfig,
   type ExtractTriggerMode,
+  type MemoryScope,
 } from "../../../api/modules/memoryDashboard";
 import { providerApi } from "../../../api/modules/provider";
 import {
@@ -43,6 +44,11 @@ import MemoryStorage from "./MemoryStorage";
 
 interface Props {
   agentId: string;
+  /**
+   * In account scope these settings still configure how *this expert* turns
+   * conversations into memory; the memory itself belongs to the account.
+   */
+  memoryScope?: MemoryScope;
 }
 
 const MIN_IDLE_MINUTES = 1;
@@ -52,7 +58,10 @@ const AUTO_SENTINEL = 0;
 const MAX_AUX_TIMEOUT_S = 3600;
 const MAX_AUX_TOKENS = 65536;
 
-export default function MemorySettings({ agentId }: Props) {
+export default function MemorySettings({
+  agentId,
+  memoryScope = "agent",
+}: Props) {
   const { t } = useTranslation();
   const loadFailedMessage = t("memory.settings.loadFailed", "记忆设置加载失败");
   const [loading, setLoading] = useState(true);
@@ -229,10 +238,15 @@ export default function MemorySettings({ agentId }: Props) {
         <div>
           <h2>{t("memory.settings.title", "记忆设置")}</h2>
           <p>
-            {t(
-              "memory.settings.description",
-              "控制这个 Agent 是否使用记忆，以及对话内容何时被整理成长期记忆。",
-            )}
+            {memoryScope === "user"
+              ? t(
+                  "memory.settings.descriptionAccountScope",
+                  "记忆内容属于你的账号，由所有专家共享；这里设置的是所选专家何时、如何把对话提炼进这份记忆。",
+                )
+              : t(
+                  "memory.settings.description",
+                  "控制这个 Agent 是否使用记忆，以及对话内容何时被整理成长期记忆。",
+                )}
           </p>
         </div>
       </header>
@@ -450,10 +464,15 @@ export default function MemorySettings({ agentId }: Props) {
                     {t("memory.settings.advancedTitle", "记忆高级设置")}
                   </div>
                   <div className={styles.settingDescription}>
-                    {t(
-                      "memory.settings.advancedDescription",
-                      "调整提炼调用参数，检查记忆存储并查看维护进度。",
-                    )}
+                    {memoryScope === "user"
+                      ? t(
+                          "memory.settings.advancedDescriptionAccountScope",
+                          "调整提炼调用参数。",
+                        )
+                      : t(
+                          "memory.settings.advancedDescription",
+                          "调整提炼调用参数，检查记忆存储并查看维护进度。",
+                        )}
                   </div>
                 </div>
               </div>
@@ -736,7 +755,11 @@ export default function MemorySettings({ agentId }: Props) {
                     />
                   </Space>
                 </fieldset>
-                <MemoryStorage key={agentId} agentId={agentId} />
+                <MemoryStorage
+                  key={agentId}
+                  agentId={agentId}
+                  memoryScope={memoryScope}
+                />
               </>
             ),
           },

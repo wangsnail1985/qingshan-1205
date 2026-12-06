@@ -40,6 +40,7 @@ import LastExtractionStatus from "./LastExtractionStatus";
 import {
   memoryDashboardApi,
   type ExtractConfig,
+  type MemoryScope,
   type StatsAtomKindsResponse,
   type StatsCounts,
   type StatsGrowthResponse,
@@ -55,6 +56,12 @@ interface Props {
   onOpenSettings?: () => void;
   /** Extra section appended below the charts (e.g. the activity journal). */
   extras?: ReactNode;
+  /**
+   * In account scope the store is the account's, shared by every expert:
+   * there is no per-expert extraction switch to show and no expert file to
+   * migrate.
+   */
+  memoryScope?: MemoryScope;
 }
 
 interface PageState {
@@ -88,6 +95,7 @@ export default function Overview({
   onReviewCandidates,
   onOpenSettings,
   extras,
+  memoryScope = "agent",
 }: Props) {
   const { t } = useTranslation();
   const { palette, isDark } = useTheme();
@@ -108,7 +116,9 @@ export default function Overview({
       memoryDashboardApi.statsCounts(agentId),
       memoryDashboardApi.statsAtomKinds(agentId),
       memoryDashboardApi.statsGrowth(agentId, 7),
-      memoryDashboardApi.getExtractConfig(agentId),
+      memoryScope === "user"
+        ? Promise.resolve<ExtractConfig | null>(null)
+        : memoryDashboardApi.getExtractConfig(agentId),
     ]);
     const [counts, kinds, growth, config] = results;
     setState({
@@ -119,7 +129,7 @@ export default function Overview({
       firstLoading: false,
       refreshing: false,
     });
-  }, [agentId]);
+  }, [agentId, memoryScope]);
 
   useEffect(() => {
     void loadAll();
@@ -178,7 +188,7 @@ export default function Overview({
               disabled={state.refreshing}
             />
           </Tooltip>
-          <MigrateMemory agentId={agentId} />
+          {memoryScope === "user" ? null : <MigrateMemory agentId={agentId} />}
         </div>
       </header>
 

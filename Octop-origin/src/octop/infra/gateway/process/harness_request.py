@@ -303,6 +303,11 @@ def _build_content_sync(
     return blocks
 
 
+def _memory_user_value(memory_user: int | None) -> str | None:
+    """``configurable["memory_user"]``: the speaker's id, or ``None`` to close memory."""
+    return str(memory_user) if memory_user is not None and memory_user > 0 else None
+
+
 def build_harness_request(
     *,
     thread_id: str,
@@ -319,7 +324,15 @@ def build_harness_request(
     message_kwargs: dict[str, Any] | None = None,
     reasoning_overrides: dict[str, Any] | None = None,
     message_id: str | None = None,
+    memory_user: int | None = None,
 ) -> dict[str, Any]:
+    """Build one harness chat request.
+
+    ``user_id`` decides who owns the thread. ``memory_user`` is the account
+    whose personal memory the turn may use; pass ``None`` when the speaker is
+    not an authenticated platform user (an IM sender, for instance) so the
+    harness keeps memory closed instead of using the owner's store.
+    """
     if messages is not None:
         req: dict[str, Any] = {
             "messages": messages,
@@ -329,7 +342,7 @@ def build_harness_request(
         }
         if agent_id is not None:
             req["agent_id"] = agent_id
-        configurable: dict[str, Any] = {}
+        configurable: dict[str, Any] = {"memory_user": _memory_user_value(memory_user)}
         if auto_route:
             configurable["octop_auto_route"] = True
         if session_key is not None:
@@ -370,7 +383,7 @@ def build_harness_request(
     }
     if agent_id is not None:
         req["agent_id"] = agent_id
-    configurable = {}
+    configurable = {"memory_user": _memory_user_value(memory_user)}
     if auto_route:
         configurable["octop_auto_route"] = True
     if session_key is not None:

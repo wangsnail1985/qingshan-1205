@@ -36,4 +36,29 @@ describe("memoryTabsForKind", () => {
     expect(keys).not.toContain("strong");
     expect(keys).not.toContain("userFile");
   });
+
+  it("drops memory settings in account scope while no expert can be configured", () => {
+    const keys = memoryTabsForKind("expert", {
+      accountScope: true,
+      expertSettings: false,
+    }).map((tab) => tab.key);
+    expect(keys).not.toContain("settings");
+    // Everything that reads the account's store stays.
+    expect(keys).toEqual([
+      "overview",
+      "library",
+      "candidates",
+      "documents",
+      "proactive",
+    ]);
+  });
+
+  it("keeps memory settings in account scope while an expert is available", () => {
+    const keys = memoryTabsForKind("expert", {
+      accountScope: true,
+      expertSettings: true,
+    }).map((tab) => tab.key);
+    expect(keys).toContain("settings");
+    expect(keys).toHaveLength(memoryTabsForKind("expert").length);
+  });
 });

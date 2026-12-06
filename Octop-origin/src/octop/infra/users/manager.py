@@ -810,13 +810,14 @@ class UserManager:
         )
 
     async def remove(self, username: str, *, agent_manager: Any | None = None) -> None:
-        """Delete the user, their agents' workspaces, and checkpoint data.
+        """Delete the user, their agents' workspaces, checkpoint data, and own memory.
 
         Owned agent directories are removed before the user row, so a
         filesystem failure leaves the account in place and retryable.
         Threads this user opened on someone else's agent lose their
         checkpoints first; the thread rows then follow the user delete.
-        ``agent_manager`` unloads a running harness before the workspace
+        The account's memory store goes last, after every expert has let go
+        of it. ``agent_manager`` unloads a running harness before the workspace
         is removed. Without it (CLI), only the on-disk store is cleaned.
         """
         row = self._services.user_repo.get_by_username(username)
@@ -837,7 +838,7 @@ class UserManager:
         await asyncio.to_thread(self._remove_paths, workspaces)
         async with self._lock:
             self._users.pop(username, None)
-        await asyncio.to_thread(self._remove_user_files, row.id, row.username)
+        await asyncio.to_thread(self._remove_user_files, row.id, row.username, agent_manager)
         self._services.user_repo.delete(row.id)
         self._services.audit_repo.write(actor=ACTOR_ADMIN, action="user.delete", target=username)
 
@@ -926,8 +927,70 @@ class UserManager:
                     f"could not remove {path}",
                 ) from exc
 
-    def _remove_user_files(self, user_id: int, username: str) -> None:
+    def _remove_user_files(
+        self,
+        user_id: int,
+        username: str,
+        agent_manager: Any | None = None,
+    ) -> None:
+        from octop.infra.agents.memory.thread_cleanup import delete_user_memory
         from octop.infra.users.profile_avatar import delete_profile_avatar
 
-        self._remove_paths([self._services.paths.user_dir(username)])
+        self._release_user_memory(user_id, agent_manager)
+        delete_user_memory(
+            user_id=user_id,
+            octop_config=self._services.config,
+            paths=self._services.paths,
+        )
+        self._remove_legacy_home(username, user_id)
         delete_profile_avatar(self._services.avatars("user"), str(user_id))
+
+    def _remove_legacy_home(self, username: str, user_id: int) -> None:
+        """Remove the account's home directory from before experts became global.
+
+        Nothing creates ``users/<name>`` any more, so it only exists on an
+        upgraded installation. Account memory lives at ``users/<id>``, so a
+        numeric account name is also the memory directory of whichever
+        account has that id: when that is another account, the home directory
+        is emptied around its memory instead of being removed.
+        """
+        home = self._services.paths.user_dir(username)
+        keep: set[str] = set()
+        if username.isdecimal():
+            from octop.infra.agents.memory.scope import user_memory_filenames  # noqa: PLC0415
+
+            owner = self._services.user_repo.get(int(username))
+            if owner is not None and owner.id != user_id:
+                keep = set(user_memory_filenames())
+        if not keep:
+            self._remove_paths([home])
+            return
+        try:
+            for entry in home.iterdir():
+                if entry.name in keep:
+                    continue
+                if entry.is_dir() and not entry.is_symlink():
+                    shutil.rmtree(entry)
+                else:
+                    entry.unlink()
+        except OSError as exc:
+            logger.exception("could not empty legacy home %s", home)
+            raise OctopError(
+                ErrorCode.CHECKPOINT_DELETE_FAILED,
+                f"could not remove {home}",
+            ) from exc
+
+    @staticmethod
+    def _release_user_memory(user_id: int, agent_manager: Any | None) -> None:
+        """Close every open handle on the account's memory before its store is deleted.
+
+        Windows keeps a file that is still open, so the store is released from
+        the dashboard cache and from every running expert, not only the ones
+        this account owned.
+        """
+        from octop.api.common.memory_client import close_cached_user_memory
+
+        close_cached_user_memory(user_id)
+        release = getattr(agent_manager, "release_user_memory", None)
+        if callable(release):
+            release(user_id)

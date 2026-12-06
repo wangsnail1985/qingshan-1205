@@ -689,7 +689,7 @@ def test_status_api_preserves_manual_terminal_result(phase):
     assert _memory_maintenance_status(host, "a") == state
 
 
-@pytest.mark.parametrize("reason", ["postgres", "disabled", "stopped", "upgrade"])
+@pytest.mark.parametrize("reason", ["postgres", "user_scope", "disabled", "stopped", "upgrade"])
 def test_preview_reports_specific_ineligibility_without_starting(tmp_path, monkeypatch, reason):
     from octop_memory.application import checkpoint_maintenance
 
@@ -708,6 +708,12 @@ def test_preview_reports_specific_ineligibility_without_starting(tmp_path, monke
             assert coordinator.preview_chat("a", 1, locale="zh") == [{"agent_id": "a", "name": "a"}]
             assert coordinator.task is None and not registry._history_backfills
             return
+        elif reason == "user_scope":
+            # Account-level memory: the expert holds no store of its own to slim.
+            registry.get_agent = lambda _: SimpleNamespace(
+                _memory_runtime=SimpleNamespace(memory_scope="user", memory=None)
+            )
+            expected = "账号级记忆"
         elif reason == "disabled":
             registry.get_agent = lambda _: SimpleNamespace(
                 _memory_runtime=SimpleNamespace(memory=None)

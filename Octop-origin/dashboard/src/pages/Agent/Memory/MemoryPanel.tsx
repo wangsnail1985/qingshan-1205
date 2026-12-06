@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Collapse, Empty, Segmented, Tabs } from "antd";
+import { Collapse, Empty, Segmented, Tabs, Typography } from "antd";
 import type { LucideIcon } from "lucide-react";
 import {
   Bell,
@@ -24,6 +24,9 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import TabLabel from "../../../components/TabLabel";
+import { useAgent } from "../../../context/AgentContext";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { canManageExpert, isOwnedExpert } from "../../../utils/sharedExpert";
 
 import ConversationRecords from "./ConversationRecords";
 import Overview from "./Overview";
@@ -38,8 +41,10 @@ import ProactiveConfig from "./ProactiveConfig";
 import MemorySettings from "./MemorySettings";
 import StrongMemory from "./StrongMemory";
 
-import memoryDashboardApi from "../../../api/modules/memoryDashboard";
-import { useAgent } from "../../../context/AgentContext";
+import {
+  memoryDashboardApi,
+  type MemoryScope,
+} from "../../../api/modules/memoryDashboard";
 import styles from "./index.module.less";
 
 type MemoryTab =
@@ -111,24 +116,85 @@ export interface MemoryPanelProps {
   agentId: string | null;
   /** Stretch tabs to fill parent height (desktop PageShell / drawer). */
   fill?: boolean;
+  /** Who memory belongs to. Fetched from the server once when omitted. */
+  memoryScope?: MemoryScope;
+  /**
+   * The surrounding page offers an expert picker, so a pane that needs an
+   * expert may be opened before one is selected (the picker then supplies it).
+   */
+  expertSelectable?: boolean;
+  /**
+   * Reports whether the pane on show belongs to the selected expert — its
+   * conversations, care settings or memory settings — rather than to the
+   * account's store. Always ``false`` in agent scope.
+   */
+  onExpertPaneChange?: (expertScoped: boolean) => void;
+}
+
+/**
+ * Agent id sent in account scope for everything that reads the account's
+ * store. The server never looks it up: memory follows the signed-in account,
+ * so the page works for an account that owns no expert at all.
+ */
+export const ACCOUNT_MEMORY_AGENT_ID = "current-user";
+
+let scopeRequest: Promise<MemoryScope> | null = null;
+function requestMemoryScope(): Promise<MemoryScope> {
+  if (!scopeRequest) {
+    scopeRequest = memoryDashboardApi
+      .getScope()
+      .then((res): MemoryScope => (res.scope === "user" ? "user" : "agent"))
+      .catch(() => {
+        // A failed lookup must not pin the scope for the rest of the session.
+        scopeRequest = null;
+        return "agent";
+      });
+  }
+  return scopeRequest;
 }
 
 /** Memory tabs. Managed experts use the same pages; memory stays off until enabled. */
 export function memoryTabsForKind(
   kind: string | null | undefined,
+  {
+    accountScope = false,
+    expertSettings = true,
+  }: { accountScope?: boolean; expertSettings?: boolean } = {},
 ): readonly TabDef[] {
   void kind;
+  if (accountScope && !expertSettings) {
+    // Memory settings configure one expert; an account without any has none
+    // to configure, and its store is maintained on its own schedule.
+    return TABS.filter((tab) => tab.key !== "settings");
+  }
   return TABS;
 }
 
 export default function MemoryPanel({
   agentId,
   fill = true,
+  memoryScope,
+  expertSelectable = false,
+  onExpertPaneChange,
 }: MemoryPanelProps) {
   const { t } = useTranslation();
   const { agents } = useAgent();
+  const user = useCurrentUser();
   const agentKind = agents.find((agent) => agent.agent_id === agentId)?.kind;
-  const tabs = useMemo(() => memoryTabsForKind(agentKind), [agentKind]);
+
+  const [fetchedScope, setFetchedScope] = useState<MemoryScope | null>(null);
+  useEffect(() => {
+    if (memoryScope !== undefined) return;
+    let cancelled = false;
+    void requestMemoryScope().then((scope) => {
+      if (!cancelled) setFetchedScope(scope);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [memoryScope]);
+  const scope: MemoryScope | null = memoryScope ?? fetchedScope;
+  const accountScope = scope === "user";
 
   const [activeTab, setActiveTab] = useState<MemoryTab>("overview");
   const [libraryView, setLibraryView] = useState<LibraryView>("tree");
@@ -141,15 +207,60 @@ export default function MemoryPanel({
   );
   const [expandKey, setExpandKey] = useState(0);
 
+  // Conversations, care settings and memory settings belong to one expert.
+  // In account scope they need an expert this account may configure; the
+  // other panes read the account's store and need none.
+  const activeAgent = agents.find((agent) => agent.agent_id === agentId);
+  const expertConfigurable =
+    Boolean(agentId) && canManageExpert(activeAgent ?? {}, user);
+  const expertPanesAvailable =
+    !accountScope ||
+    expertConfigurable ||
+    (expertSelectable && agents.some((agent) => isOwnedExpert(agent)));
+  const expertId = accountScope && !expertConfigurable ? null : agentId;
+  /** Reads the account's store in account scope; otherwise the expert's. */
+  const storeAgentId = accountScope ? ACCOUNT_MEMORY_AGENT_ID : agentId;
+
+  const tabs = useMemo(
+    () =>
+      memoryTabsForKind(agentKind, {
+        accountScope,
+        expertSettings: expertPanesAvailable,
+      }),
+    [accountScope, agentKind, expertPanesAvailable],
+  );
+  const visibleTab: MemoryTab = tabs.some((tab) => tab.key === activeTab)
+    ? activeTab
+    : tabs[0]?.key ?? "overview";
+  // A pane chosen earlier can lose its expert (the scope changed, or the
+  // current expert became a shared one); fall back to the account's own view.
+  const shownLibraryView: LibraryView =
+    !expertPanesAvailable && libraryView === "conversations"
+      ? "tree"
+      : libraryView;
+  const shownProactiveView: ProactiveView =
+    !expertPanesAvailable && proactiveView === "config"
+      ? "episodes"
+      : proactiveView;
+
+  const expertScoped =
+    accountScope &&
+    (visibleTab === "settings" ||
+      (visibleTab === "proactive" && shownProactiveView === "config") ||
+      (visibleTab === "library" && shownLibraryView === "conversations"));
   useEffect(() => {
-    if (!agentId) {
+    onExpertPaneChange?.(expertScoped);
+  }, [expertScoped, onExpertPaneChange]);
+
+  useEffect(() => {
+    if (!storeAgentId) {
       setPendingCount(0);
       return;
     }
     let cancelled = false;
     (async () => {
       try {
-        const c = await memoryDashboardApi.statsCounts(agentId);
+        const c = await memoryDashboardApi.statsCounts(storeAgentId);
         if (!cancelled) setPendingCount(c.candidates_pending ?? 0);
       } catch {
         if (!cancelled) setPendingCount(0);
@@ -158,31 +269,42 @@ export default function MemoryPanel({
     return () => {
       cancelled = true;
     };
-  }, [agentId, activeTab]);
+  }, [storeAgentId, activeTab]);
 
   const tabItems = useMemo(() => {
-    if (!agentId) return [];
+    if (!storeAgentId) return [];
+
+    const pickExpert = (
+      <Empty
+        description={t("memory.scope.pickExpert", "请选择要查看或配置的专家")}
+        style={{ marginTop: 24 }}
+      />
+    );
 
     const libraryHintKey: Record<LibraryView, string> = {
       profile: "memory.library.hintProfile",
       tree: "memory.library.hintTree",
       atoms: "memory.library.hintAtoms",
       raw: "memory.library.hintRaw",
-      conversations: "memory.library.hintConversations",
+      conversations: accountScope
+        ? "memory.library.hintConversationsExpert"
+        : "memory.library.hintConversations",
     };
     const libraryHintFallback: Record<LibraryView, string> = {
       profile: "汇总专家对你的了解：偏好、关键主题与近期关注点",
       tree: "按人、项目、工具等主题，分组浏览相关记忆",
       atoms: "扁平展示全部记忆，可按重要程度筛选",
       raw: "提炼前捕获的原始对话记忆（条数与「对话记录」不一一对应）",
-      conversations: "记忆来源的完整对话历史",
+      conversations: accountScope
+        ? "该专家与你的对话历史；记忆属于账号，由所有专家共享"
+        : "记忆来源的完整对话历史",
     };
 
     const library = (
       <div>
         <div className={styles.librarySwitchRow}>
           <Segmented
-            value={libraryView}
+            value={shownLibraryView}
             onChange={(v) => setLibraryView(v as LibraryView)}
             options={[
               {
@@ -204,16 +326,28 @@ export default function MemoryPanel({
               {
                 label: t("memory.library.viewConversations", "对话记录"),
                 value: "conversations",
+                disabled: !expertPanesAvailable,
               },
             ]}
           />
           <span className={styles.librarySwitchHint}>
-            {t(libraryHintKey[libraryView], libraryHintFallback[libraryView])}
+            {t(
+              libraryHintKey[shownLibraryView],
+              libraryHintFallback[shownLibraryView],
+            )}
           </span>
         </div>
-        {libraryView === "profile" ? (
+        {!expertPanesAvailable ? (
+          <Typography.Text type="secondary">
+            {t(
+              "memory.scope.expertPanesNeedExpert",
+              "对话记录、关心设置和记忆设置针对具体专家；账号级记忆的其他内容不依赖专家。",
+            )}
+          </Typography.Text>
+        ) : null}
+        {shownLibraryView === "profile" ? (
           <ProfileOverview
-            agentId={agentId}
+            agentId={storeAgentId}
             onReview={() => setActiveTab("candidates")}
             onViewAll={(entityId) => {
               setExpandEntityId(entityId);
@@ -221,18 +355,20 @@ export default function MemoryPanel({
               setLibraryView("tree");
             }}
           />
-        ) : libraryView === "tree" ? (
+        ) : shownLibraryView === "tree" ? (
           <MemoryTree
             key={expandKey}
-            agentId={agentId}
+            agentId={storeAgentId}
             initialExpandEntityId={expandEntityId}
           />
-        ) : libraryView === "atoms" ? (
-          <AtomsList agentId={agentId} />
-        ) : libraryView === "raw" ? (
-          <RawEventsList agentId={agentId} />
+        ) : shownLibraryView === "atoms" ? (
+          <AtomsList agentId={storeAgentId} />
+        ) : shownLibraryView === "raw" ? (
+          <RawEventsList agentId={storeAgentId} />
+        ) : expertId ? (
+          <ConversationRecords agentId={expertId} />
         ) : (
-          <ConversationRecords agentId={agentId} />
+          pickExpert
         )}
       </div>
     );
@@ -265,14 +401,14 @@ export default function MemoryPanel({
         </div>
         {documentsView === "strong" ? (
           <StrongMemory
-            key={agentId}
-            agentId={agentId}
+            key={storeAgentId}
+            agentId={storeAgentId}
             onReviewCandidates={() => setActiveTab("candidates")}
           />
         ) : (
           <StrongMemory
-            key={`${agentId}:user`}
-            agentId={agentId}
+            key={`${storeAgentId}:user`}
+            agentId={storeAgentId}
             document="user"
             onReviewCandidates={() => setActiveTab("candidates")}
           />
@@ -284,12 +420,13 @@ export default function MemoryPanel({
       <div>
         <div className={styles.librarySwitchRow}>
           <Segmented
-            value={proactiveView}
+            value={shownProactiveView}
             onChange={(v) => setProactiveView(v as ProactiveView)}
             options={[
               {
                 label: t("memory.proactive.viewConfig", "关心设置"),
                 value: "config",
+                disabled: !expertPanesAvailable,
               },
               {
                 label: t("memory.tabs.episodes", "情绪日记"),
@@ -298,7 +435,7 @@ export default function MemoryPanel({
             ]}
           />
           <span className={styles.librarySwitchHint}>
-            {proactiveView === "config"
+            {shownProactiveView === "config"
               ? t(
                   "memory.proactive.hintConfig",
                   "设置专家在空闲时段主动关心的频率与范围",
@@ -309,13 +446,17 @@ export default function MemoryPanel({
                 )}
           </span>
         </div>
-        {proactiveView === "config" ? (
-          <ProactiveConfig
-            agentId={agentId}
-            onSwitchToEpisodes={() => setProactiveView("episodes")}
-          />
+        {shownProactiveView === "config" ? (
+          expertId ? (
+            <ProactiveConfig
+              agentId={expertId}
+              onSwitchToEpisodes={() => setProactiveView("episodes")}
+            />
+          ) : (
+            pickExpert
+          )
         ) : (
-          <EpisodesList agentId={agentId} />
+          <EpisodesList agentId={storeAgentId} />
         )}
       </div>
     );
@@ -332,7 +473,9 @@ export default function MemoryPanel({
           {
             key: "journal",
             label: t("memory.tabs.journal", "整理记录"),
-            children: journalOpen ? <JournalList agentId={agentId} /> : null,
+            children: journalOpen ? (
+              <JournalList agentId={storeAgentId} />
+            ) : null,
           },
         ]}
       />
@@ -354,14 +497,23 @@ export default function MemoryPanel({
         case "overview":
           children = (
             <Overview
-              agentId={agentId}
+              agentId={storeAgentId}
+              memoryScope={scope ?? "agent"}
               extras={journalCollapse}
-              onViewConversations={() => {
-                setLibraryView("conversations");
-                setActiveTab("library");
-              }}
+              onViewConversations={
+                expertPanesAvailable
+                  ? () => {
+                      setLibraryView("conversations");
+                      setActiveTab("library");
+                    }
+                  : undefined
+              }
               onReviewCandidates={() => setActiveTab("candidates")}
-              onOpenSettings={() => setActiveTab("settings")}
+              onOpenSettings={
+                expertPanesAvailable
+                  ? () => setActiveTab("settings")
+                  : undefined
+              }
             />
           );
           break;
@@ -369,7 +521,7 @@ export default function MemoryPanel({
           children = library;
           break;
         case "candidates":
-          children = <CandidatesReview agentId={agentId} />;
+          children = <CandidatesReview agentId={storeAgentId} />;
           break;
         case "documents":
           children = documents;
@@ -378,26 +530,37 @@ export default function MemoryPanel({
           children = proactive;
           break;
         case "settings":
-          children = <MemorySettings agentId={agentId} />;
+          children = expertId ? (
+            <MemorySettings agentId={expertId} memoryScope={scope ?? "agent"} />
+          ) : (
+            pickExpert
+          );
           break;
       }
 
       return { key: tab.key, label, children };
     });
   }, [
-    agentId,
+    accountScope,
     documentsView,
     expandEntityId,
     expandKey,
+    expertId,
+    expertPanesAvailable,
     journalOpen,
-    libraryView,
     pendingCount,
-    proactiveView,
+    scope,
+    shownLibraryView,
+    shownProactiveView,
+    storeAgentId,
     t,
     tabs,
   ]);
 
-  if (!agentId) {
+  // Scope not known yet (only when the caller left it to the panel).
+  if (scope === null) return null;
+
+  if (!storeAgentId) {
     return (
       <Empty
         description={t("memory.noAgentSelected")}
@@ -410,7 +573,7 @@ export default function MemoryPanel({
     <Tabs
       className={styles.memoryTabs}
       style={fill ? undefined : { height: "auto" }}
-      activeKey={activeTab}
+      activeKey={visibleTab}
       onChange={(k) => setActiveTab(k as MemoryTab)}
       destroyOnHidden
       items={tabItems}

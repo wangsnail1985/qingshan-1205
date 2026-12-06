@@ -40,7 +40,9 @@ import SubagentManager from "../../Experts/components/SubagentManager";
 import AgentPluginsPanel from "./components/AgentPluginsPanel";
 import MemoryPanel from "../Memory/MemoryPanel";
 import ChannelsPanel from "../Channels/ChannelsPanel";
-import memoryDashboardApi from "../../../api/modules/memoryDashboard";
+import memoryDashboardApi, {
+  type MemoryScope,
+} from "../../../api/modules/memoryDashboard";
 import styles from "./index.module.less";
 
 export type PersonalizationTab =
@@ -132,8 +134,8 @@ export default function PersonalizationPage() {
     setSubagentSearch("");
   }, [activeAgentId]);
 
-  // 实例级记忆作用域:user = 记忆跟随账号，与专家无关。
-  const [memoryScope, setMemoryScope] = useState<"agent" | "user">("agent");
+  // 实例级记忆作用域:user = 记忆跟随账号，与专家无关;null = 尚未取到。
+  const [memoryScope, setMemoryScope] = useState<MemoryScope | null>(null);
   useEffect(() => {
     let cancelled = false;
     memoryDashboardApi
@@ -145,6 +147,11 @@ export default function PersonalizationPage() {
     return () => {
       cancelled = true;
     };
+  }, []);
+  // 账号级记忆下,只有属于所选专家的页签(对话记录/关心设置/记忆设置)才需要选专家。
+  const [memoryExpertPane, setMemoryExpertPane] = useState(false);
+  const onMemoryExpertPane = useCallback((expertScoped: boolean) => {
+    setMemoryExpertPane(expertScoped);
   }, []);
 
   const showTeams = activeTab === "memory" || activeTab === "channels";
@@ -258,7 +265,8 @@ export default function PersonalizationPage() {
             </button>
           </div>
         ) : activeTab === "memory" &&
-          memoryScope === "user" ? /* 账号级记忆:记忆跟随用户，专家栏留空 */
+          (memoryScope === null ||
+            (memoryScope === "user" && !memoryExpertPane)) ? /* 账号级记忆:记忆跟随用户；作用域未知或当前页签与专家无关时，专家栏留空 */
         null : (
           /* 其余子页签(插件/通道)同用下拉选择专家 */
           <AgentSelector
@@ -378,10 +386,22 @@ export default function PersonalizationPage() {
             aria-hidden={activeTab !== "memory"}
           >
             {isMobile ? (
-              <MemoryPanel agentId={activeAgentId} fill={false} />
+              <MemoryPanel
+                agentId={activeAgentId}
+                memoryScope={memoryScope ?? undefined}
+                expertSelectable
+                onExpertPaneChange={onMemoryExpertPane}
+                fill={false}
+              />
             ) : (
               <div className={pageShellStyles.fillChild}>
-                <MemoryPanel agentId={activeAgentId} fill />
+                <MemoryPanel
+                  agentId={activeAgentId}
+                  memoryScope={memoryScope ?? undefined}
+                  expertSelectable
+                  onExpertPaneChange={onMemoryExpertPane}
+                  fill
+                />
               </div>
             )}
           </div>

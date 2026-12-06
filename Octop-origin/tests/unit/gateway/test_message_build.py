@@ -134,6 +134,34 @@ def test_build_harness_request_marks_auto_route() -> None:
     assert req["configurable"]["octop_auto_route"] is True
 
 
+def test_build_harness_request_names_the_memory_speaker() -> None:
+    req = build_harness_request(
+        thread_id="t1",
+        user_id=1,
+        source="dashboard/ws",
+        text="hello",
+        memory_user=1,
+    )
+
+    assert req["configurable"]["memory_user"] == "1"
+
+
+def test_build_harness_request_closes_memory_without_a_speaker() -> None:
+    """An IM turn is owned by the expert owner but must not use the owner's memory."""
+    for request in (
+        build_harness_request(thread_id="t1", user_id=7, source="weixin/bot", text="hello"),
+        build_harness_request(
+            thread_id="t1",
+            user_id=7,
+            source="weixin/bot",
+            messages=[{"role": "user", "content": "ping"}],
+        ),
+        build_harness_request(thread_id="t1", user_id=7, source="cron", text="hello", memory_user=0),
+    ):
+        assert request["user"] == "7"
+        assert request["configurable"]["memory_user"] is None
+
+
 @pytest.mark.asyncio
 async def test_block_to_content_part_base64_image():
     from tests.support.fakes import FakeHarnessAgent

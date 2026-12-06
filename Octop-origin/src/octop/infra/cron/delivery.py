@@ -235,6 +235,8 @@ class CronDeliveryService:
             text=command.prompt,
             model=command.model,
             message_kwargs=message_kwargs,
+            # The run acts for the account that scheduled it.
+            memory_user=session.user_id,
         )
         if servers:
             request["mcp_servers"] = servers

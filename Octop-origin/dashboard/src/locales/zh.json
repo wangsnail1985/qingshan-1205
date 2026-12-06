@@ -276,7 +276,8 @@
     "MFA_LAST_FACTOR": "无法移除最后一个二次验证方式。",
     "WEBAUTHN_CONFIG_INVALID": "还不能使用通行密钥。请管理员在「应用设置 → 通行密钥」填写本站域名和完整网址。如果已经填过，请改用登记的那个网址打开。用 localhost 打开则不用填。",
     "WEBAUTHN_INVALID_DOMAIN": "通行密钥需要有效域名。请通过 http://localhost 打开（不要用 127.0.0.1 等 IP 地址）。",
-    "WEBAUTHN_LOGIN_DISABLED": "登录页的通行密钥登录已关闭。管理员可在「应用设置 → 通行密钥」中开启。"
+    "WEBAUTHN_LOGIN_DISABLED": "登录页的通行密钥登录已关闭。管理员可在「应用设置 → 通行密钥」中开启。",
+    "MEMORY_ACCOUNT_SCOPE": "当前实例使用账号级记忆：记忆属于每个用户，不归属于专家，因此无法导出、导入或体检某个专家的记忆库。"
   },
   "nav": {
     "chat": "对话",
@@ -4638,7 +4639,12 @@
       "viewProfile": "用户画像",
       "viewConversations": "对话记录",
       "hintProfile": "汇总专家对你的了解：偏好、关键主题与近期关注点",
-      "hintConversations": "记忆来源的完整对话历史"
+      "hintConversations": "记忆来源的完整对话历史",
+      "hintConversationsExpert": "该专家与你的对话历史；记忆属于账号，由所有专家共享"
+    },
+    "scope": {
+      "pickExpert": "请选择要查看或配置的专家",
+      "expertPanesNeedExpert": "对话记录、关心设置和记忆设置针对具体专家，需要拥有自己的专家；账号级记忆的其他内容不依赖专家。"
     },
     "raw": {
       "typeFilter": "类型",
@@ -4672,6 +4678,7 @@
     "settings": {
       "title": "记忆设置",
       "description": "控制这个专家是否使用记忆，以及对话内容何时被整理成长期记忆。",
+      "descriptionAccountScope": "记忆内容属于你的账号，由所有专家共享；这里设置的是所选专家何时、如何把对话提炼进这份记忆。",
       "storageTitle": "存储记忆",
       "storageDescription": "允许专家读取已有记忆，并从新对话中持续积累记忆。",
       "enabled": "已开启",
@@ -4689,6 +4696,7 @@
       "saveFailed": "保存失败",
       "advancedTitle": "记忆高级设置",
       "advancedDescription": "调整提炼调用参数，检查记忆存储并查看维护进度。",
+      "advancedDescriptionAccountScope": "调整提炼调用参数。",
       "maxTokensLabel": "单次提炼最多生成",
       "maxTokensSuffix": "token（0 为默认 2048；最小 128）",
       "lightTimeoutLabel": "单次提炼请求超时",
@@ -5014,6 +5022,7 @@
     "storage": {
       "title": "存储与维护",
       "description": "检查存储占用，按当前专家的存储能力执行维护。维护保留记忆内容和对话历史。",
+      "accountScope": "当前使用账号级记忆：存储属于你的账号并由系统定期自动整理，不需要按专家手动维护。",
       "check": "检查存储",
       "maintain": "维护当前专家",
       "checkFailed": "存储检查失败，请重试。",

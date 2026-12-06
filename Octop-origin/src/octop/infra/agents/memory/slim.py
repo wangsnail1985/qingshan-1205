@@ -273,7 +273,12 @@ class MemorySlimCoordinator:
             agent = self._agent_manager.get_agent(agent_id)
         except OctopError as exc:
             raise ValueError(tr("memory_slim.agent_not_running", locale)) from exc
-        memory = getattr(getattr(agent, "_memory_runtime", None), "memory", None)
+        runtime = getattr(agent, "_memory_runtime", None)
+        if getattr(runtime, "memory_scope", None) == "user":
+            # The expert holds no store of its own here: each account's store
+            # is reclaimed on the harness maintenance schedule.
+            raise ValueError(tr("memory_slim.user_scope", locale))
+        memory = getattr(runtime, "memory", None)
         if memory is None:
             raise ValueError(tr("memory_slim.memory_disabled", locale))
         backend = type(getattr(memory, "backend", None)).__name__

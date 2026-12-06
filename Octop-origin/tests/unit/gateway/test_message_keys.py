@@ -5,6 +5,7 @@ from __future__ import annotations
 from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
 from octop.infra.gateway.process.message_keys import (
+    resolve_memory_speaker_id,
     resolve_user_id_for_message,
     sanitize_im_metadata,
     session_key_from_message,
@@ -45,6 +46,26 @@ def test_resolve_user_id_falls_back_to_agent_owner_for_openid() -> None:
 def test_resolve_user_id_zero_without_owner() -> None:
     msg = _msg(subject_id="openid_abc123")
     assert resolve_user_id_for_message(msg, agent_owner_id=None) == 0
+
+
+def test_memory_speaker_is_the_signed_in_user() -> None:
+    for channel_type in ("dashboard", "cli", "mcp"):
+        msg = _msg(subject_id="42", channel_type=channel_type)
+        assert resolve_memory_speaker_id(msg) == 42
+
+
+def test_memory_speaker_is_closed_for_im_senders() -> None:
+    """An IM sender is not a platform user, even when the id looks numeric."""
+    for channel_type in ("qq", "dingtalk", "weixin", "telegram"):
+        msg = _msg(subject_id="42", channel_type=channel_type)
+        assert resolve_memory_speaker_id(msg) is None
+        # Session ownership still goes to the owner stand-in.
+        assert resolve_user_id_for_message(msg, agent_owner_id=7) == 7
+
+
+def test_memory_speaker_is_closed_without_a_usable_subject() -> None:
+    assert resolve_memory_speaker_id(_msg(subject_id="0", channel_type="dashboard")) is None
+    assert resolve_memory_speaker_id(_msg(subject_id="openid_abc", channel_type="dashboard")) is None
 
 
 def test_group_session_is_owned_by_conversation_not_sender() -> None:

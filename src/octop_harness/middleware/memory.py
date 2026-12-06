@@ -57,13 +57,17 @@ _MAINTENANCE_VACUUM_PAGES = 5000
 _MANUAL_REVIEW_BATCH = 20
 
 # Service bound to the current turn's speaking user (user-scope memory).
-# The memory tools read this to stay in the same store as recall/capture.
+# Diagnostics and host hooks only: the memory tools resolve the speaker from
+# the graph run config instead, because a tool call may not share the
+# context of the hook that set this.
 _TURN_SERVICE: ContextVar[Any | None] = ContextVar("octop_memory_turn_service", default=None)
 
-# One writer per memory store. In user scope several experts capture into the
-# same account store concurrently; serializing capture/extract per service
-# keeps SQLite/WAL from busy-looping and keeps atom writes consistent.
-_SERVICE_WRITE_LOCKS: "weakref.WeakKeyDictionary[Any, threading.RLock]" = weakref.WeakKeyDictionary()
+# One writer per memory store. In user scope every expert runtime builds its
+# own MemoryService for the same account store, so the lock is keyed by store
+# identity (backend kind + location + namespace) rather than by the service
+# object; a store that cannot describe itself falls back to a per-object lock.
+_STORE_WRITE_LOCKS: dict[tuple[str, str, str], threading.RLock] = {}
+_SERVICE_WRITE_LOCKS: weakref.WeakKeyDictionary[Any, threading.RLock] = weakref.WeakKeyDictionary()
 _SERVICE_WRITE_LOCKS_GUARD = threading.Lock()
 _SERVICE_WRITE_LOCK_ATTR = "_octop_memory_write_lock"
 
@@ -73,15 +77,44 @@ def current_memory_service() -> Any | None:
     return _TURN_SERVICE.get()
 
 
-def service_write_lock(service: Any) -> threading.RLock:
-    """Per-service write lock (shared by capture and extraction).
+def store_identity(service: Any) -> tuple[str, str, str] | None:
+    """``(backend kind, location, namespace)`` of the store behind ``service``."""
+    memory = getattr(service, "memory", None)
+    backend = getattr(memory, "backend", None)
+    namespace = getattr(memory, "namespace", None)
+    if backend is None or not namespace:
+        return None
+    kind = type(backend).__name__
+    for attr in ("_db_path", "db_path", "path"):
+        location = getattr(backend, attr, None)
+        if location:
+            return kind, os.path.normcase(os.path.abspath(os.fspath(location))), str(namespace)
+    for attr in ("_dsn", "dsn"):
+        location = getattr(backend, attr, None)
+        if location:
+            return kind, str(location), str(namespace)
+    return None
 
-    Stored on the service itself when possible so unhashable wrappers work too;
-    falls back to a weak registry keyed by identity.
+
+def service_write_lock(service: Any) -> threading.RLock:
+    """Per-store write lock, shared by capture and extraction.
+
+    Services that describe their store share one lock per store, so experts
+    capturing into the same account store queue behind each other. Anything
+    else keeps a lock on the service itself so unhashable wrappers work too;
+    the weak registry is the last resort, keyed by identity.
     """
     lock = getattr(service, _SERVICE_WRITE_LOCK_ATTR, None)
     if isinstance(lock, type(threading.RLock())):
         return lock
+    identity = store_identity(service)
+    if identity is not None:
+        with _SERVICE_WRITE_LOCKS_GUARD:
+            lock = _STORE_WRITE_LOCKS.get(identity)
+            if lock is None:
+                lock = threading.RLock()
+                _STORE_WRITE_LOCKS[identity] = lock
+            return lock
     with _SERVICE_WRITE_LOCKS_GUARD:
         lock = getattr(service, _SERVICE_WRITE_LOCK_ATTR, None)
         if isinstance(lock, type(threading.RLock())):
@@ -103,6 +136,16 @@ def service_write_lock(service: Any) -> threading.RLock:
             except TypeError:  # pragma: no cover - unhashable and immutable
                 return lock
         return existing
+
+
+def _turn_memory_user(configurable: dict[str, Any]) -> str | None:
+    """Speaker id for memory in this run (fail-closed).
+
+    Imported here because ``octop_harness.memory`` imports this module.
+    """
+    from octop_harness.memory.scope import turn_memory_user
+
+    return turn_memory_user(configurable)
 
 
 def _review_pending_manual_documents(service: Any) -> None:
@@ -144,15 +187,18 @@ _PHASE_PERCENT = {
     "skipped": 100,
 }
 
-# Last reclaim pass per ``Memory`` instance, so several middlewares bound to
-# the *same* store (one shared Memory per namespace + DSN — see
-# ``octop_harness.memory.store``) coalesce into one tick instead of each
-# running GC over the same rows. Weak-keyed: an entry dies with its Memory.
+# Last reclaim pass per store, so several middlewares bound to the *same*
+# store (one shared Memory per namespace + DSN — see
+# ``octop_harness.memory.store``, or one service per expert in user scope)
+# coalesce into one tick instead of each running GC over the same rows.
+# Weak-keyed: an entry dies with its Memory. Stores known only by identity
+# keep a plain entry instead.
 _LAST_RECLAIM: weakref.WeakKeyDictionary[Any, float] = weakref.WeakKeyDictionary()
+_LAST_RECLAIM_BY_STORE: dict[tuple[str, str, str], float] = {}
 _LAST_RECLAIM_LOCK = threading.Lock()
 
 
-def _claim_reclaim_slot(memory: Any, *, window: float) -> bool:
+def _claim_reclaim_slot(memory: Any, *, window: float, identity: tuple[str, str, str] | None = None) -> bool:
     """True when this caller may reclaim ``memory`` now.
 
     False when another middleware already ran a pass within ``window``
@@ -161,6 +207,13 @@ def _claim_reclaim_slot(memory: Any, *, window: float) -> bool:
     if window <= 0:
         return True
     now = time.monotonic()
+    if identity is not None:
+        with _LAST_RECLAIM_LOCK:
+            previous = _LAST_RECLAIM_BY_STORE.get(identity)
+            if previous is not None and now - previous < window:
+                return False
+            _LAST_RECLAIM_BY_STORE[identity] = now
+        return True
     try:
         with _LAST_RECLAIM_LOCK:
             previous = _LAST_RECLAIM.get(memory)
@@ -424,6 +477,8 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
         checkpoint_messages_channel: DeltaChannel[list[Any]] | None = None,
         service_resolver: Callable[[str], Any | None] | None = None,
         manual_docs_resolver: Callable[[dict[str, Any]], dict[str, str]] | None = None,
+        turn_service_resolver: Callable[[], Any | None] | None = None,
+        maintenance_services: Callable[[], list[Any]] | None = None,
     ) -> None:
         super().__init__()
         if jsonl_max_bytes <= 0:
@@ -438,6 +493,11 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
         # User scope: resolve the speaking user's own USER.md / MEMORY.md for
         # recall dedup, instead of the agent workspace's dormant copies.
         self._manual_docs_resolver = manual_docs_resolver
+        # User scope: zero-arg resolver used when a ``save`` inside a graph run
+        # asks for the calling user's store to be reviewed.
+        self._turn_service_resolver = turn_service_resolver
+        # User scope: the stores a maintenance tick must sweep.
+        self._maintenance_services = maintenance_services
         self._session_users: dict[str, str] = {}
         self._recall_inject_enabled = recall_inject_enabled
         self._recall_limit = recall_limit
@@ -519,7 +579,9 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
             self._service is not None or self._service_resolver is not None
         ):
             self._arm_interval_extract()
-        if self._maintenance_interval_seconds > 0 and self._service is not None:
+        if self._maintenance_interval_seconds > 0 and (
+            self._service is not None or self._maintenance_services is not None
+        ):
             self._arm_maintenance(delay=self._maintenance_initial_delay_seconds)
 
     # ------------------------------------------------------------------
@@ -571,10 +633,8 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
         """Service for the current run's speaking user (fail-closed in user scope)."""
         if self._service_resolver is None:
             return self._service
-        configurable = _get_configurable(runtime)
-        raw_user = configurable.get("user")
-        user_id = str(raw_user).strip() if raw_user is not None else ""
-        if not user_id:
+        user_id = _turn_memory_user(_get_configurable(runtime))
+        if user_id is None:
             logger.info("memory.scope user: missing speaker user id; memory disabled for this turn")
             return None
         try:
@@ -644,11 +704,10 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
 
             # Track session -> thread_ids for end_session(), and remember which
             # user owns the session so extraction can target their store.
-            raw_user = configurable.get("user")
-            session_user = str(raw_user).strip() if raw_user is not None else ""
+            session_user = _turn_memory_user(configurable)
             with self._sessions_lock:
                 self._session_threads.setdefault(session_id, set()).add(thread_id)
-                if session_user:
+                if session_user and self._service_resolver is not None:
                     self._session_users[session_id] = session_user
 
             # The user prompt that triggered this turn — include it so the
@@ -770,8 +829,23 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
             finally:
                 with self._sessions_lock:
                     self._session_threads.pop(session_id, None)
+                    self._session_users.pop(session_id, None)
 
         self._submit_background(_run, label="extract", background=background)
+
+    def forget_user(self, user_id: str) -> None:
+        """Drop a deleted account's sessions so no late extraction reopens its store.
+
+        Their pending idle timers are cancelled. An extraction that has already
+        started finishes against the closed store and fails without effect.
+        """
+        with self._sessions_lock:
+            sessions = [sid for sid, owner in self._session_users.items() if owner == user_id]
+            for session_id in sessions:
+                self._session_users.pop(session_id, None)
+                self._session_threads.pop(session_id, None)
+        for session_id in sessions:
+            self._cancel_idle_timer(session_id)
 
     # ------------------------------------------------------------------
     # Read-path helper (recall injection)
@@ -1024,10 +1098,16 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
         """
         self._kick_manual_review(background=True)
 
-    def _kick_manual_review(self, *, background: bool) -> None:
-        service = self._service
-        if service is None or not callable(getattr(service, "review_new_memory", None)):
+    def _kick_manual_review(self, *, background: bool, service: Any | None = None) -> None:
+        target = service if service is not None else self._service
+        if target is None and background and self._turn_service_resolver is not None:
+            # User scope: a save running inside a graph run asked for this
+            # review. Resolve it here, on the caller's thread, while that
+            # run's config is still readable.
+            target = self._turn_service_resolver()
+        if target is None or not callable(getattr(target, "review_new_memory", None)):
             return
+        service = target
         with self._background_condition:
             if background and (self._background_paused or self._background_shutdown):
                 return
@@ -1135,6 +1215,15 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
     # Idle DB maintenance (GC + nudge; checkpoint prune only when configured)
     # ------------------------------------------------------------------
 
+    def _maintenance_targets(self) -> list[Any]:
+        """Stores the next tick sweeps: the bound service plus, in user scope, every cached per-user store."""
+        targets: list[Any] = []
+        if self._service is not None:
+            targets.append(self._service)
+        if self._maintenance_services is not None:
+            targets.extend(service for service in self._maintenance_services() if service is not None)
+        return targets
+
     def _arm_maintenance(self, *, delay: float) -> None:
         """(Re)start the repeating slimming timer.
 
@@ -1142,7 +1231,7 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
         ``maintenance_interval_seconds``. No-op when disabled, unbound,
         or shut down.
         """
-        if self._maintenance_interval_seconds <= 0 or self._service is None:
+        if self._maintenance_interval_seconds <= 0 or (self._service is None and self._maintenance_services is None):
             return
         with self._maintenance_lock:
             if self._maintenance_stopped:
@@ -1164,13 +1253,19 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
             self._arm_maintenance(delay=self._maintenance_interval_seconds)
 
     def _submit_maintenance(self) -> None:
-        """Run one maintenance tick off-thread. Overlapping ticks skip."""
-        if self._maintenance_interval_seconds <= 0 or self._service is None:
+        """Run one maintenance tick over every bound store, off-thread. Overlapping ticks skip."""
+        if self._maintenance_interval_seconds <= 0:
             return
-        service = self._service
+        targets = self._maintenance_targets()
+        if not targets:
+            return
 
         def _run() -> None:
-            self._run_maintenance_tick(service)
+            # One job walking the stores in order: the tick lock is per
+            # middleware, so submitting them as separate jobs would make all
+            # but the first skip as "overlapping".
+            for service in targets:
+                self._run_maintenance_tick(service)
 
         self._submit_background(_run, label="maintenance")
 
@@ -1237,7 +1332,7 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
             logger.debug("memory.maintenance skip overlapping tick")
             return
         try:
-            self._kick_manual_review(background=False)
+            self._kick_manual_review(background=False, service=service)
             # Deliberately NOT ``run_idle_maintenance``: that helper has no
             # switch for the backup-before-delete step. This tick keeps the
             # newest 20 checkpoints (override with OCTOP_CHECKPOINT_KEEP_*),
@@ -1248,11 +1343,14 @@ class MemoryMiddleware(AgentMiddleware[Any, Any]):
             if memory is None:
                 logger.warning("memory.maintenance skipped: service has no memory")
                 return
-            # Agents sharing one store (same namespace + DSN) would otherwise
+            # Agents sharing one store (same namespace + DSN), or the experts
+            # holding a service for the same account store, would otherwise
             # each reclaim the same rows back to back. Half the cadence is a
             # wide enough window to fold a startup burst into one pass while
             # still letting the next hourly tick through.
-            if not _claim_reclaim_slot(memory, window=self._maintenance_interval_seconds / 2):
+            if not _claim_reclaim_slot(
+                memory, window=self._maintenance_interval_seconds / 2, identity=store_identity(service)
+            ):
                 logger.debug("memory.maintenance skip: another agent just reclaimed this store")
                 return
 
