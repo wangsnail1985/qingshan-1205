@@ -24,6 +24,7 @@ from octop.infra.knowledge.graph import (
 from octop.infra.knowledge.index import Hit
 from octop.infra.knowledge.lexicon import lexicon_coverage_floor
 from octop.infra.knowledge.page_index import build_pageindex_chat_model, tree_title_weight
+from octop.infra.knowledge.params import get_advanced_settings
 from octop.infra.knowledge.plane import open_knowledge_index, open_page_index
 from octop.infra.knowledge.rerank import candidate_count, get_rerank_capability, rerank_scores
 from octop.infra.knowledge.tree import TreeNode
@@ -115,6 +116,9 @@ def _retrieve_context_sync(
     fetch_k = candidate_count(k) if rerank else k
 
     use_graph = graph_enabled(services)
+    knobs = get_advanced_settings(services.settings_repo.get)
+    min_similarity = float(knobs["retrieval_min_similarity"])
+    min_hit_similarity = float(knobs["retrieval_min_hit_similarity"])
     coverage_floor = lexicon_coverage_floor(services.settings_repo.get)
     title_weight = tree_title_weight(services.settings_repo.get)
     rrf_k = rrf_k_value(services.settings_repo.get)
@@ -147,33 +151,54 @@ def _retrieve_context_sync(
             if document.status == "ready" and not document.is_dir
         }
         index = open_knowledge_index(services, kb_id)
-        for hit in index.search(query_vectors[0], k=fetch_k):
-            document = ready_documents.get(hit.doc_id)
-            if document is not None:
-                vector_entries.append((base, hit, document))
+        # Exact-term and tree hits are word-level evidence and cheap to get;
+        # collect them first so they can also decide whether the base covers
+        # the question (a multi-topic query may split both ways).
+        lexicon_hits: list[Hit] = []
         try:
-            for hit in index.lexicon_search(query or "", k=fetch_k, coverage_floor=coverage_floor):
-                document = ready_documents.get(hit.doc_id)
-                if document is not None:
-                    lexicon_entries.append((base, hit, document))
+            lexicon_hits = list(
+                index.lexicon_search(query or "", k=fetch_k, coverage_floor=coverage_floor)
+            )
         except Exception:
             logger.warning("knowledge lexicon search skipped for %s", kb_id, exc_info=True)
+        tree_hits: list[TreeNode] = []
         try:
             page_index = open_page_index(services, kb_id)
             model = tree_model if modes.get(kb_id) == "advanced" else None
-            for node in _search_tree(
+            tree_hits = _search_tree(
                 page_index,
                 (query or "").strip(),
                 k=fetch_k,
                 chat_model=model,
                 coverage_floor=coverage_floor,
                 title_weight=title_weight,
-            ):
-                document = ready_documents.get(node.doc_id)
-                if document is not None:
-                    tree_entries.append((base, _node_hit(node), document))
+            )
         except Exception:
             logger.warning("knowledge page-index search skipped for %s", kb_id, exc_info=True)
+
+        vector_hits = index.search(query_vectors[0], k=fetch_k)
+        # Two gates. The base counts as covering the question when *any* path
+        # has strong evidence; then individual vector hits need only the softer
+        # floor, so the second topic of a multi-part question is not dropped.
+        base_covers = (
+            (bool(vector_hits) and max(hit.score for hit in vector_hits) >= min_similarity)
+            or bool(lexicon_hits)
+            or bool(tree_hits)
+        )
+        for hit in vector_hits:
+            if not base_covers or hit.score < min_hit_similarity:
+                continue
+            document = ready_documents.get(hit.doc_id)
+            if document is not None:
+                vector_entries.append((base, hit, document))
+        for hit in lexicon_hits:
+            document = ready_documents.get(hit.doc_id)
+            if document is not None:
+                lexicon_entries.append((base, hit, document))
+        for node in tree_hits:
+            document = ready_documents.get(node.doc_id)
+            if document is not None:
+                tree_entries.append((base, _node_hit(node), document))
         if use_graph:
             expansion = _expand(
                 services,
@@ -209,6 +234,9 @@ def _retrieve_context_sync(
         },
         rrf_k=rrf_k,
     )
+    if not ranked:
+        logger.debug("knowledge retrieval found no hit above threshold for user=%s", user_id)
+        return ""
     ranked = _boost_fact_hits(services, ranked, tree_entries, query or "")
     if rerank:
         ranked = _rerank(services, (query or "").strip(), ranked[:fetch_k])

@@ -247,12 +247,12 @@ def _lexicon_services(tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
         byte_size=1,
         status="ready",
     )
-    # The anchored section is orthogonal to the query vector: only the exact-term
-    # path can reach it.
+    # The anchored section sits at a moderate cosine so the hit-level floor
+    # keeps it once any engine proves the base covers the question.
     KnowledgeIndex(base.id).replace_doc_chunks(
         document.id,
         ["票据需要在三个工作日内提交给财务部门"],
-        [[0.0, 1.0]],
+        [[0.8, 0.6]],
         anchors=["§6.1 报销流程"],
     )
     monkeypatch.setattr(retrieve_module, "assert_knowledge_usable", lambda *_args: None)

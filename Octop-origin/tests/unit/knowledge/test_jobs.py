@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from octop.infra.db.migrate import run_migrations
@@ -130,7 +131,7 @@ def test_process_document_writes_anchored_chunks_and_tree(
     doc = repo.create_document(
         kb_id=kb.id, filename="policy.md", content_type="text/markdown", byte_size=10
     )
-    write_document(kb.id, doc.id, doc.filename, "前言\n\n# 6 报销\n\n票据三日内提交".encode())
+    write_document(kb.id, doc.id, doc.filename, "前言\n\n## 6 报销\n\n票据三日内提交".encode())
     services = SimpleNamespace(knowledge_repo=repo, settings_repo=SettingsRepo(pool))
     monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_args: None)
     monkeypatch.setattr(
@@ -322,3 +323,161 @@ def test_indexing_succeeds_when_the_graph_cannot_be_checked(
         await jobs.enqueue_index_document(object(), "kb", "doc")
 
     asyncio.run(run())
+
+
+# -- bulk import: batched indexing and transient-failure retries ---------------
+
+
+def test_embedding_retries_a_dropped_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A transient transport error is retried instead of failing the import."""
+    from octop.infra.knowledge import embed as embed_module
+
+    calls: list[int] = []
+
+    class _FakeResponse:
+        def __init__(self, payload: dict[str, object]) -> None:
+            self._payload = payload
+
+        def json(self) -> dict[str, object]:
+            return self._payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+    class _Client:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _Client:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def post(self, *_args: object, **_kwargs: object) -> _FakeResponse:
+            calls.append(1)
+            if len(calls) < 3:
+                raise httpx.ConnectError("connection reset by peer")
+            return _FakeResponse({"data": [{"index": 0, "embedding": [0.1, 0.2]}]})
+
+    # The shared fixture replaces the module-level symbol; reach the real one
+    # through the private helper so the retry path is actually exercised.
+    real_embed = embed_module._embed_with_retry
+    monkeypatch.setattr(embed_module.httpx, "Client", _Client)
+    monkeypatch.setattr(embed_module.time, "sleep", lambda _s: None)
+
+    data = real_embed(
+        _Client(), "https://embed.test/v1/embeddings", {}, {"model": "fake-emb", "input": ["x"]}
+    )
+    assert data == {"data": [{"index": 0, "embedding": [0.1, 0.2]}]}
+    assert len(calls) == 3
+
+
+def test_embedding_gives_up_after_the_retry_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A persistent failure still surfaces instead of looping forever."""
+    from octop.infra.knowledge import embed as embed_module
+
+    calls: list[int] = []
+
+    class _Client:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _Client:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def post(self, *_args: object, **_kwargs: object) -> None:
+            calls.append(1)
+            raise httpx.ConnectError("connection reset by peer")
+
+    monkeypatch.setattr(embed_module.httpx, "Client", _Client)
+    monkeypatch.setattr(embed_module.time, "sleep", lambda _s: None)
+
+    real_embed = embed_module._embed_with_retry
+
+    with pytest.raises(httpx.ConnectError):
+        real_embed(
+            _Client(), "https://embed.test/v1/embeddings", {}, {"model": "fake-emb", "input": ["x"]}
+        )
+    assert len(calls) == embed_module._EMBED_RETRY_ATTEMPTS
+
+
+def test_batch_index_embeds_every_document_in_one_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The batch path embeds all documents' chunks with a single provider call."""
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner_id = UserRepo(pool).create(username="owner", password_hash="h", role="user")
+    kb = repo.create_base(owner_user_id=owner_id, name="Docs", embedding_model="m")
+    doc_ids = []
+    for index in range(3):
+        doc = repo.create_document(
+            kb_id=kb.id, filename=f"batch-{index}.md", content_type="text/markdown", byte_size=10
+        )
+        write_document(
+            kb.id,
+            doc.id,
+            doc.filename,
+            f"# 文档 {index}\n\n这是第 {index} 个测试段落，内容用于验证批量索引。\n".encode(),
+        )
+        doc_ids.append(doc.id)
+    services = SimpleNamespace(knowledge_repo=repo, settings_repo=SettingsRepo(pool))
+    requests: list[list[str]] = []
+
+    def fake_embed(_services: object, texts: list[str]) -> list[list[float]]:
+        requests.append(list(texts))
+        return [[1.0, 0.0] for _ in texts]
+
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_args: None)
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", fake_embed)
+
+    indexed = jobs.index_documents_batch(services, kb.id, doc_ids)
+
+    assert indexed == 3
+    # One embedding request covered the chunks of all three documents.
+    assert len(requests) == 1
+    assert len(requests[0]) == 3
+    states = {
+        document.filename: document.status
+        for document in repo.list_documents(kb.id)
+        if not document.is_dir
+    }
+    assert set(states.values()) == {"ready"}
+    assert KnowledgeIndex(kb.id).search([1.0, 0.0], 3)[0].doc_id in doc_ids
+
+
+def test_batch_index_marks_every_document_failed_when_embedding_dies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner_id = UserRepo(pool).create(username="owner", password_hash="h", role="user")
+    kb = repo.create_base(owner_user_id=owner_id, name="Docs", embedding_model="m")
+    doc_ids = []
+    for index in range(2):
+        doc = repo.create_document(
+            kb_id=kb.id, filename=f"batch-{index}.md", content_type="text/markdown", byte_size=10
+        )
+        write_document(kb.id, doc.id, doc.filename, f"段落 {index}".encode())
+        doc_ids.append(doc.id)
+    services = SimpleNamespace(knowledge_repo=repo, settings_repo=SettingsRepo(pool))
+
+    def boom(_services: object, _texts: list[str]) -> list[list[float]]:
+        raise RuntimeError("embedding provider is down")
+
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_args: None)
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", boom)
+
+    with pytest.raises(RuntimeError):
+        jobs.index_documents_batch(services, kb.id, doc_ids)
+
+    states = {repo.get_document(doc_id).status for doc_id in doc_ids}
+    assert states == {"failed"}

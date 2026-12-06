@@ -41,6 +41,29 @@ jobs:
       - name: Test
         run: make test
 
+  dashboard:
+    name: Dashboard types
+    runs-on: ubuntu-latest
+    if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: dashboard
+
+      # Vitest joins once the full suite is green again; `npm run build` runs
+      # tsc as well, so this only moves type errors earlier.
+      - name: Type check
+        run: npx tsc -b
+        working-directory: dashboard
+
   helm:
     name: Helm chart
     runs-on: ubuntu-latest

@@ -277,7 +277,8 @@ def test_pages_markdown_headings_with_preamble_paragraph_zero(tmp_path: Path) ->
     path = tmp_path / "readme.md"
     path.write_text(
         "intro before headings\n\n"
-        "# 1 Overview\n\nfirst\n\n"
+        "# readme\n\n"
+        "first\n\n"
         "## 1.1 Scope\n\nscoped text\n\n"
         "# 报销流程说明\n\ntail\n",
         encoding="utf-8",
@@ -285,14 +286,15 @@ def test_pages_markdown_headings_with_preamble_paragraph_zero(tmp_path: Path) ->
 
     pages = parse_document_pages(path)
 
+    # The first H1 is the document title (a citation already carries it as the
+    # filename), so only sub-headings become anchored units.
     assert [(page.no, page.anchor) for page in pages] == [
         (None, "¶0"),
-        (None, "§1 Overview"),
         (None, "§1.1 Scope"),
         (None, "§ 报销流程说明"),
     ]
-    assert pages[0].text == "intro before headings"
-    assert pages[1].text == "# 1 Overview\n\nfirst"
+    assert pages[0].text == "intro before headings\n\n\nfirst"
+    assert "scoped text" in pages[1].text
 
 
 def test_pages_markdown_without_headings_is_one_unit(tmp_path: Path) -> None:

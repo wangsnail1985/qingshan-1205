@@ -8,11 +8,23 @@ DEFAULT_CHUNK_SIZE = 800
 DEFAULT_CHUNK_OVERLAP = 120
 DEFAULT_RETRIEVAL_K = 8
 DEFAULT_CONTEXT_CHAR_BUDGET = 6000
+# Absolute cosine floor for the vector path. A hit below it is not evidence
+# the base covers the question, so an unanswerable query returns no context
+# instead of the least-unrelated passages. Tune per embedding model; 0
+# disables the floor (calibrated on the T2Ranking/campus evaluation sets,
+# see docs/evaluation/BASELINE.md in the school-kb lineage).
+DEFAULT_RETRIEVAL_MIN_SIMILARITY = 0.58
+# Per-hit floor applied only after a base clears the base-level floor. A
+# multi-topic question dilutes the second topic (cosine ~0.50), so once a
+# base is known to be relevant its moderately-scored hits stay in the pool.
+DEFAULT_RETRIEVAL_MIN_HIT_SIMILARITY = 0.45
 
 _CHUNK_SIZE_KEY = "knowledge_chunk_size"
 _CHUNK_OVERLAP_KEY = "knowledge_chunk_overlap"
 _RETRIEVAL_K_KEY = "knowledge_retrieval_k"
 _CONTEXT_CHAR_BUDGET_KEY = "knowledge_context_char_budget"
+_RETRIEVAL_MIN_SIMILARITY_KEY = "knowledge_retrieval_min_similarity"
+_RETRIEVAL_MIN_HIT_SIMILARITY_KEY = "knowledge_retrieval_min_hit_similarity"
 
 _MIN_CHUNK_SIZE = 100
 _MAX_CHUNK_SIZE = 8000
@@ -20,6 +32,8 @@ _MIN_RETRIEVAL_K = 1
 _MAX_RETRIEVAL_K = 20
 _MIN_CONTEXT_CHAR_BUDGET = 500
 _MAX_CONTEXT_CHAR_BUDGET = 50_000
+_MIN_SIMILARITY = 0.0
+_MAX_SIMILARITY = 0.99
 
 SettingsGet = Callable[[str], str | None]
 SettingsSet = Callable[[str, str], None]
@@ -34,6 +48,19 @@ def _as_int(value: str | None, *, default: int, minimum: int, maximum: int) -> i
     except ValueError:
         return default
     if parsed < minimum or parsed > maximum:
+        return default
+    return parsed
+
+
+def _as_similarity(value: str | None, *, default: float) -> float:
+    """Parse a stored cosine floor; invalid or out-of-range values use *default*."""
+    if value is None or not str(value).strip():
+        return default
+    try:
+        parsed = float(str(value).strip())
+    except ValueError:
+        return default
+    if parsed < _MIN_SIMILARITY or parsed > _MAX_SIMILARITY:
         return default
     return parsed
 
@@ -76,6 +103,14 @@ def get_advanced_settings(settings_get: SettingsGet) -> dict[str, int]:
             minimum=_MIN_CONTEXT_CHAR_BUDGET,
             maximum=_MAX_CONTEXT_CHAR_BUDGET,
         ),
+        "retrieval_min_similarity": _as_similarity(
+            settings_get(_RETRIEVAL_MIN_SIMILARITY_KEY),
+            default=DEFAULT_RETRIEVAL_MIN_SIMILARITY,
+        ),
+        "retrieval_min_hit_similarity": _as_similarity(
+            settings_get(_RETRIEVAL_MIN_HIT_SIMILARITY_KEY),
+            default=DEFAULT_RETRIEVAL_MIN_HIT_SIMILARITY,
+        ),
     }
 
 
@@ -87,6 +122,8 @@ def set_advanced_settings(
     chunk_overlap: int | None = None,
     retrieval_k: int | None = None,
     context_char_budget: int | None = None,
+    retrieval_min_similarity: float | None = None,
+    retrieval_min_hit_similarity: float | None = None,
 ) -> None:
     """Persist provided advanced settings; omitted fields stay unchanged."""
     current = get_advanced_settings(settings_get)
@@ -113,3 +150,17 @@ def set_advanced_settings(
                 f"{_MIN_CONTEXT_CHAR_BUDGET} and {_MAX_CONTEXT_CHAR_BUDGET}"
             )
         settings_set(_CONTEXT_CHAR_BUDGET_KEY, str(value))
+    for name, raw, key in (
+        ("retrieval_min_similarity", retrieval_min_similarity, _RETRIEVAL_MIN_SIMILARITY_KEY),
+        (
+            "retrieval_min_hit_similarity",
+            retrieval_min_hit_similarity,
+            _RETRIEVAL_MIN_HIT_SIMILARITY_KEY,
+        ),
+    ):
+        if raw is None:
+            continue
+        value = float(raw)
+        if value < _MIN_SIMILARITY or value > _MAX_SIMILARITY:
+            raise ValueError(f"{name} must be between {_MIN_SIMILARITY} and {_MAX_SIMILARITY}")
+        settings_set(key, repr(value))

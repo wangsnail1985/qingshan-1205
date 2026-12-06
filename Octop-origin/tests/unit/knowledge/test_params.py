@@ -13,6 +13,8 @@ def test_advanced_settings_use_defaults_when_unset() -> None:
         "chunk_overlap": params.DEFAULT_CHUNK_OVERLAP,
         "retrieval_k": params.DEFAULT_RETRIEVAL_K,
         "context_char_budget": params.DEFAULT_CONTEXT_CHAR_BUDGET,
+        "retrieval_min_similarity": params.DEFAULT_RETRIEVAL_MIN_SIMILARITY,
+        "retrieval_min_hit_similarity": params.DEFAULT_RETRIEVAL_MIN_HIT_SIMILARITY,
     }
 
 
@@ -26,18 +28,25 @@ def test_advanced_settings_persist_and_reject_invalid_overlap() -> None:
         chunk_overlap=200,
         retrieval_k=5,
         context_char_budget=4000,
+        retrieval_min_similarity=0.6,
+        retrieval_min_hit_similarity=0.4,
     )
     assert params.get_advanced_settings(values.get) == {
         "chunk_size": 1000,
         "chunk_overlap": 200,
         "retrieval_k": 5,
         "context_char_budget": 4000,
+        "retrieval_min_similarity": 0.6,
+        "retrieval_min_hit_similarity": 0.4,
     }
 
     with pytest.raises(ValueError, match="chunk_overlap"):
         params.set_advanced_settings(
             values.get, values.__setitem__, chunk_size=100, chunk_overlap=100
         )
+
+    with pytest.raises(ValueError, match="retrieval_min_similarity"):
+        params.set_advanced_settings(values.get, values.__setitem__, retrieval_min_similarity=1.2)
 
 
 def test_capability_includes_advanced_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
