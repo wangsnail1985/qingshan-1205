@@ -152,3 +152,85 @@ def test_postgresql_returns_postgres_pool(tmp_path: Path, monkeypatch: pytest.Mo
     pool = open_database(cfg, paths)
     assert pool.dialect == "postgresql"
     assert "octop" in created["conninfo"]
+
+
+def _fake_pool_class(created: dict[str, object]) -> type:
+    from octop.infra.db.pool import PostgresPool
+
+    class FakePool(PostgresPool):
+        def __init__(self, conninfo: str, **kwargs: object) -> None:
+            created["conninfo"] = conninfo
+            created["kwargs"] = kwargs
+            self.dialect = "postgresql"
+
+        def close(self) -> None:
+            return None
+
+    return FakePool
+
+
+def test_postgresql_pool_sizes_reach_the_pool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The configured pool bounds must be handed to psycopg_pool, not the old 1/8."""
+    from octop.infra.db import factory as factory_mod
+
+    created: dict[str, object] = {}
+    monkeypatch.setattr(factory_mod, "PostgresPool", _fake_pool_class(created))
+
+    root = tmp_path / ".octop"
+    root.mkdir()
+    (root / "config.json").write_text(
+        json.dumps(
+            {
+                "database": {
+                    "driver": "postgresql",
+                    "host": "localhost",
+                    "database": "octop",
+                    "user": "octop",
+                    "password": "x",
+                    "pool_min_size": 2,
+                    "pool_max_size": 24,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    paths = PathLayout(root)
+    open_database(load_config(paths.config), paths)
+
+    assert created["kwargs"] == {"min_size": 2, "max_size": 24}
+
+
+def test_postgresql_pool_sizes_default_to_one_and_eight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from octop.infra.db import factory as factory_mod
+
+    created: dict[str, object] = {}
+    monkeypatch.setattr(factory_mod, "PostgresPool", _fake_pool_class(created))
+    monkeypatch.setenv("OCTOP_DATABASE_URL", "postgresql://octop:x@localhost:5432/octop")
+
+    root = tmp_path / ".octop"
+    root.mkdir()
+    paths = PathLayout(root)
+    open_database(load_config(paths.config), paths)
+
+    assert created["kwargs"] == {"min_size": 1, "max_size": 8}
+
+
+def test_postgresql_pool_sizes_from_env_reach_the_pool(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from octop.infra.db import factory as factory_mod
+
+    created: dict[str, object] = {}
+    monkeypatch.setattr(factory_mod, "PostgresPool", _fake_pool_class(created))
+    monkeypatch.setenv("OCTOP_DATABASE_URL", "postgresql://octop:x@localhost:5432/octop")
+    monkeypatch.setenv("OCTOP_DATABASE_POOL_MIN", "3")
+    monkeypatch.setenv("OCTOP_DATABASE_POOL_MAX", "40")
+
+    root = tmp_path / ".octop"
+    root.mkdir()
+    paths = PathLayout(root)
+    open_database(load_config(paths.config), paths)
+
+    assert created["kwargs"] == {"min_size": 3, "max_size": 40}
