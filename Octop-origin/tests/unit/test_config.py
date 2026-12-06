@@ -430,3 +430,73 @@ def test_non_object_config_raises(tmp_path: Path):
     with pytest.raises(ValueError, match="JSON object"):
         load_config(cfg_path)
     assert cfg_path.read_text(encoding="utf-8") == "[1, 2]"
+
+
+def test_postgresql_pool_size_defaults_to_eight(tmp_path: Path):
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "database": {
+                    "driver": "postgresql",
+                    "host": "127.0.0.1",
+                    "database": "octop",
+                    "user": "octop",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    cfg = load_config(tmp_path / "config.json")
+    assert (cfg.database.pool_min_size, cfg.database.pool_max_size) == (1, 8)
+
+
+def test_postgresql_pool_size_from_file(tmp_path: Path):
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "database": {
+                    "driver": "postgresql",
+                    "host": "127.0.0.1",
+                    "database": "octop",
+                    "user": "octop",
+                    "pool_min_size": 2,
+                    "pool_max_size": 24,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    cfg = load_config(tmp_path / "config.json")
+    assert (cfg.database.pool_min_size, cfg.database.pool_max_size) == (2, 24)
+
+
+def test_postgresql_pool_size_from_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("OCTOP_DATABASE_URL", "postgresql://alice:secret@db.example.com:5432/mydb")
+    monkeypatch.setenv("OCTOP_DATABASE_POOL_MIN", "2")
+    monkeypatch.setenv("OCTOP_DATABASE_POOL_MAX", "32")
+    cfg = load_config(tmp_path / "config.json")
+    assert (cfg.database.pool_min_size, cfg.database.pool_max_size) == (2, 32)
+
+
+@pytest.mark.parametrize(
+    ("pool_min", "pool_max"),
+    [(0, 8), (4, 2), (1, 65), (1, 1000)],
+)
+def test_postgresql_pool_size_rejects_invalid_bounds(tmp_path: Path, pool_min: int, pool_max: int):
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "database": {
+                    "driver": "postgresql",
+                    "host": "127.0.0.1",
+                    "database": "octop",
+                    "user": "octop",
+                    "pool_min_size": pool_min,
+                    "pool_max_size": pool_max,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="pool_min_size/pool_max_size"):
+        load_config(tmp_path / "config.json")

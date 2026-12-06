@@ -41,6 +41,44 @@ jobs:
       - name: Test
         run: make test
 
+  postgresql:
+    name: PostgreSQL integration
+    runs-on: ubuntu-latest
+    if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: octop
+          POSTGRES_PASSWORD: octop
+          POSTGRES_DB: octop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U octop -d octop_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # A dedicated database: the gated tests may DROP SCHEMA public CASCADE.
+      OCTOP_TEST_DATABASE_URL: postgresql://octop:octop@127.0.0.1:5432/octop_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: make install
+
+      # The default `make test` skips these (`-m "not live"` plus the
+      # OCTOP_TEST_DATABASE_URL gate), so PostgreSQL drift only showed up at
+      # deploy time until this job existed.
+      - name: Test
+        run: uv run pytest -m postgresql -q
+
   dashboard:
     name: Dashboard types
     runs-on: ubuntu-latest

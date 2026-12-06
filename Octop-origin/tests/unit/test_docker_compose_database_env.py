@@ -23,8 +23,19 @@ def _compose_environment_entries(compose_text: str) -> str:
 def test_docker_compose_forwards_database_env_keys() -> None:
     """deploy/docker/.env alone does not inject vars — they must be listed under environment."""
     repo = Path(__file__).resolve().parents[2]
-    for name in ("docker-compose.yml", "docker-compose.cn.yml"):
+    for name in ("docker-compose.yml", "docker-compose.cn.yml", "docker-compose.server.yml"):
         text = (repo / "deploy" / "docker" / name).read_text(encoding="utf-8")
         env_text = _compose_environment_entries(text)
         missing = [k for k in _DATABASE_ENV_KEYS if f"{k}=" not in env_text]
         assert not missing, f"{name} environment missing: {missing}"
+
+
+def test_server_compose_pins_the_postgres_driver() -> None:
+    """The single-node server compose must not fall back to SQLite by accident."""
+    repo = Path(__file__).resolve().parents[2]
+    text = (repo / "deploy" / "docker" / "docker-compose.server.yml").read_text(encoding="utf-8")
+    env_text = _compose_environment_entries(text)
+    assert "- OCTOP_DATABASE_DRIVER=postgresql" in env_text
+    assert "- OCTOP_DATABASE_HOST=postgres" in env_text
+    assert "pgvector/pgvector" in text
+    assert "init-vector.sql" in text

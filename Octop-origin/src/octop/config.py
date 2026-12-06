@@ -30,7 +30,14 @@ _DATABASE_ENV_KEYS = (
     "OCTOP_DATABASE_NAME",
     "OCTOP_DATABASE_USER",
     "OCTOP_DATABASE_PASSWORD",
+    "OCTOP_DATABASE_POOL_MIN",
+    "OCTOP_DATABASE_POOL_MAX",
 )
+
+# Upper bound for the control-plane connection pool. Each pooled connection is
+# a PostgreSQL backend process, so this is also the ceiling on concurrent DB
+# work; beyond it, requests queue in psycopg_pool instead of the database.
+_MAX_POOL_SIZE = 64
 
 
 def database_env_configured() -> bool:
@@ -50,6 +57,11 @@ class DatabaseConfig:
     user: str = "octop"
     password: str | None = None
     url: str | None = None  # verbatim OCTOP_DATABASE_URL when set
+    # Control-plane pool sizing (PostgreSQL only). The default of 8 is ample
+    # for short control-plane queries; raise it when long transactions (large
+    # exports, reports) would otherwise occupy every connection.
+    pool_min_size: int = 1
+    pool_max_size: int = 8
 
     @property
     def is_sqlite(self) -> bool:
@@ -361,6 +373,14 @@ def parse_database_config(merged: dict[str, Any]) -> DatabaseConfig:
     raw_url = merged.get("url")
     url = str(raw_url).strip() if raw_url is not None and str(raw_url).strip() else None
 
+    pool_min = int(merged.get("pool_min_size", 1))
+    pool_max = int(merged.get("pool_max_size", 8))
+    if pool_min < 1 or pool_max < pool_min or pool_max > _MAX_POOL_SIZE:
+        raise ValueError(
+            "database.pool_min_size/pool_max_size must satisfy "
+            f"1 <= min <= max <= {_MAX_POOL_SIZE}, got {pool_min}/{pool_max}"
+        )
+
     return DatabaseConfig(
         driver=driver,
         host=host,
@@ -369,6 +389,8 @@ def parse_database_config(merged: dict[str, Any]) -> DatabaseConfig:
         user=user,
         password=password,
         url=url,
+        pool_min_size=pool_min,
+        pool_max_size=pool_max,
     )
 
 
@@ -390,6 +412,14 @@ def _apply_database_env(merged_db: dict[str, Any]) -> dict[str, Any]:
         out["user"] = v
     if v := os.environ.get("OCTOP_DATABASE_PASSWORD"):
         out["password"] = v
+    if v := os.environ.get("OCTOP_DATABASE_POOL_MIN"):
+        out["pool_min_size"] = _coerce_int(
+            "OCTOP_DATABASE_POOL_MIN", v, int(out.get("pool_min_size", 1))
+        )
+    if v := os.environ.get("OCTOP_DATABASE_POOL_MAX"):
+        out["pool_max_size"] = _coerce_int(
+            "OCTOP_DATABASE_POOL_MAX", v, int(out.get("pool_max_size", 8))
+        )
     return out
 
 
