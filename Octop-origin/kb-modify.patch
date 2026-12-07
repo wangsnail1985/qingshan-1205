@@ -178452,7 +178452,7 @@ index 5789c60f..2f8f1023 100644
      sections.push({
        id: "control",
 diff --git a/dashboard/src/locales/en.json b/dashboard/src/locales/en.json
-index 7a70650a..50e5617d 100644
+index 7a70650a..22bd0668 100644
 --- a/dashboard/src/locales/en.json
 +++ b/dashboard/src/locales/en.json
 @@ -1,6 +1,6 @@
@@ -178738,15 +178738,16 @@ index 7a70650a..50e5617d 100644
      },
      "emptyMarket": "No market experts available",
      "emptyMarketHint": "Try another keyword or check again later.",
-@@ -1169,6 +1172,7 @@
+@@ -1169,6 +1172,8 @@
      "defaultModeLabel": "Default Conversation Mode",
      "defaultModeHint": "Ask / Plan / Craft mode for new conversations; Craft is the full-execution mode. Existing conversations are unaffected.",
      "skillPackagesLabel": "Optional Skill Packages",
 +    "presetModeSkills": "Optional Skills",
++    "skillsManagedInPersonalization": "After creation, skills are installed and managed under Personalization → Skills (skills picked at creation were copied into the expert workspace); this drawer does not duplicate that flow.",
      "skillPackagesHint": "Mount packages at create time (local storage with root /).",
      "managedSkillPackagesHint": "Selected packages are linked into this agent's skill directory. If two packages share a skill name, the first one is kept.",
      "skillPackagesUnsupportedHint": "This sandbox cannot mount skill-package directories directly. You can still use Copy skills to create independent workspace copies.",
-@@ -1245,6 +1249,7 @@
+@@ -1245,6 +1250,7 @@
      "workspaceDir": "Workspace directory",
      "workspaceDirDesc": "Filled with this expert's server default directory. You can choose another one.",
      "workspaceDirImmutableHint": "Cannot be changed after creation.",
@@ -178754,7 +178755,7 @@ index 7a70650a..50e5617d 100644
      "rootDirListFailed": "Could not list subdirectories. Check permissions or choose another path.",
      "rootDirMkdir": "New folder",
      "rootDirRename": "Rename folder",
-@@ -1256,7 +1261,7 @@
+@@ -1256,7 +1262,7 @@
        "not_allowed": "This path is blocked for security reasons and cannot be used as a storage root.",
        "outside_home": "Path is outside the home directory.",
        "outside_root": "This path is outside the allowed workspace root for this account.",
@@ -178763,7 +178764,7 @@ index 7a70650a..50e5617d 100644
        "write_failed": "Could not create a test file in this directory: {{detail}}",
        "guidance": "Choose a directory with sufficient permissions, or adjust ownership/permissions (e.g. chown, chmod) and try again."
      },
-@@ -1362,7 +1367,11 @@
+@@ -1362,7 +1368,11 @@
        "yolo": "YOLO",
        "yoloHint": "New chats skip approval. The underlying agent runs actions directly, including file edits and commands. A chat can still switch back to asking every time.",
        "sessionModeHint": "Modes come from the managed agent. New chats start here, and a chat can still switch."
@@ -178776,7 +178777,7 @@ index 7a70650a..50e5617d 100644
    },
    "subagents": {
      "catalogTitle": "Manage subagents",
-@@ -1470,11 +1479,11 @@
+@@ -1470,11 +1480,11 @@
        "banner": "Peer expert · via “{{name}}”. Chat history stays on the expert’s instance.",
        "flag": "Peer",
        "manageOnPeer": "Edit on the peer",
@@ -178791,7 +178792,7 @@ index 7a70650a..50e5617d 100644
        "editChannels": "QR login and bot-creator flows run on the peer machine, not this browser.",
        "editTasks": "Tasks use the peer timezone. Model and connector options come from the peer; install new connectors there.",
        "disconnectedTitle": "Cloud collab disconnected",
-@@ -1485,7 +1494,7 @@
+@@ -1485,7 +1495,7 @@
        "reconnect": "Reconnect",
        "openBridge": "View connection",
        "peerOnlyTitle": "This page stays on this instance",
@@ -178800,7 +178801,7 @@ index 7a70650a..50e5617d 100644
        "peerOnlyBrowser": "This page controls the browser on this host. For a peer expert, open the browser dock in chat instead."
      },
      "pushToast": {
-@@ -1708,12 +1717,16 @@
+@@ -1708,12 +1718,16 @@
      "navScopeEmptyTeams": "No teams yet",
      "navScopeEmptyCloud": "No cloud collab yet",
      "navScopeEmptyTeamsHint": "Group a few experts into a team that works on the same task.",
@@ -178818,7 +178819,7 @@ index 7a70650a..50e5617d 100644
      "expertSortLabel": "Sort: {{mode}}",
      "expertSortRecent": "Recent chats",
      "expertSortNewest": "Newest",
-@@ -2075,6 +2088,7 @@
+@@ -2075,6 +2089,7 @@
      "cronjob_delete": "Delete cron job",
      "cronjob_run_now": "Run cron job now",
      "search_knowledge": "Search knowledge base",
@@ -178826,7 +178827,7 @@ index 7a70650a..50e5617d 100644
      "agent_list": "List experts",
      "ask_agent": "Ask expert",
      "call_agent": "Call expert",
-@@ -2101,7 +2115,7 @@
+@@ -2101,7 +2116,7 @@
    "toolSettings": {
      "title": "Tool settings",
      "hint": "Turn off built-in tools you do not want the model to call. Required system tools cannot be disabled.",
@@ -178835,7 +178836,7 @@ index 7a70650a..50e5617d 100644
      "hintPlugin": "Turn off plugin tools you do not want the model to call. Unloaded plugins must be enabled under Plugins first.",
      "empty": "No tools available",
      "emptyPlugin": "No plugin tools yet. Enable plugins for this agent on the Plugins tab first.",
-@@ -2330,7 +2344,7 @@
+@@ -2330,7 +2345,7 @@
    "skills": {
      "title": "Skills",
      "description": "Manage agent skills and capabilities.",
@@ -178844,7 +178845,7 @@ index 7a70650a..50e5617d 100644
      "customizedSkillsDesc": "Skills you created and can edit",
      "builtinSkills": "Built-in Skills",
      "builtinSkillsDesc": "Bundled skills, ready to use",
-@@ -2467,6 +2481,21 @@
+@@ -2467,6 +2482,21 @@
      "install": "Install",
      "installed": "Installed",
      "reinstall": "Reinstall",
@@ -178866,7 +178867,7 @@ index 7a70650a..50e5617d 100644
      "installing": "Installing...",
      "installSuccess": "Skill installed successfully",
      "installFailed": "Failed to install skill",
-@@ -2478,12 +2507,7 @@
+@@ -2478,12 +2508,7 @@
      "categories": "Categories",
      "homepage": "Homepage",
      "searchSkillHub": "Search skill name, description or category...",
@@ -178879,7 +178880,7 @@ index 7a70650a..50e5617d 100644
      "requiresApiKey": "API Key required",
      "rankingsEmpty": "No skills in this ranking yet",
      "agentSkillsLib": "{{agent}}'s skills library (/skills/<name>/SKILL.md)",
-@@ -2499,7 +2523,7 @@
+@@ -2499,7 +2524,7 @@
      "customEmptyStepUse": "Use it in chat",
      "customEmptyStepUseDetail": "No extra mount step. When a task matches, the expert reads these skills.",
      "builtinEmptyTitle": "No built-in skills yet",
@@ -178888,7 +178889,7 @@ index 7a70650a..50e5617d 100644
      "builtinEmptyStepReady": "Make sure the expert is running",
      "builtinEmptyStepReadyDetail": "While the expert is stopped, this list can stay empty.",
      "builtinEmptyStepUse": "Called automatically in chat",
-@@ -2535,8 +2559,8 @@
+@@ -2535,8 +2560,8 @@
      "pptx": "PowerPoint",
      "file_reader": "File Reader",
      "news": "News",
@@ -178899,7 +178900,7 @@ index 7a70650a..50e5617d 100644
      "daily-hot-news": "Daily Hot News",
      "stock-info": "Stock Info",
      "cvm-ai-doctor": "CVM AI Doctor",
-@@ -2547,7 +2571,10 @@
+@@ -2547,7 +2572,10 @@
      "table": {
        "actions": "Actions",
        "enabled": "Enabled"
@@ -178911,7 +178912,7 @@ index 7a70650a..50e5617d 100644
    },
    "cronJobs": {
      "title": "Cron Jobs",
-@@ -2904,7 +2931,7 @@
+@@ -2904,7 +2932,7 @@
      "dingtalkQrLoading": "Generating QR code...",
      "dingtalkQrIntro1": "Generate a DingTalk application authorization QR code",
      "dingtalkQrIntro2": "Scan and confirm in DingTalk while signed in to the same organization",
@@ -178920,7 +178921,7 @@ index 7a70650a..50e5617d 100644
      "dingtalkQrStep1": "Open DingTalk",
      "dingtalkQrStep2": "Scan QR code",
      "dingtalkQrStep3": "Confirm application creation",
-@@ -3210,6 +3237,9 @@
+@@ -3210,6 +3238,9 @@
      "releaseToStop": "Release to finish",
      "openaiHint": "Uses OpenAI Whisper for STT and OpenAI TTS for read-aloud.",
      "mimoHint": "Xiaomi MiMo ASR/TTS. Choose endpoint and enter the corresponding API key.",
@@ -178930,7 +178931,7 @@ index 7a70650a..50e5617d 100644
      "mimoEndpoint": "API Endpoint",
      "mimoEndpointPayg": "Pay-as-you-go (sk-)",
      "mimoEndpointTokenplan": "Token Plan (tp-)",
-@@ -3419,7 +3449,7 @@
+@@ -3419,7 +3450,7 @@
    },
    "tls": {
      "title": "HTTPS (Let's Encrypt)",
@@ -178939,7 +178940,7 @@ index 7a70650a..50e5617d 100644
      "setupTitle": "Certificate setup",
      "setupDesc": "Enter a domain that points to this host's public IP. Run checks first, then issue or renew the certificate.",
      "progressTitle": "Issuance progress",
-@@ -3434,7 +3464,7 @@
+@@ -3434,7 +3465,7 @@
      "loadError": "Failed to load TLS status",
      "domainRequired": "Enter a domain name",
      "domainLabel": "Domain",
@@ -178948,7 +178949,7 @@ index 7a70650a..50e5617d 100644
      "stagingHint": "Use Let's Encrypt staging (untrusted certificate, for testing)",
      "runPreflight": "Run checks",
      "startIssue": "Issue certificate",
-@@ -3445,7 +3475,7 @@
+@@ -3445,7 +3476,7 @@
      "issueStarted": "Certificate issuance started",
      "issueFailed": "Failed to start issuance",
      "notEligible": "Set bind_host to 0.0.0.0 and port to 80 in config.json, then restart before first issuance.",
@@ -178957,7 +178958,7 @@ index 7a70650a..50e5617d 100644
      "restartRequiredHint": "Click the button below to confirm and restart. The page will refresh automatically when the service is back online.",
      "activeCert": "TLS active on 443 — HTTP {{httpPort}} kept for renewals — expires {{expires}}",
      "dualPortActive": "Dual listeners: HTTP {{httpPort}} (ACME + redirect) and HTTPS {{httpsPort}}.",
-@@ -3750,6 +3780,8 @@
+@@ -3750,6 +3781,8 @@
      "voiceModelsTab": "Voice models",
      "searchModelsTab": "Search engines",
      "decisionModelsTab": "Decision models",
@@ -178966,7 +178967,7 @@ index 7a70650a..50e5617d 100644
      "decisionIntro": "Before the chat model speaks, a small model can narrow this turn's skills, tools, and team members. Off by default, and nothing changes while it is off.",
      "decisionPick": "Choose the default service",
      "decisionSetDefault": "Set as default",
-@@ -3776,6 +3808,11 @@
+@@ -3776,6 +3809,11 @@
      "decisionCustomHost": "Your own service",
      "decisionCustomBlurb": "Another model or service on the same decisions API.",
      "decisionCustomDetail": "For a decision service that is not one of the three above, using the same request format.",
@@ -178978,7 +178979,7 @@ index 7a70650a..50e5617d 100644
      "decisionConnection": "Connection",
      "decisionCustomModelHint": "Use the name from that service's docs. Leave it empty if there is none.",
      "decisionUseSavedKey": "Use the saved OpenRouter key",
-@@ -3785,10 +3822,10 @@
+@@ -3785,10 +3823,10 @@
      "decisionNeedModel": "Enter the model name",
      "decisionLayaKeyHint": "A local laya-serve does not check a key unless you started it with LAYA_API_KEY.",
      "decisionLayaInstallTitle": "Install on this machine",
@@ -178991,7 +178992,7 @@ index 7a70650a..50e5617d 100644
      "decisionLayaInstall": "Install and start",
      "decisionLayaInstallRetry": "Install again",
      "decisionLayaInstalling": "Installing Laya…",
-@@ -3907,13 +3944,13 @@
+@@ -3907,13 +3945,13 @@
      "fetchModelsFailed": "Failed to fetch models: {{error}}",
      "fetchModelsUnsupportedKind": "Auto-fetch is only supported for OpenAI-compatible providers",
      "magpieDiscoveryTitle": "Magpie on this server",
@@ -179009,7 +179010,7 @@ index 7a70650a..50e5617d 100644
      "magpieRemoteKey": "This address is not the local Magpie default. Enter the gateway API key. The local placeholder is not kept.",
      "magpieRefresh": "Refresh models",
      "magpieRefreshTitle": "Update Magpie models?",
-@@ -3924,7 +3961,7 @@
+@@ -3924,7 +3962,7 @@
      "magpieRefreshRemoveAll": "Magpie returned an empty catalog. Confirming removes every saved model.",
      "magpieRefreshUnchanged": "The Magpie catalog matches the saved models.",
      "magpieRefreshSaved": "Magpie models updated.",
@@ -179018,7 +179019,7 @@ index 7a70650a..50e5617d 100644
      "customModelsLabel": "Models",
      "customModelsHint": "Fetched models are off by default — enable, test, edit, or remove; or add manually",
      "onnxLocalService": "Local ONNX embedding",
-@@ -3969,7 +4006,7 @@
+@@ -3969,7 +4007,7 @@
      "description": "Manage runtime configuration and environment variables.",
      "bridge": {
        "title": "Cloud collaboration",
@@ -179027,7 +179028,7 @@ index 7a70650a..50e5617d 100644
        "add": "Add connection",
        "addDisabled": "Limit reached ({{limit}}). Delete a connection to add another.",
        "limitHint": "At most {{limit}} connections per user. The same peer URL + account can be added only once, and you cannot link this instance to itself.",
-@@ -3999,20 +4036,20 @@
+@@ -3999,20 +4037,20 @@
        "passwordKeepHint": "Leave blank to keep the current password",
        "passwordKeepPlaceholder": "••••••••",
        "emptyTitle": "No cloud collaborations yet",
@@ -179052,7 +179053,7 @@ index 7a70650a..50e5617d 100644
        "probeResultTitle": "{{name}} · {{count}} expert(s)/team(s)",
        "noAgents": "No peer experts or teams visible.",
        "showMoreExperts": "Show {{count}} more",
-@@ -4043,11 +4080,11 @@
+@@ -4043,11 +4081,11 @@
        "notes": "Description",
        "notesPlaceholder": "Optional. Stored only here, not on the peer",
        "peerUrl": "Peer address",
@@ -179067,7 +179068,7 @@ index 7a70650a..50e5617d 100644
        "usernameRequired": "Enter the peer account",
        "password": "Password",
        "passwordRequired": "Enter the peer password",
-@@ -4116,49 +4153,11 @@
+@@ -4116,49 +4154,11 @@
        "configureTitle": "Configure {{name}}",
        "probe": "Probe",
        "sourceBuiltinTitle": "Current search source: built-in search",
@@ -179118,7 +179119,7 @@ index 7a70650a..50e5617d 100644
        "restartServiceBtn": "Restart Service",
        "restarting": "Restarting...",
        "restartingHint": "This typically takes 1-2 minutes. Please wait.",
-@@ -4168,54 +4167,18 @@
+@@ -4168,54 +4168,18 @@
        "restartSuccess": "Restarted successfully, refreshing...",
        "restartReadyHint": "Service is back online. Refreshing shortly.",
        "restartTimeout": "Restart timed out. Run manually: octop service restart",
@@ -179178,7 +179179,7 @@ index 7a70650a..50e5617d 100644
        "siteTitle": "Addresses that may use passkeys",
        "currentOrigin": "Address open in this browser",
        "originListed": "This address is already listed",
-@@ -4330,9 +4293,9 @@
+@@ -4330,9 +4294,9 @@
    },
    "proactiveConfig": {
      "title": "Proactive Reminders",
@@ -179190,7 +179191,7 @@ index 7a70650a..50e5617d 100644
      "every": "Check Every",
      "everyTip": "How often AI reviews your memories to see if there's anything worth reminding you about. Format: 30m, 1h, 2h30m",
      "everyPlaceholder": "e.g., 1h (every hour)",
-@@ -4359,7 +4322,7 @@
+@@ -4359,7 +4323,7 @@
      "activeHoursEndRequired": "Select an end time",
      "activeHoursStart": "Care hours · start",
      "activeHoursStartRequired": "Select a start time",
@@ -179199,7 +179200,7 @@ index 7a70650a..50e5617d 100644
      "intervalOrderError": "Minimum interval cannot exceed maximum interval",
      "maxIntervalHours": "Max interval (hours)",
      "maxIntervalRequired": "Enter the maximum interval",
-@@ -4381,9 +4344,6 @@
+@@ -4381,9 +4345,6 @@
      "aiDisclaimer": "AI-generated content. Please verify carefully.",
      "hideThinking": "Hide thinking",
      "showThinking": "Show thinking",
@@ -179209,7 +179210,7 @@ index 7a70650a..50e5617d 100644
      "skillSectionTitle": "Skill Workshop",
      "skillRefresh": "Shuffle",
      "quickPrompt1Title": "Summarize",
-@@ -4479,7 +4439,6 @@
+@@ -4479,7 +4440,6 @@
        "slate": "Slate",
        "custom": "Custom color"
      },
@@ -179217,7 +179218,7 @@ index 7a70650a..50e5617d 100644
      "versionUpdateAvailableReadonly": "v{{current}} installed — v{{latest}} is available",
      "newVersionBadge": "New version",
      "betaBadge": "Beta",
-@@ -4519,86 +4478,20 @@
+@@ -4519,86 +4479,20 @@
      "disableFailed": "Failed to disable, please check your password",
      "logout": "Log out"
    },
@@ -179304,7 +179305,7 @@ index 7a70650a..50e5617d 100644
      "saveDisplayName": "Save name",
      "currentPassword": "Current password",
      "newPassword": "New password",
-@@ -4620,7 +4513,6 @@
+@@ -4620,7 +4514,6 @@
      "langZh": "中文",
      "langEn": "English",
      "layoutMode": "Layout",
@@ -179312,7 +179313,7 @@ index 7a70650a..50e5617d 100644
      "layoutClassic": "Classic",
      "layoutMinimal": "Minimal",
      "ssoTitle": "Single sign-on",
-@@ -4638,68 +4530,10 @@
+@@ -4638,68 +4531,10 @@
      "ssoBindFailed": "Could not start account linking",
      "ssoUnbindFailed": "Could not unlink single sign-on",
      "ssoPopupBlocked": "Allow pop-ups to continue with single sign-on.",
@@ -179383,7 +179384,7 @@ index 7a70650a..50e5617d 100644
    },
    "user": {
      "title": "User Settings",
-@@ -4775,13 +4609,14 @@
+@@ -4775,13 +4610,14 @@
        "overview": "Overview",
        "strong": "Strong memory",
        "profile": "Profile",
@@ -179400,7 +179401,7 @@ index 7a70650a..50e5617d 100644
      },
      "strong": {
        "contextNotice": "Strong memory is loaded once when a session starts and stays in that session's context.",
-@@ -4791,7 +4626,8 @@
+@@ -4791,7 +4627,8 @@
        "discard": "Discard changes",
        "saved": "Strong memory saved. It will apply to new sessions.",
        "loadFailed": "Could not load strong memory. Please retry.",
@@ -179410,7 +179411,7 @@ index 7a70650a..50e5617d 100644
      },
      "vs": {
        "title": "Semantic Search",
-@@ -4876,7 +4712,16 @@
+@@ -4876,7 +4713,16 @@
        "hintAtoms": "All memories in a flat list, filterable by importance",
        "hintTree": "Browse related memories grouped by people, projects, tools and more",
        "viewAtoms": "List view",
@@ -179428,7 +179429,7 @@ index 7a70650a..50e5617d 100644
      },
      "raw": {
        "typeFilter": "Type",
-@@ -4910,6 +4755,7 @@
+@@ -4910,6 +4756,7 @@
      "settings": {
        "title": "Memory settings",
        "description": "Control whether this agent uses memory and when conversations become long-term memory.",
@@ -179436,7 +179437,7 @@ index 7a70650a..50e5617d 100644
        "storageTitle": "Store memory",
        "storageDescription": "Allow the agent to read existing memories and keep learning from new conversations.",
        "enabled": "On",
-@@ -4927,6 +4773,7 @@
+@@ -4927,6 +4774,7 @@
        "saveFailed": "Save failed",
        "advancedTitle": "Advanced memory settings",
        "advancedDescription": "Tune extraction calls, inspect memory storage, and track maintenance.",
@@ -179444,7 +179445,7 @@ index 7a70650a..50e5617d 100644
        "maxTokensLabel": "Max tokens per distillation",
        "maxTokensSuffix": "tokens (0 = default 2048; minimum 128)",
        "lightTimeoutLabel": "Extraction request timeout",
-@@ -4945,7 +4792,7 @@
+@@ -4945,7 +4793,7 @@
        "extraBodyLabel": "Advanced model parameters (JSON)",
        "extraBodyHint": "Set model-supported parameters such as reasoning_effort. Applies only to the first selected OpenAI-compatible model, never to fallback models. These parameters override the thinking mode above. Leave blank to reset.",
        "extraBodyInvalid": "Model parameters must be a valid JSON object",
@@ -179453,7 +179454,7 @@ index 7a70650a..50e5617d 100644
        "upgradeRequired": "This version does not support every call option",
        "callParametersTitle": "Extraction call parameters"
      },
-@@ -4985,7 +4832,7 @@
+@@ -4985,7 +4833,7 @@
        "episodesShort": "conversation episodes",
        "heroTitle": "User profile",
        "memories": "memories",
@@ -179462,7 +179463,7 @@ index 7a70650a..50e5617d 100644
        "reviewAction": "Tidy up profile",
        "rowGoLibrary": "Open memory library →",
        "rowHintToLibrary": "Wrong? Discard it in the memory library",
-@@ -5028,7 +4875,7 @@
+@@ -5028,7 +4876,7 @@
        "title": "Edit this memory",
        "action": "Edit this memory",
        "tooltip": "Edit this memory",
@@ -179471,7 +179472,7 @@ index 7a70650a..50e5617d 100644
        "ok": "Save",
        "success": "Memory updated",
        "failed": "Could not update memory: {{message}}",
-@@ -5044,10 +4891,10 @@
+@@ -5044,10 +4892,10 @@
      },
      "deprecate": {
        "title": "Deprecate this memory?",
@@ -179484,7 +179485,7 @@ index 7a70650a..50e5617d 100644
        "failed": "Operation failed: {{message}}"
      },
      "atomDetail": "Memory detail",
-@@ -5093,7 +4940,7 @@
+@@ -5093,7 +4941,7 @@
        "tool": "Tool"
      },
      "episodes": {
@@ -179493,7 +179494,7 @@ index 7a70650a..50e5617d 100644
      },
      "importance": {
        "high": "Very important",
-@@ -5124,13 +4971,13 @@
+@@ -5124,13 +4972,13 @@
        "conflictReplace": "Replace (overwrite with new data)",
        "conflictSkip": "Skip (keep existing)",
        "doctorAllPassed": "All checks passed ✓",
@@ -179509,7 +179510,7 @@ index 7a70650a..50e5617d 100644
        "exportLabel": "Export to file",
        "exportSuccess": "Memory package downloaded",
        "exportTitle": "Export memory to file",
-@@ -5155,7 +5002,7 @@
+@@ -5155,7 +5003,7 @@
      "terminal": {
        "aboutMe": "About you",
        "currentFocus": "Current focus",
@@ -179518,7 +179519,7 @@ index 7a70650a..50e5617d 100644
        "emptyEntities": "No frequent people or things yet",
        "emptyFocus": "No tasks in progress",
        "emptyToldMe": "No explicit facts noted yet",
-@@ -5163,7 +5010,7 @@
+@@ -5163,7 +5011,7 @@
        "entities": "Key people & things",
        "entitiesDesc": "The most frequent topics in your memory",
        "toldMe": "Facts you mentioned",
@@ -179527,7 +179528,7 @@ index 7a70650a..50e5617d 100644
        "aboutMeDesc": "Stable preferences and facts",
        "currentFocusDesc": "Tasks in progress and recent decisions"
      },
-@@ -5175,6 +5022,7 @@
+@@ -5175,6 +5023,7 @@
      "storage": {
        "title": "Storage and maintenance",
        "description": "Inspect storage and maintain this expert’s supported store. Memory content and conversation history are preserved.",
@@ -179535,7 +179536,7 @@ index 7a70650a..50e5617d 100644
        "check": "Check storage",
        "maintain": "Maintain this expert",
        "checkFailed": "Storage inspection failed. Please retry.",
-@@ -5323,7 +5171,8 @@
+@@ -5323,7 +5172,8 @@
        "placeholder": "Enter personal details and preferences. Markdown is supported.",
        "saved": "User profile saved. It will apply to new sessions.",
        "loadFailed": "Could not load the user profile. Please retry.",
@@ -179545,7 +179546,7 @@ index 7a70650a..50e5617d 100644
      },
      "manualReview": {
        "check": "Check duplicates and conflicts",
-@@ -5339,6 +5188,11 @@
+@@ -5339,6 +5189,11 @@
        "details": "Manual documents take priority. {{count}} duplicate memories are omitted from recall when the session snapshot matches. Confirmed conflicts become review candidates; old facts are retired and source evidence is preserved. Review uses the saved USER.md and MEMORY.md.",
        "openCandidates": "Review candidates",
        "uncertain": "Some comparisons are uncertain. Original memories are unchanged. Clarify the manual documents and retry."
@@ -179557,7 +179558,7 @@ index 7a70650a..50e5617d 100644
      }
    },
    "personalization": {
-@@ -5350,7 +5204,6 @@
+@@ -5350,7 +5205,6 @@
        "plugins": "Plugins",
        "subagents": "Subagents",
        "channels": "Channels",
@@ -179565,7 +179566,7 @@ index 7a70650a..50e5617d 100644
        "memory": "Memory"
      },
      "cards": {
-@@ -5571,9 +5424,9 @@
+@@ -5571,9 +5425,9 @@
      "installSuccess": "Browser installed successfully",
      "installSuccessHint": "Browser is ready — you can start a session",
      "installFailed": "Installation failed",
@@ -179577,7 +179578,7 @@ index 7a70650a..50e5617d 100644
      "install": "Install browser",
      "enable": "Enable browser",
      "enableTitle": "Browser is installed, not enabled",
-@@ -5582,7 +5435,7 @@
+@@ -5582,7 +5436,7 @@
      "installCancelHint": "Install request cancelled. The server may still be installing — refresh status later.",
      "uninstall": "Uninstall",
      "uninstallTitle": "Uninstall built-in browser",
@@ -179586,7 +179587,7 @@ index 7a70650a..50e5617d 100644
      "uninstalling": "Uninstalling…",
      "uninstallSuccess": "Built-in browser removed",
      "uninstallFailed": "Uninstall failed",
-@@ -5591,7 +5444,7 @@
+@@ -5591,7 +5445,7 @@
      "playwrightOptionalDesc": "octop-browser (CDP) is ready; browser features work. Install octop[browser] extras only if you need Playwright fallback.",
      "installLog": "Install log",
      "installRetry": "Retry install",
@@ -179595,7 +179596,7 @@ index 7a70650a..50e5617d 100644
      "envProbeFailed": "Failed to probe browser environment",
      "sharedSessionHint": "Shares the same browser session as Agent in chat",
      "selectSession": "Select browser session",
-@@ -5667,7 +5520,7 @@
+@@ -5667,7 +5521,7 @@
      }
    },
    "remoteDesktop": {
@@ -179604,7 +179605,7 @@ index 7a70650a..50e5617d 100644
      "connect": "Connect",
      "disconnect": "Disconnect",
      "uninstall": "Uninstall",
-@@ -5716,7 +5569,7 @@
+@@ -5716,7 +5570,7 @@
      "installSuccess": "Desktop environment is ready",
      "installSuccessHint": "Return to the page and click Connect to start remote control.",
      "installFailed": "Installation failed",
@@ -179613,7 +179614,7 @@ index 7a70650a..50e5617d 100644
      "installLog": "Installation log",
      "installRetry": "Retry installation",
      "envReady": "Desktop environment is ready",
-@@ -5735,15 +5588,15 @@
+@@ -5735,15 +5589,15 @@
      "geometryRestartTitle": "Change resolution",
      "geometryRestartWarning": "This restarts the virtual desktop and briefly interrupts the current stream.",
      "macPermissionsTitle": "macOS permissions required",
@@ -179633,7 +179634,7 @@ index 7a70650a..50e5617d 100644
      "installDeps": "Install dependencies",
      "permScreenRecording": "Screen Recording",
      "permAccessibility": "Accessibility",
-@@ -5930,13 +5783,13 @@
+@@ -5930,13 +5784,13 @@
        "finish": "Finish"
      },
      "database": {
@@ -179649,7 +179650,7 @@ index 7a70650a..50e5617d 100644
        "postgresqlBetaTitle": "PostgreSQL is in beta",
        "postgresqlBetaHint": "PostgreSQL support is currently in internal testing and may be unstable. Prefer SQLite for production unless you specifically need PostgreSQL.",
        "continueWithPostgresql": "Use PostgreSQL and continue",
-@@ -5964,10 +5817,10 @@
+@@ -5964,10 +5818,10 @@
      },
      "password": {
        "label": "Bootstrap password",
@@ -179663,7 +179664,7 @@ index 7a70650a..50e5617d 100644
        "missingFile": "Bootstrap password file not found. Restart the server with no users to regenerate it.",
        "wrong": "Wrong password.",
        "rateLimited": "Too many attempts. Wait a minute and try again.",
-@@ -6124,8 +5977,8 @@
+@@ -6124,8 +5978,8 @@
        "drawerTitle": "Local Docker environment",
        "checking": "Checking Docker…",
        "sectionAuto": "1. Auto install",
@@ -179674,7 +179675,7 @@ index 7a70650a..50e5617d 100644
        "recheck": "Recheck",
        "oneClickInstall": "Try install",
        "tryInstall": "Try install",
-@@ -6133,11 +5986,11 @@
+@@ -6133,11 +5987,11 @@
        "manualDesc": "Run the script in a terminal, or follow the official docs for your platform, then start Docker Desktop / dockerd.",
        "copyScript": "Copy install script",
        "docs": "Official install docs",
@@ -179689,7 +179690,7 @@ index 7a70650a..50e5617d 100644
        "copyFailed": "Copy failed; select the text manually",
        "autoInstallSkipped": "This platform needs a manual install — use the script or prompt below",
        "status": {
-@@ -6261,6 +6114,12 @@
+@@ -6261,6 +6115,12 @@
    "login": {
      "title": "Sign in",
      "subtitle": "An intelligent partner that understands you, helps you, and grows with you",
@@ -179702,7 +179703,7 @@ index 7a70650a..50e5617d 100644
      "username": "Username or email",
      "password": "Password",
      "remember": "Remember me",
-@@ -6270,7 +6129,7 @@
+@@ -6270,7 +6130,7 @@
      "localSignInFailed": "Could not sign in to the local account",
      "forgotPassword": "Forgot password?",
      "forgotPasswordTitle": "Reset password",
@@ -179711,7 +179712,7 @@ index 7a70650a..50e5617d 100644
      "forgotPasswordCommand": "octop user passwd <username> --password <new-password>",
      "forgotPasswordHint": "You can omit --password to enter it interactively. New password: at least 8 characters with letters and digits.",
      "forgotPasswordLinux": "Open Terminal, then run the command above. If octop is not found:",
-@@ -6298,7 +6157,7 @@
+@@ -6298,7 +6158,7 @@
        "misconfigured": "Single sign-on is misconfigured.",
        "invalid_token": "The identity provider returned an invalid token.",
        "exchange": "Could not verify your identity-provider login.",
@@ -179720,7 +179721,7 @@ index 7a70650a..50e5617d 100644
        "generic": "Single sign-on failed. Please try again."
      },
      "providerKind": {
-@@ -6339,7 +6198,7 @@
+@@ -6339,7 +6199,7 @@
    },
    "invite": {
      "title": "Join with invite",
@@ -179729,7 +179730,7 @@ index 7a70650a..50e5617d 100644
      "stepCode": "Invite",
      "stepAccount": "Account",
      "stepDone": "Done",
-@@ -6371,7 +6230,7 @@
+@@ -6371,7 +6231,7 @@
      "owner": "Only me",
      "all": "Everyone",
      "groups": "Specific groups",
@@ -179738,7 +179739,7 @@ index 7a70650a..50e5617d 100644
      "groupPlaceholder": "Choose at least one user group",
      "needGroup": "Choose at least one user group",
      "groupAccess": "Group access",
-@@ -6461,34 +6320,6 @@
+@@ -6461,34 +6321,6 @@
    },
    "adminUsers": {
      "newUser": "New user",
@@ -179773,7 +179774,7 @@ index 7a70650a..50e5617d 100644
      "searchPlaceholder": "Search username, display name, email, or role",
      "loadFailed": "Load failed",
      "createSuccess": "User \"{{username}}\" created",
-@@ -6533,7 +6364,7 @@
+@@ -6533,7 +6365,7 @@
      "roleAdminHint": "Manage system settings, users, and all data",
      "roleUserHint": "Use their own experts and workspace; no admin console",
      "roleLegendTitle": "Account type",
@@ -179782,16 +179783,19 @@ index 7a70650a..50e5617d 100644
      "formUsername": "Username",
      "formPassword": "Password",
      "formPasswordConfirm": "Confirm password",
-@@ -6542,7 +6373,7 @@
+@@ -6542,7 +6374,10 @@
      "formEmailInvalid": "Enter a valid email address",
      "formRole": "Account type",
      "formUserRole": "Role",
 -    "formUserRoleHint": "Optional. A role fills permissions and resource policy only. Set the account type separately. Leaving the role empty keeps the current permissions and policy.",
++        "formAccountType": "Account type",
++    "accountTypeAdmin": "Administrator",
++    "accountTypeDeptManager": "Department manager",
 +    "formUserRoleHint": "Optional. A role fills permissions and resource policy only. Leaving the role empty keeps the current values. The built-in \"user\" role is not a department and can never be created or assigned: plain members are created by their department manager.",
      "avatarSamples": "Sample icons",
      "avatarDefault": "Default icon",
      "avatarIconUser": "Member",
-@@ -6554,8 +6385,6 @@
+@@ -6554,8 +6389,6 @@
      "avatarIconTeacher": "Teacher",
      "avatarIconSupport": "Support",
      "avatarIconOps": "Operations",
@@ -179800,7 +179804,7 @@ index 7a70650a..50e5617d 100644
      "avatarIconMember": "Member",
      "avatarIconAward": "Crown",
      "avatarIconTerminal": "Code",
-@@ -6657,7 +6486,7 @@
+@@ -6657,7 +6490,7 @@
      "roleEmpty": "No roles yet",
      "roleBuiltin": "Built-in",
      "roleAdminLocked": "The administrator role has every permission and no resource limits. You can rename it. You cannot delete it or change its permissions or policies.",
@@ -179809,7 +179813,7 @@ index 7a70650a..50e5617d 100644
      "roleCustomHint": "A custom department supplies permissions and resource policy. Set the account type on the user.",
      "roleColName": "Department name",
      "roleColId": "Department ID",
-@@ -6673,13 +6502,13 @@
+@@ -6673,13 +6506,13 @@
      "roleIdInvalid": "Use 1-64 letters or underscores, and do not start or end with an underscore",
      "roleIdHint": "Letters and underscores only. Cannot start or end with an underscore. Cannot be changed after creation.",
      "roleIdPlaceholder": "e.g. data_analyst",
@@ -179827,7 +179831,7 @@ index 7a70650a..50e5617d 100644
      "permEditHint": "Controls whether certain pages or features are available.",
      "permGroupSettings": "Settings",
      "permGroupControl": "Control",
-@@ -6692,9 +6521,7 @@
+@@ -6692,9 +6525,7 @@
      "createSectionAccess": "Role & permissions",
      "createSectionExpert": "Default expert",
      "createDefaultExpert": "Create a default expert",
@@ -179838,7 +179842,7 @@ index 7a70650a..50e5617d 100644
      "createSectionPolicy": "Resource usage policy",
      "policyWorkspaceRoot": "Allowed storage root",
      "policyWorkspaceRootHint": "Restricts roots for “{{localShell}}” and “{{filesystem}}” when creating experts. Off means no extra limit.",
-@@ -6748,7 +6575,9 @@
+@@ -6748,7 +6579,9 @@
      "mfaReset": "Reset MFA",
      "mfaResetConfirm": "Clear all MFA factors for {{username}}? They will need to enroll again.",
      "mfaResetSuccess": "MFA reset.",
@@ -179849,7 +179853,7 @@ index 7a70650a..50e5617d 100644
    },
    "adminSso": {
      "ldap": {
-@@ -6859,7 +6688,7 @@
+@@ -6859,7 +6692,7 @@
        "emptyName": "Server ID is required",
        "probeNeedConfig": "Fill in the configuration before probing",
        "probeOnSave": "Probe connection after save",
@@ -179858,7 +179862,7 @@ index 7a70650a..50e5617d 100644
        "probeNeedsOAuth": "This MCP requires OAuth before it can be used",
        "probeComplete": "Connection verified",
        "oauthConfigured": "OAuth authorization completed",
-@@ -6925,7 +6754,7 @@
+@@ -6925,7 +6758,7 @@
      "cliAlreadyInstalled": "{{binary}} already installed",
      "cliInstallFailed": "Host CLI install failed",
      "cliInstalledHint": "Detected {{binary}} on the host",
@@ -179867,7 +179871,7 @@ index 7a70650a..50e5617d 100644
      "obsidianCliGuide": "Obsidian CLI official install guide: https://obsidian.md/zh/cli",
      "agentlyAuthTitle": "Agent Mail authorization",
      "agentlyIdle": "This mailbox instance is not authorized",
-@@ -6997,7 +6826,7 @@
+@@ -6997,7 +6830,7 @@
      "description": "Description",
      "shared": "Share with others",
      "sharedHint": "People who can already use connectors can select this account. They cannot view or change its configuration.",
@@ -179876,7 +179880,7 @@ index 7a70650a..50e5617d 100644
      "sharedBadge": "Shared",
      "defaultEnabled": "Enable by default",
      "defaultOpen": "Enable by default",
-@@ -7091,7 +6920,7 @@
+@@ -7091,7 +6924,7 @@
      "viewGuide": "View guide",
      "weknoraDetectFailed": "Failed to detect local WeKnora",
      "weknoraFound": "Detected local WeKnora and filled in the URL",
@@ -179885,7 +179889,7 @@ index 7a70650a..50e5617d 100644
      "weknoraStep1": "Open WeKnora and create an API Key",
      "weknoraStep2": "Detect the local service or enter the deployment URL manually"
    },
-@@ -7158,18 +6987,18 @@
+@@ -7158,18 +6991,18 @@
      "docsHint": "Install an ACP-compatible agent locally (opencode, codebuddy --acp, etc.) before enabling it.",
      "chatPermissionTitle": "External agent permission required",
      "runnerReenabled": "This agent was disabled. It has been updated and turned back on.",
@@ -179909,7 +179913,7 @@ index 7a70650a..50e5617d 100644
        "oneClickInstall": "Install",
        "tryInstall": "Try install",
        "recheck": "Probe again",
-@@ -7233,7 +7062,7 @@
+@@ -7233,7 +7066,7 @@
      "guidePackageTitle": "2. Package",
      "guidePackageBody": "Zip the plugin so the archive contains exactly one plugin root with plugin.yaml inside it (either at the zip root or in a single top-level folder). Example: zip -r my-plugin.zip my-plugin/",
      "guideImportTitle": "3. Import",
@@ -179918,7 +179922,7 @@ index 7a70650a..50e5617d 100644
      "guideExampleTitle": "Minimal plugin.yaml",
      "guideExampleYaml": "id: my-plugin\nversion: 1.0.0\nname: My Plugin\ndescription: Example tool plugin\nicon: icon.svg\ngroup: tools\nkind: tool\nentry: main.py",
      "groupAll": "All",
-@@ -7353,7 +7182,7 @@
+@@ -7353,7 +7186,7 @@
    "pageShell": {
      "experts": {
        "title": "Experts",
@@ -179927,7 +179931,7 @@ index 7a70650a..50e5617d 100644
      },
      "tasks": {
        "title": "Automation",
-@@ -7433,7 +7262,7 @@
+@@ -7433,7 +7266,7 @@
      },
      "bridge": {
        "title": "Cloud collaboration",
@@ -179936,7 +179940,7 @@ index 7a70650a..50e5617d 100644
      },
      "security": {
        "title": "Security",
-@@ -7453,7 +7282,7 @@
+@@ -7453,7 +7286,7 @@
      },
      "desktop": {
        "title": "Remote Desktop",
@@ -179945,7 +179949,7 @@ index 7a70650a..50e5617d 100644
      },
      "terminal": {
        "title": "Terminal AI+",
-@@ -7586,7 +7415,7 @@
+@@ -7586,7 +7419,7 @@
      "unexpectedSubtitle": "An unexpected error occurred.",
      "reload": "Reload",
      "retry": "Retry",
@@ -179954,7 +179958,7 @@ index 7a70650a..50e5617d 100644
      "offlineSubtitle": "The network may be offline or the backend is not running. Check connectivity and try again.",
      "backHome": "Back to Home",
      "MFA_INVALID": "Authentication challenge failed. Try again.",
-@@ -7617,12 +7446,9 @@
+@@ -7617,12 +7450,9 @@
      "notePrivate": "private"
    },
    "pwa": {
@@ -179968,7 +179972,7 @@ index 7a70650a..50e5617d 100644
      "iosStep1Prefix": "Tap the",
      "iosStep1Suffix": "Share button in the bottom toolbar",
      "iosStep2": "Scroll down and tap \"Add to Home Screen\"",
-@@ -7631,9 +7457,9 @@
+@@ -7631,9 +7461,9 @@
      "desktopGuideDesc": "One-click install is not ready in this browser yet. Follow the steps below, or refresh the page and use the install button in the header.",
      "desktopStep1Prefix": "Look for the",
      "desktopStep1Suffix": "install icon on the right of the address bar and click it",
@@ -179981,7 +179985,7 @@ index 7a70650a..50e5617d 100644
      "menuActionInstall": "Install",
      "installApp": "Install app",
 diff --git a/dashboard/src/locales/zh.json b/dashboard/src/locales/zh.json
-index 3c969f0d..90a1bacb 100644
+index 3c969f0d..f41a90f6 100644
 --- a/dashboard/src/locales/zh.json
 +++ b/dashboard/src/locales/zh.json
 @@ -1,6 +1,6 @@
@@ -180268,15 +180272,16 @@ index 3c969f0d..90a1bacb 100644
      },
      "emptyMarket": "暂无可用的市场专家",
      "emptyMarketHint": "可以换个关键词，或稍后再试。",
-@@ -1169,6 +1172,7 @@
+@@ -1169,6 +1172,8 @@
      "defaultModeLabel": "默认对话模式",
      "defaultModeHint": "新建对话时使用的 Ask / Plan / Craft 模式；Craft 为完整执行模式。已有对话不受影响。",
      "skillPackagesLabel": "可选技能包",
 +    "presetModeSkills": "可选技能",
++    "skillsManagedInPersonalization": "专家创建后，技能在「个性化 → 技能」中安装与管理（创建时选择的技能已复制进专家工作区）；此处不再重复提供安装入口。",
      "skillPackagesHint": "创建时挂载选中的技能包（需本地存储，且根目录为 /）。",
      "managedSkillPackagesHint": "选中的技能包会放进这个智能体的技能目录。同名技能以先选中的包为准。",
      "skillPackagesUnsupportedHint": "当前沙箱无法直接挂载技能包目录，但仍可使用“复制技能”在工作区创建独立副本。",
-@@ -1246,6 +1250,7 @@
+@@ -1246,6 +1251,7 @@
      "workspaceDir": "工作区目录",
      "workspaceDirDesc": "已填入系统为这位专家分配的默认目录，也可以改成其他目录。",
      "workspaceDirImmutableHint": "创建后不可更改。",
@@ -180284,7 +180289,7 @@ index 3c969f0d..90a1bacb 100644
      "rootDirListFailed": "无法列出子目录，请检查权限或选择其他路径。",
      "rootDirMkdir": "新建文件夹",
      "rootDirRename": "重命名文件夹",
-@@ -1257,7 +1262,7 @@
+@@ -1257,7 +1263,7 @@
        "not_allowed": "该路径因安全策略被禁止，不能作为存储根目录。",
        "outside_home": "路径不在 home 目录内。",
        "outside_root": "该路径超出了当前账号允许的工作区根目录。",
@@ -180293,7 +180298,7 @@ index 3c969f0d..90a1bacb 100644
        "write_failed": "无法在该目录创建测试文件：{{detail}}",
        "guidance": "请改用有权限的目录，或调整目录所有权/权限（例如 chown、chmod）后重试。"
      },
-@@ -1362,7 +1367,11 @@
+@@ -1362,7 +1368,11 @@
        "yolo": "YOLO",
        "yoloHint": "新会话默认不审批。底层智能体会直接执行，包括改文件和运行命令。对话里仍可改回每次审批。",
        "sessionModeHint": "按当前托管智能体提供的模式。新对话默认用这里的选择，单个对话里还可以改。"
@@ -180306,7 +180311,7 @@ index 3c969f0d..90a1bacb 100644
    },
    "subagents": {
      "catalogTitle": "子智能体管理",
-@@ -1470,8 +1479,8 @@
+@@ -1470,8 +1480,8 @@
        "banner": "对端专家 · 经「{{name}}」云端协同。对话记录保存在专家所在侧。",
        "flag": "对端",
        "manageOnPeer": "需在对端修改",
@@ -180317,7 +180322,7 @@ index 3c969f0d..90a1bacb 100644
        "editSkillPackages": "技能包属于本机用户资源，无法安装到对端专家，该页签已隐藏。",
        "editTools": "外部智能体在对端执行。插件图标若是对端本地文件，这里可能无法预览。",
        "editPlugins": "此处只能开关对端已安装的插件；安装、卸载和市场请在对端进行。",
-@@ -1485,7 +1494,7 @@
+@@ -1485,7 +1495,7 @@
        "reconnect": "去重连",
        "openBridge": "查看连接",
        "peerOnlyTitle": "此页只管理本机",
@@ -180326,7 +180331,16 @@ index 3c969f0d..90a1bacb 100644
        "peerOnlyBrowser": "此页控制本机浏览器。对端专家请在聊天侧栏打开浏览器面板。"
      },
      "pushToast": {
-@@ -1708,12 +1717,16 @@
+@@ -1699,7 +1709,7 @@
+     "pickAgent": "请先选择一个专家",
+     "bootstrapKickoff": "你好，我们开始吧",
+     "createSessionFailed": "创建会话失败，请重试",
+-    "searchSessions": "搜索专家或会话",
++    "searchSessions": "搜索会话",
+     "noSearchResults": "没有匹配的会话",
+     "navScopeExperts": "专家",
+     "navScopeTeams": "团队",
+@@ -1708,12 +1718,16 @@
      "navScopeEmptyTeams": "还没有团队",
      "navScopeEmptyCloud": "还没有云端协同",
      "navScopeEmptyTeamsHint": "把几个专家组成团队，一起处理同一件事。",
@@ -180344,7 +180358,7 @@ index 3c969f0d..90a1bacb 100644
      "expertSortLabel": "排序：{{mode}}",
      "expertSortRecent": "最近对话",
      "expertSortNewest": "最近创建",
-@@ -2075,6 +2088,7 @@
+@@ -2075,6 +2089,7 @@
      "cronjob_delete": "删除定时任务",
      "cronjob_run_now": "立即执行定时任务",
      "search_knowledge": "检索知识库",
@@ -180352,7 +180366,7 @@ index 3c969f0d..90a1bacb 100644
      "agent_list": "列出专家",
      "ask_agent": "咨询专家",
      "call_agent": "调用专家",
-@@ -2101,7 +2115,7 @@
+@@ -2101,7 +2116,7 @@
    "toolSettings": {
      "title": "工具设置",
      "hint": "关闭后模型将无法调用该内置工具。系统必需工具不可关闭。",
@@ -180361,7 +180375,7 @@ index 3c969f0d..90a1bacb 100644
      "hintPlugin": "关闭后模型将无法调用该插件工具。未挂载的插件需先在「插件管理」中启用。",
      "empty": "暂无工具",
      "emptyPlugin": "暂无插件工具。请先在「插件」页为当前智能体启用插件。",
-@@ -2330,7 +2344,7 @@
+@@ -2330,7 +2345,7 @@
    "skills": {
      "title": "技能",
      "description": "管理智能体技能和能力。",
@@ -180370,7 +180384,7 @@ index 3c969f0d..90a1bacb 100644
      "customizedSkillsDesc": "你自己创建、可编辑的技能",
      "builtinSkills": "内置技能",
      "builtinSkillsDesc": "系统预置、开箱即用的技能",
-@@ -2467,6 +2481,21 @@
+@@ -2467,6 +2482,21 @@
      "install": "安装",
      "installed": "已安装",
      "reinstall": "重新安装",
@@ -180392,7 +180406,7 @@ index 3c969f0d..90a1bacb 100644
      "installing": "安装中...",
      "installSuccess": "技能安装成功",
      "installFailed": "技能安装失败",
-@@ -2478,12 +2507,7 @@
+@@ -2478,12 +2508,7 @@
      "categories": "分类",
      "homepage": "主页",
      "searchSkillHub": "搜索技能名称、描述或分类...",
@@ -180405,7 +180419,7 @@ index 3c969f0d..90a1bacb 100644
      "requiresApiKey": "需配置 API Key",
      "rankingsEmpty": "该榜单暂无技能",
      "agentSkillsLib": "{{agent}} 的技能库 (/skills/<name>/SKILL.md)",
-@@ -2535,8 +2559,8 @@
+@@ -2535,8 +2560,8 @@
      "pptx": "PPT 演示",
      "file_reader": "文件读取",
      "news": "资讯获取",
@@ -180416,7 +180430,7 @@ index 3c969f0d..90a1bacb 100644
      "daily-hot-news": "每日热点",
      "stock-info": "股票信息",
      "cvm-ai-doctor": "CVM AI 诊断",
-@@ -2547,7 +2571,10 @@
+@@ -2547,7 +2572,10 @@
      "table": {
        "actions": "操作",
        "enabled": "启用"
@@ -180428,7 +180442,7 @@ index 3c969f0d..90a1bacb 100644
    },
    "cronJobs": {
      "title": "定时任务",
-@@ -2904,7 +2931,7 @@
+@@ -2904,7 +2932,7 @@
      "dingtalkQrLoading": "生成二维码中...",
      "dingtalkQrIntro1": "点击按钮生成钉钉应用授权二维码",
      "dingtalkQrIntro2": "使用同一组织账号登录的钉钉 App 扫码并确认",
@@ -180437,7 +180451,7 @@ index 3c969f0d..90a1bacb 100644
      "dingtalkQrStep1": "打开钉钉",
      "dingtalkQrStep2": "扫描二维码",
      "dingtalkQrStep3": "确认创建应用",
-@@ -3210,6 +3237,9 @@
+@@ -3210,6 +3238,9 @@
      "releaseToStop": "松开结束",
      "openaiHint": "使用 OpenAI Whisper 识别、OpenAI TTS 朗读。",
      "mimoHint": "小米 Mimo 语音识别与合成。选择接入点并填写对应的 API Key。",
@@ -180447,7 +180461,7 @@ index 3c969f0d..90a1bacb 100644
      "mimoEndpoint": "API 接入点",
      "mimoEndpointPayg": "按量付费 API (sk-)",
      "mimoEndpointTokenplan": "Token Plan (tp-)",
-@@ -3434,7 +3464,7 @@
+@@ -3434,7 +3465,7 @@
      "loadError": "加载 TLS 状态失败",
      "domainRequired": "请输入域名",
      "domainLabel": "域名",
@@ -180456,7 +180470,7 @@ index 3c969f0d..90a1bacb 100644
      "stagingHint": "使用 Let's Encrypt 测试环境（证书不受浏览器信任，仅用于测试）",
      "runPreflight": "运行检查",
      "startIssue": "申请证书",
-@@ -3445,7 +3475,7 @@
+@@ -3445,7 +3476,7 @@
      "issueStarted": "已开始申请证书",
      "issueFailed": "启动申请失败",
      "notEligible": "首次申请前请在 config.json 中设置 bind_host 为 0.0.0.0、port 为 80，并重启服务。",
@@ -180465,7 +180479,7 @@ index 3c969f0d..90a1bacb 100644
      "restartRequiredHint": "点击下方按钮确认并重启服务，重启完成后页面将自动刷新。",
      "activeCert": "TLS 已启用（443）— HTTP {{httpPort}} 用于续期 — 到期 {{expires}}",
      "dualPortActive": "双端口监听：HTTP {{httpPort}}（ACME + 重定向）与 HTTPS {{httpsPort}}。",
-@@ -3750,6 +3780,8 @@
+@@ -3750,6 +3781,8 @@
      "voiceModelsTab": "语音模型",
      "searchModelsTab": "搜索引擎",
      "decisionModelsTab": "决策模型",
@@ -180474,7 +180488,7 @@ index 3c969f0d..90a1bacb 100644
      "decisionIntro": "聊天模型开口前，先用一个小模型缩小这一轮的技能、工具和团队成员。默认关闭，关闭时和现在一样。",
      "decisionPick": "选择默认服务",
      "decisionSetDefault": "设为默认",
-@@ -3776,6 +3808,11 @@
+@@ -3776,6 +3809,11 @@
      "decisionCustomHost": "自备服务",
      "decisionCustomBlurb": "同一决策接口上的其他模型或服务。",
      "decisionCustomDetail": "用于接入上面三张卡片以外、但使用同一决策接口的服务。",
@@ -180486,7 +180500,7 @@ index 3c969f0d..90a1bacb 100644
      "decisionConnection": "连接配置",
      "decisionCustomModelHint": "按该服务的文档填写。没有模型名就留空。",
      "decisionUseSavedKey": "填入已保存的 OpenRouter 密钥",
-@@ -3785,10 +3822,10 @@
+@@ -3785,10 +3823,10 @@
      "decisionNeedModel": "请填写模型名称",
      "decisionLayaKeyHint": "本机 laya-serve 默认不校验密钥。只有启动时设置了 LAYA_API_KEY 才需要填写。",
      "decisionLayaInstallTitle": "本机安装",
@@ -180499,7 +180513,7 @@ index 3c969f0d..90a1bacb 100644
      "decisionLayaInstall": "安装并启动",
      "decisionLayaInstallRetry": "重新安装",
      "decisionLayaInstalling": "正在安装 Laya…",
-@@ -3906,13 +3943,13 @@
+@@ -3906,13 +3944,13 @@
      "fetchModelsFailed": "获取模型失败：{{error}}",
      "fetchModelsUnsupportedKind": "仅 OpenAI 兼容供应商支持自动获取模型列表",
      "magpieDiscoveryTitle": "这台服务器上的 Magpie",
@@ -180517,7 +180531,7 @@ index 3c969f0d..90a1bacb 100644
      "magpieRemoteKey": "这个地址不是本机 Magpie 默认地址。请填写网关 API Key，本机占位密钥不会保留。",
      "magpieRefresh": "刷新模型",
      "magpieRefreshTitle": "更新 Magpie 模型？",
-@@ -3923,7 +3960,7 @@
+@@ -3923,7 +3961,7 @@
      "magpieRefreshRemoveAll": "Magpie 返回了空目录。确认后将移除全部已保存模型。",
      "magpieRefreshUnchanged": "Magpie 目录与已保存模型一致。",
      "magpieRefreshSaved": "已更新 Magpie 模型。",
@@ -180526,7 +180540,7 @@ index 3c969f0d..90a1bacb 100644
      "customModelsLabel": "模型",
      "customModelsHint": "获取后默认未启用，可开启开关、测试、编辑或删除；也可手动添加",
      "onnxLocalService": "本地 ONNX Embedding",
-@@ -3969,7 +4006,7 @@
+@@ -3969,7 +4007,7 @@
      "description": "管理运行配置和环境变量等高级选项。",
      "bridge": {
        "title": "云端协同",
@@ -180535,7 +180549,7 @@ index 3c969f0d..90a1bacb 100644
        "add": "添加连接",
        "addDisabled": "已达上限（{{limit}} 条），请先删除不用的连接",
        "limitHint": "每用户最多 {{limit}} 条连接；同一对端地址 + 对端账号只能添加一次，也不能连本机。",
-@@ -3999,9 +4036,9 @@
+@@ -3999,9 +4037,9 @@
        "passwordKeepHint": "留空则保持原密码",
        "passwordKeepPlaceholder": "••••••••",
        "emptyTitle": "暂无云端协同",
@@ -180547,7 +180561,7 @@ index 3c969f0d..90a1bacb 100644
        "emptyGuideStepHow": "怎么添加",
        "emptyGuideStepHowDetail": "点击「添加连接」，填写对端地址、账号和密码。建议先「探测」确认账号可用，再保存并连接。请从能访问到对端的一侧发起。",
        "emptyGuideStepChat": "怎么聊天",
-@@ -4012,7 +4049,7 @@
+@@ -4012,7 +4050,7 @@
        "sectionRemote": "对端账号",
        "probe": "探测",
        "probeOk": "可达 — 发现 {{count}} 个专家/团队",
@@ -180556,7 +180570,7 @@ index 3c969f0d..90a1bacb 100644
        "probeResultTitle": "{{name}} · {{count}} 个专家/团队",
        "noAgents": "暂无可见的对端专家或团队。",
        "showMoreExperts": "展开更多（{{count}}）",
-@@ -4043,11 +4080,11 @@
+@@ -4043,11 +4081,11 @@
        "notes": "描述",
        "notesPlaceholder": "可选，只保存在本端，不会改到对端",
        "peerUrl": "对端地址",
@@ -180571,7 +180585,7 @@ index 3c969f0d..90a1bacb 100644
        "usernameRequired": "请输入对端账号",
        "password": "密码",
        "passwordRequired": "请输入对端密码",
-@@ -4121,44 +4158,6 @@
+@@ -4121,44 +4159,6 @@
        "sourceConfiguredDesc": "已配置第三方搜索服务，内置搜索默认不再加载，避免多个搜索工具同时暴露给模型。"
      },
      "update": {
@@ -180616,7 +180630,7 @@ index 3c969f0d..90a1bacb 100644
        "restartServiceBtn": "重启服务",
        "restarting": "正在重启...",
        "restartingHint": "预计需要 1-2 分钟完成，请耐心等待",
-@@ -4168,54 +4167,18 @@
+@@ -4168,54 +4168,18 @@
        "restartSuccess": "重启成功，正在刷新页面...",
        "restartReadyHint": "服务已恢复，页面即将自动刷新。",
        "restartTimeout": "重启超时，请手动执行：octop service restart",
@@ -180676,7 +180690,7 @@ index 3c969f0d..90a1bacb 100644
        "siteTitle": "允许使用的网址",
        "currentOrigin": "你现在打开的地址",
        "originListed": "已包含当前地址",
-@@ -4330,11 +4293,11 @@
+@@ -4330,11 +4294,11 @@
    },
    "proactiveConfig": {
      "title": "主动关心设置",
@@ -180691,7 +180705,7 @@ index 3c969f0d..90a1bacb 100644
      "everyPlaceholder": "如 1h，每小时一次",
      "everyRequired": "请填写检查频率",
      "everyInvalid": "格式不对，支持 30m、1h、2h30m 等",
-@@ -4359,7 +4322,7 @@
+@@ -4359,7 +4323,7 @@
      "activeHoursEndRequired": "请选择结束时间",
      "activeHoursStart": "关心时段 · 开始",
      "activeHoursStartRequired": "请选择开始时间",
@@ -180700,7 +180714,7 @@ index 3c969f0d..90a1bacb 100644
      "intervalOrderError": "最短间隔不能大于最长间隔",
      "maxIntervalHours": "最长间隔（小时）",
      "maxIntervalRequired": "请输入最大间隔",
-@@ -4381,9 +4344,6 @@
+@@ -4381,9 +4345,6 @@
      "aiDisclaimer": "AI 生成内容，请注意甄别",
      "hideThinking": "隐藏思维过程",
      "showThinking": "查看思维过程",
@@ -180710,7 +180724,7 @@ index 3c969f0d..90a1bacb 100644
      "skillSectionTitle": "技能工坊",
      "skillRefresh": "换一换",
      "quickPrompt1Title": "总结长文",
-@@ -4479,7 +4439,6 @@
+@@ -4479,7 +4440,6 @@
        "slate": "石墨",
        "custom": "自定义颜色"
      },
@@ -180718,7 +180732,7 @@ index 3c969f0d..90a1bacb 100644
      "versionUpdateAvailableReadonly": "当前 v{{current}}，新版本 v{{latest}} 可用",
      "newVersionBadge": "有新版本",
      "betaBadge": "Beta",
-@@ -4519,86 +4478,20 @@
+@@ -4519,86 +4479,20 @@
      "disableFailed": "关闭失败，请检查密码是否正确",
      "logout": "退出登录"
    },
@@ -180805,7 +180819,7 @@ index 3c969f0d..90a1bacb 100644
      "saveDisplayName": "保存名称",
      "currentPassword": "当前密码",
      "newPassword": "新密码",
-@@ -4619,8 +4512,7 @@
+@@ -4619,8 +4513,7 @@
      "passwordTooWeak": "密码过弱，请换一个更安全的密码",
      "langZh": "中文",
      "langEn": "English",
@@ -180815,7 +180829,7 @@ index 3c969f0d..90a1bacb 100644
      "layoutClassic": "经典模式",
      "layoutMinimal": "极简模式",
      "ssoTitle": "单点登录",
-@@ -4638,68 +4530,10 @@
+@@ -4638,68 +4531,10 @@
      "ssoBindFailed": "无法开始绑定",
      "ssoUnbindFailed": "无法解除绑定",
      "ssoPopupBlocked": "请允许弹出窗口以继续单点登录。",
@@ -180886,7 +180900,7 @@ index 3c969f0d..90a1bacb 100644
    },
    "user": {
      "title": "用户设置",
-@@ -4717,9 +4551,9 @@
+@@ -4717,9 +4552,9 @@
    },
    "memory": {
      "title": "记忆",
@@ -180898,7 +180912,7 @@ index 3c969f0d..90a1bacb 100644
      "conversationDetail": "会话详情",
      "conversationTotal": "共 {{count}} 条会话",
      "conversationColumns": {
-@@ -4736,7 +4570,7 @@
+@@ -4736,7 +4571,7 @@
      "conversationDeleteConfirm": "确定删除这段会话吗？删除后无法恢复。",
      "conversationDeleteSuccess": "会话已删除",
      "conversationDeleteFailed": "删除失败，请稍后再试",
@@ -180907,7 +180921,7 @@ index 3c969f0d..90a1bacb 100644
      "noConversationMessages": "这段会话还没有可展示的消息",
      "untitledThread": "未命名会话",
      "selectThread": "在左侧选一段会话，右侧会展开内容",
-@@ -4748,12 +4582,12 @@
+@@ -4748,12 +4583,12 @@
      },
      "conversationRole": {
        "user": "你",
@@ -180922,7 +180936,7 @@ index 3c969f0d..90a1bacb 100644
      "dailyMemory": "每日小结",
      "dailyMemoryDesc": "每天自动沉淀的工作与互动摘要。",
      "vectorSearch": "语义检索",
-@@ -4770,18 +4604,19 @@
+@@ -4770,18 +4605,19 @@
      "confirmDeleteDesc": "确定删除「{{filename}}」吗？此操作无法撤销。",
      "deleteSuccess": "已删除",
      "deleteFailed": "删除失败，请稍后再试",
@@ -180945,7 +180959,7 @@ index 3c969f0d..90a1bacb 100644
      },
      "strong": {
        "contextNotice": "每个会话开始时加载一次强记忆，并持续用于该会话上下文。",
-@@ -4791,7 +4626,8 @@
+@@ -4791,7 +4627,8 @@
        "discard": "撤销修改",
        "saved": "强记忆已保存，将在新会话中生效。",
        "loadFailed": "加载强记忆失败，请重试。",
@@ -180955,7 +180969,7 @@ index 3c969f0d..90a1bacb 100644
      },
      "library": {
        "viewTree": "主题视图",
-@@ -4799,7 +4635,16 @@
+@@ -4799,7 +4636,16 @@
        "viewRaw": "原始素材",
        "hintTree": "按人、项目、工具等主题，分组浏览相关记忆",
        "hintAtoms": "扁平展示全部记忆，可按重要程度筛选",
@@ -180973,7 +180987,7 @@ index 3c969f0d..90a1bacb 100644
      },
      "raw": {
        "typeFilter": "类型",
-@@ -4833,6 +4678,7 @@
+@@ -4833,6 +4679,7 @@
      "settings": {
        "title": "记忆设置",
        "description": "控制这个专家是否使用记忆，以及对话内容何时被整理成长期记忆。",
@@ -180981,7 +180995,7 @@ index 3c969f0d..90a1bacb 100644
        "storageTitle": "存储记忆",
        "storageDescription": "允许专家读取已有记忆，并从新对话中持续积累记忆。",
        "enabled": "已开启",
-@@ -4850,6 +4696,7 @@
+@@ -4850,6 +4697,7 @@
        "saveFailed": "保存失败",
        "advancedTitle": "记忆高级设置",
        "advancedDescription": "调整提炼调用参数，检查记忆存储并查看维护进度。",
@@ -180989,7 +181003,7 @@ index 3c969f0d..90a1bacb 100644
        "maxTokensLabel": "单次提炼最多生成",
        "maxTokensSuffix": "token（0 为默认 2048；最小 128）",
        "lightTimeoutLabel": "单次提炼请求超时",
-@@ -4920,10 +4767,10 @@
+@@ -4920,10 +4768,10 @@
        "currentFocus": "当前重点",
        "currentFocusDesc": "进行中的任务和最近的决定",
        "toldMe": "你提到的事实",
@@ -181002,7 +181016,7 @@ index 3c969f0d..90a1bacb 100644
        "emptyFocus": "暂时没有进行中的任务",
        "emptyToldMe": "还没有记下明确事实",
        "emptyEntities": "暂时还没有高频人事物",
-@@ -4992,7 +4839,7 @@
+@@ -4992,7 +4840,7 @@
        "title": "编辑这条记忆",
        "action": "编辑这条记忆",
        "tooltip": "编辑这条记忆",
@@ -181011,7 +181025,7 @@ index 3c969f0d..90a1bacb 100644
        "ok": "保存",
        "success": "记忆已更新",
        "failed": "更新失败：{{message}}",
-@@ -5008,17 +4855,17 @@
+@@ -5008,17 +4856,17 @@
      },
      "deprecate": {
        "title": "弃用这条记忆？",
@@ -181032,7 +181046,7 @@ index 3c969f0d..90a1bacb 100644
      },
      "candidates": {
        "promoteOk": "已采纳",
-@@ -5105,7 +4952,7 @@
+@@ -5105,7 +4953,7 @@
        "importLabel": "从文件导入",
        "doctorLabel": "验证迁移",
        "exportTitle": "导出记忆到文件",
@@ -181041,7 +181055,7 @@ index 3c969f0d..90a1bacb 100644
        "exportBtn": "打包并下载",
        "exportSuccess": "记忆包已下载",
        "importTitle": "从文件导入记忆",
-@@ -5132,7 +4979,7 @@
+@@ -5132,7 +4980,7 @@
        "alreadyAdoptedAt": "此包已于 {{at}} 导入过",
        "selectFile": "请先选择 .hmpkg 文件",
        "doctorTitle": "验证迁移健康状态",
@@ -181050,7 +181064,7 @@ index 3c969f0d..90a1bacb 100644
        "comparePkgLabel": "可选：上传 .hmpkg 文件进行行数比对",
        "runDoctor": "开始检查",
        "doctorAllPassed": "全部检查通过 ✓",
-@@ -5175,6 +5022,7 @@
+@@ -5175,6 +5023,7 @@
      "storage": {
        "title": "存储与维护",
        "description": "检查存储占用，按当前专家的存储能力执行维护。维护保留记忆内容和对话历史。",
@@ -181058,7 +181072,7 @@ index 3c969f0d..90a1bacb 100644
        "check": "检查存储",
        "maintain": "维护当前专家",
        "checkFailed": "存储检查失败，请重试。",
-@@ -5323,7 +5171,8 @@
+@@ -5323,7 +5172,8 @@
        "placeholder": "填写你的个人信息和偏好，支持 Markdown。",
        "saved": "用户档案已保存，将在新会话中生效。",
        "loadFailed": "加载用户档案失败，请重试。",
@@ -181068,7 +181082,7 @@ index 3c969f0d..90a1bacb 100644
      },
      "manualReview": {
        "check": "检查重复与冲突",
-@@ -5339,6 +5188,11 @@
+@@ -5339,6 +5189,11 @@
        "details": "手动文档优先。相同档案快照中的 {{count}} 条重复记忆不再重复注入；已确认的冲突转为候选，旧记忆停用并保留原始证据。核对基于已保存的 USER.md 和 MEMORY.md。",
        "openCandidates": "查看候选",
        "uncertain": "部分信息无法确定，原记忆保持不变。请补充明确档案后重新检查。"
@@ -181080,7 +181094,7 @@ index 3c969f0d..90a1bacb 100644
      }
    },
    "personalization": {
-@@ -5350,7 +5204,6 @@
+@@ -5350,7 +5205,6 @@
        "plugins": "插件",
        "subagents": "子智能体",
        "channels": "通道",
@@ -181088,7 +181102,7 @@ index 3c969f0d..90a1bacb 100644
        "memory": "记忆"
      },
      "cards": {
-@@ -5571,9 +5424,9 @@
+@@ -5571,9 +5425,9 @@
      "installSuccess": "浏览器安装成功",
      "installSuccessHint": "浏览器已就绪，可启动会话",
      "installFailed": "安装失败",
@@ -181100,7 +181114,7 @@ index 3c969f0d..90a1bacb 100644
      "install": "安装浏览器",
      "enable": "启用浏览器",
      "enableTitle": "浏览器已安装，尚未启用",
-@@ -5582,7 +5435,7 @@
+@@ -5582,7 +5436,7 @@
      "installCancelHint": "已取消安装请求，服务端可能仍在继续安装，请稍后刷新状态。",
      "uninstall": "卸载",
      "uninstallTitle": "卸载内置浏览器",
@@ -181109,7 +181123,7 @@ index 3c969f0d..90a1bacb 100644
      "uninstalling": "正在卸载…",
      "uninstallSuccess": "内置浏览器已卸载",
      "uninstallFailed": "卸载失败",
-@@ -5667,7 +5520,7 @@
+@@ -5667,7 +5521,7 @@
      }
    },
    "remoteDesktop": {
@@ -181118,7 +181132,7 @@ index 3c969f0d..90a1bacb 100644
      "connect": "连接",
      "disconnect": "断开",
      "uninstall": "卸载",
-@@ -5716,7 +5569,7 @@
+@@ -5716,7 +5570,7 @@
      "installSuccess": "桌面环境已就绪",
      "installSuccessHint": "可以返回页面点击连接，开始远程操控。",
      "installFailed": "安装失败",
@@ -181127,7 +181141,7 @@ index 3c969f0d..90a1bacb 100644
      "installLog": "安装日志",
      "installRetry": "重新安装",
      "envReady": "桌面环境已就绪",
-@@ -5735,15 +5588,15 @@
+@@ -5735,15 +5589,15 @@
      "geometryRestartTitle": "切换分辨率",
      "geometryRestartWarning": "将重启虚拟桌面，当前连接会短暂中断。",
      "macPermissionsTitle": "需要 macOS 系统权限",
@@ -181147,7 +181161,7 @@ index 3c969f0d..90a1bacb 100644
      "installDeps": "安装依赖",
      "permScreenRecording": "屏幕录制",
      "permAccessibility": "辅助功能",
-@@ -5930,13 +5783,13 @@
+@@ -5930,13 +5784,13 @@
        "finish": "完成"
      },
      "database": {
@@ -181163,7 +181177,7 @@ index 3c969f0d..90a1bacb 100644
        "postgresqlBetaTitle": "PostgreSQL 目前处于内测阶段",
        "postgresqlBetaHint": "PostgreSQL 支持仍在内部测试中，可能存在不稳定或其他问题。除非你明确需要 PostgreSQL，否则建议使用 SQLite。",
        "continueWithPostgresql": "使用 PostgreSQL 并继续",
-@@ -5966,8 +5819,8 @@
+@@ -5966,8 +5820,8 @@
        "label": "启动密码",
        "hint": "首次启动时，服务端会在控制台打印一次性引导密码，并写入下方路径所示文件。",
        "whereTitle": "在哪里找到密码？",
@@ -181174,7 +181188,7 @@ index 3c969f0d..90a1bacb 100644
        "missingFile": "未找到引导密码文件。请在没有用户的状态下重启服务器以重新生成。",
        "wrong": "密码错误。",
        "rateLimited": "尝试次数过多，请稍后重试。",
-@@ -6125,7 +5978,7 @@
+@@ -6125,7 +5979,7 @@
        "checking": "正在检测 Docker…",
        "sectionAuto": "1. 自动安装",
        "autoDescReady": "当前环境支持无密码 sudo，可尝试通过包管理器自动安装 Docker。",
@@ -181183,7 +181197,7 @@ index 3c969f0d..90a1bacb 100644
        "recheck": "重新检测",
        "oneClickInstall": "尝试安装",
        "tryInstall": "尝试安装",
-@@ -6133,11 +5986,11 @@
+@@ -6133,11 +5987,11 @@
        "manualDesc": "在终端执行下列脚本，或打开官方文档按平台安装后启动 Docker Desktop / dockerd。",
        "copyScript": "复制安装脚本",
        "docs": "官方安装文档",
@@ -181198,7 +181212,7 @@ index 3c969f0d..90a1bacb 100644
        "copyFailed": "复制失败，请手动选择文本",
        "autoInstallSkipped": "当前平台需手动安装，请使用下方脚本或提示词",
        "status": {
-@@ -6261,16 +6114,22 @@
+@@ -6261,16 +6115,22 @@
    "login": {
      "title": "登录",
      "subtitle": "懂你、帮你、陪你成长的智能伙伴",
@@ -181223,7 +181237,7 @@ index 3c969f0d..90a1bacb 100644
      "forgotPasswordCommand": "octop user passwd <用户名> --password <新密码>",
      "forgotPasswordHint": "可省略 --password，改为交互输入。新密码至少 8 位，需同时包含字母和数字。",
      "forgotPasswordLinux": "打开「终端」后执行上面的命令。若提示找不到 octop，改用：",
-@@ -6298,7 +6157,7 @@
+@@ -6298,7 +6158,7 @@
        "misconfigured": "单点登录配置有误。",
        "invalid_token": "身份提供商返回了无效令牌。",
        "exchange": "无法验证身份提供商登录。",
@@ -181232,7 +181246,7 @@ index 3c969f0d..90a1bacb 100644
        "generic": "单点登录失败，请重试。"
      },
      "providerKind": {
-@@ -6339,7 +6198,7 @@
+@@ -6339,7 +6199,7 @@
    },
    "invite": {
      "title": "邀请注册",
@@ -181241,7 +181255,7 @@ index 3c969f0d..90a1bacb 100644
      "stepCode": "邀请码",
      "stepAccount": "创建账号",
      "stepDone": "完成",
-@@ -6371,7 +6230,7 @@
+@@ -6371,7 +6231,7 @@
      "owner": "仅自己",
      "all": "所有人",
      "groups": "指定分组",
@@ -181250,7 +181264,7 @@ index 3c969f0d..90a1bacb 100644
      "groupPlaceholder": "至少选择一个用户分组",
      "needGroup": "至少选择一个用户分组",
      "groupAccess": "分组使用",
-@@ -6461,34 +6320,6 @@
+@@ -6461,34 +6321,6 @@
    },
    "adminUsers": {
      "newUser": "新建用户",
@@ -181285,7 +181299,7 @@ index 3c969f0d..90a1bacb 100644
      "searchPlaceholder": "搜索用户名、显示名称、邮箱或角色名称",
      "loadFailed": "加载失败",
      "createSuccess": "用户「{{username}}」已创建",
-@@ -6520,7 +6351,7 @@
+@@ -6520,7 +6352,7 @@
      "lastLoginAt": "最近登录 {{time}}",
      "lastLoginNever": "从未登录",
      "colRole": "账号类型",
@@ -181294,7 +181308,7 @@ index 3c969f0d..90a1bacb 100644
      "colLoginLock": "登录锁定",
      "loginLockActive": "锁定中 · 剩余 {{minutes}} 分钟",
      "loginLockNone": "—",
-@@ -6533,7 +6364,7 @@
+@@ -6533,7 +6365,7 @@
      "roleAdminHint": "管理系统设置、用户权限与全部数据",
      "roleUserHint": "使用自有专家与工作区，无管理后台权限",
      "roleLegendTitle": "账号类型",
@@ -181303,18 +181317,21 @@ index 3c969f0d..90a1bacb 100644
      "formUsername": "用户名",
      "formPassword": "密码",
      "formPasswordConfirm": "确认密码",
-@@ -6541,8 +6372,8 @@
+@@ -6541,8 +6373,11 @@
      "formEmail": "邮箱（可选）",
      "formEmailInvalid": "请输入有效的邮箱地址",
      "formRole": "账号类型",
 -    "formUserRole": "角色",
 -    "formUserRoleHint": "可选。选择后只填入权限和资源策略，保存前仍可改写。账号类型需要单独设置。不选角色时，当前权限和策略保持不变。",
 +    "formUserRole": "部门",
++        "formAccountType": "账号类型",
++    "accountTypeAdmin": "管理员",
++    "accountTypeDeptManager": "部门管理员",
 +    "formUserRoleHint": "可选。选择后只填入权限和资源策略，保存前仍可改写。不选角色时保持不变。内置「用户」角色不代表部门，不能创建或改派：普通成员由部门管理员在本部门内创建。",
      "avatarSamples": "示例图标",
      "avatarDefault": "默认图标",
      "avatarIconUser": "成员",
-@@ -6554,8 +6385,6 @@
+@@ -6554,8 +6389,6 @@
      "avatarIconTeacher": "老师",
      "avatarIconSupport": "客服",
      "avatarIconOps": "运营",
@@ -181323,7 +181340,7 @@ index 3c969f0d..90a1bacb 100644
      "avatarIconMember": "成员",
      "avatarIconAward": "皇冠",
      "avatarIconTerminal": "代码",
-@@ -6657,7 +6486,7 @@
+@@ -6657,7 +6490,7 @@
      "roleEmpty": "暂无角色",
      "roleBuiltin": "内置",
      "roleAdminLocked": "管理员角色拥有全部权限，且不启用资源限制。可以修改名称，不能删除，也不能改权限或策略。",
@@ -181332,7 +181349,7 @@ index 3c969f0d..90a1bacb 100644
      "roleCustomHint": "自定义部门只提供权限和资源策略。账号类型在用户上单独设置。",
      "roleColName": "部门名称",
      "roleColId": "部门 ID",
-@@ -6673,13 +6502,13 @@
+@@ -6673,13 +6506,13 @@
      "roleIdInvalid": "须为 1-64 位字母或下划线，且不能以下划线开头或结尾",
      "roleIdHint": "只能使用字母和下划线，且不能以下划线开头或结尾。创建后不可修改。",
      "roleIdPlaceholder": "例如 data_analyst",
@@ -181350,7 +181367,7 @@ index 3c969f0d..90a1bacb 100644
      "permEditHint": "用于控制某些页面或功能是否可用。",
      "permGroupSettings": "设置",
      "permGroupControl": "控制",
-@@ -6689,12 +6518,10 @@
+@@ -6689,12 +6522,10 @@
      "permAlwaysOn": "始终可用",
      "permCount": "{{count}} 项",
      "createSectionAccount": "账号信息",
@@ -181365,7 +181382,7 @@ index 3c969f0d..90a1bacb 100644
      "createSectionPolicy": "资源使用策略",
      "policyWorkspaceRoot": "允许的存储根目录",
      "policyWorkspaceRootHint": "限制该用户创建专家时「{{localShell}}」/「{{filesystem}}」的根目录。关闭表示不额外限制。",
-@@ -6748,7 +6575,9 @@
+@@ -6748,7 +6579,9 @@
      "mfaReset": "重置 MFA",
      "mfaResetConfirm": "清除 {{username}} 的全部 MFA 因素？对方需要重新登记。",
      "mfaResetSuccess": "已重置 MFA。",
@@ -181376,7 +181393,7 @@ index 3c969f0d..90a1bacb 100644
    },
    "adminSso": {
      "ldap": {
-@@ -6926,7 +6755,7 @@
+@@ -6926,7 +6759,7 @@
      "cliAlreadyInstalled": "{{binary}} 已安装",
      "cliInstallFailed": "主机 CLI 安装失败",
      "cliInstalledHint": "主机已检测到 {{binary}}",
@@ -181385,7 +181402,7 @@ index 3c969f0d..90a1bacb 100644
      "obsidianCliGuide": "Obsidian-cli官方安装指引：https://obsidian.md/zh/cli",
      "agentlyAuthTitle": "Agent Mail 邮箱授权",
      "agentlyIdle": "尚未授权此邮箱实例",
-@@ -6997,7 +6826,7 @@
+@@ -6997,7 +6830,7 @@
      "description": "描述",
      "shared": "是否共享",
      "sharedHint": "共享后，已经能使用连接器的其他用户可以选择这个账号，但不能查看或修改配置。",
@@ -181394,7 +181411,7 @@ index 3c969f0d..90a1bacb 100644
      "sharedBadge": "共享",
      "defaultEnabled": "是否默认开启",
      "defaultOpen": "是否默认开启",
-@@ -7091,7 +6920,7 @@
+@@ -7091,7 +6924,7 @@
      "viewGuide": "查看获取说明",
      "weknoraDetectFailed": "检测本机 WeKnora 失败",
      "weknoraFound": "已检测到本机 WeKnora 并填入地址",
@@ -181403,7 +181420,7 @@ index 3c969f0d..90a1bacb 100644
      "weknoraStep1": "打开 WeKnora 并创建 API Key",
      "weknoraStep2": "检测本机服务，或手动填写部署地址"
    },
-@@ -7115,7 +6944,7 @@
+@@ -7115,7 +6948,7 @@
      "runner_kimi_code": "Kimi Code",
      "runner_cursor_cli": "Cursor CLI",
      "runner_pi": "Pi",
@@ -181412,7 +181429,7 @@ index 3c969f0d..90a1bacb 100644
      "intro_codebuddy": "腾讯云代码助手 CodeBuddy Code，使用 codebuddy --acp 启动。",
      "intro_claude_code": "Anthropic Claude Code 终端编程助手。",
      "intro_codex": "OpenAI Codex CLI，支持 ACP 协议接入。",
-@@ -7158,18 +6987,18 @@
+@@ -7158,18 +6991,18 @@
      "docsHint": "请先在本地安装并配置好外部智能体（如 opencode、codebuddy --acp）后再启用。",
      "chatPermissionTitle": "外部专家需要权限确认",
      "runnerReenabled": "该智能体之前是关闭状态，已按本次填写更新并重新启用。",
@@ -181436,7 +181453,7 @@ index 3c969f0d..90a1bacb 100644
        "oneClickInstall": "一键安装",
        "tryInstall": "尝试安装",
        "recheck": "重新探测",
-@@ -7233,7 +7062,7 @@
+@@ -7233,7 +7066,7 @@
      "guidePackageTitle": "2. 打包",
      "guidePackageBody": "将插件打成 ZIP，且压缩包内只能有一个带 plugin.yaml 的插件根目录（可在 ZIP 根目录，或唯一的一层子目录中）。示例：zip -r my-plugin.zip my-plugin/",
      "guideImportTitle": "3. 导入",
@@ -181445,7 +181462,7 @@ index 3c969f0d..90a1bacb 100644
      "guideExampleTitle": "最小 plugin.yaml 示例",
      "guideExampleYaml": "id: my-plugin\nversion: 1.0.0\nname: My Plugin\ndescription: Example tool plugin\nicon: icon.svg\ngroup: tools\nkind: tool\nentry: main.py",
      "groupAll": "全部",
-@@ -7353,7 +7182,7 @@
+@@ -7353,7 +7186,7 @@
    "pageShell": {
      "experts": {
        "title": "专家",
@@ -181454,7 +181471,7 @@ index 3c969f0d..90a1bacb 100644
      },
      "tasks": {
        "title": "自动化",
-@@ -7433,7 +7262,7 @@
+@@ -7433,7 +7266,7 @@
      },
      "bridge": {
        "title": "云端协同",
@@ -181463,7 +181480,7 @@ index 3c969f0d..90a1bacb 100644
      },
      "security": {
        "title": "安全防护",
-@@ -7453,7 +7282,7 @@
+@@ -7453,7 +7286,7 @@
      },
      "desktop": {
        "title": "远程桌面",
@@ -181472,7 +181489,7 @@ index 3c969f0d..90a1bacb 100644
      },
      "terminal": {
        "title": "终端 AI+",
-@@ -7586,7 +7415,7 @@
+@@ -7586,7 +7419,7 @@
      "unexpectedSubtitle": "发生意外错误。",
      "reload": "重新加载",
      "retry": "重试",
@@ -181481,7 +181498,7 @@ index 3c969f0d..90a1bacb 100644
      "offlineSubtitle": "网络不可用或后端未启动。请检查网络与服务状态后重试。",
      "backHome": "返回首页",
      "MFA_INVALID": "二次验证失败，请重试。",
-@@ -7617,12 +7446,9 @@
+@@ -7617,12 +7450,9 @@
      "notePrivate": "仅本人可见"
    },
    "pwa": {
@@ -181495,7 +181512,7 @@ index 3c969f0d..90a1bacb 100644
      "iosStep1Prefix": "点击底部工具栏的",
      "iosStep1Suffix": "分享按钮",
      "iosStep2": "向下滚动，点击「添加到主屏幕」",
-@@ -7631,7 +7457,7 @@
+@@ -7631,7 +7461,7 @@
      "desktopGuideDesc": "浏览器尚未准备好一键安装。请按以下方式操作，或刷新页面后再点 Header 中的安装按钮。",
      "desktopStep1Prefix": "查看地址栏右侧的",
      "desktopStep1Suffix": "安装图标并点击",
@@ -182006,10 +182023,18 @@ index fea2001d..53dee292 100644
            locale={{
              emptyText: <Empty description={t("adminUsers.roleEmpty")} />,
 diff --git a/dashboard/src/pages/Admin/Users/UsersListPanel.tsx b/dashboard/src/pages/Admin/Users/UsersListPanel.tsx
-index 464f5316..b375f9e7 100644
+index 464f5316..0bcda984 100644
 --- a/dashboard/src/pages/Admin/Users/UsersListPanel.tsx
 +++ b/dashboard/src/pages/Admin/Users/UsersListPanel.tsx
-@@ -49,7 +49,6 @@ import {
+@@ -22,6 +22,7 @@ import {
+   Modal,
+   Form,
+   Input,
++  Radio,
+   Space,
+   Popconfirm,
+   Switch,
+@@ -49,7 +50,6 @@ import {
    IdCard,
    KeyRound,
    LayoutGrid,
@@ -182017,7 +182042,7 @@ index 464f5316..b375f9e7 100644
    List,
    Lock,
    LockOpen,
-@@ -94,7 +93,6 @@ import {
+@@ -94,7 +94,6 @@ import {
  import type { OctopAgent } from "../../../context/AgentContext";
  import { AgentCard } from "../../Experts/components/AgentCard";
  import EditAgentDrawer from "../../Experts/components/EditAgentDrawer";
@@ -182025,7 +182050,7 @@ index 464f5316..b375f9e7 100644
  import RootDirSelect from "../../Experts/components/RootDirSelect";
  import { getStorageLogo } from "../../../assets/storage";
  import {
-@@ -102,7 +100,6 @@ import {
+@@ -102,7 +101,6 @@ import {
    fetchFilesystemDefaults,
  } from "../../Experts/components/agentBackendForm";
  import { HOST_FS_ROOT } from "../../Experts/components/rootDirTree";
@@ -182033,7 +182058,7 @@ index 464f5316..b375f9e7 100644
  import expertStyles from "../../Experts/index.module.less";
  import styles from "./index.module.less";
  import {
-@@ -168,120 +165,6 @@ export interface PolicyFormValues {
+@@ -168,120 +166,6 @@ export interface PolicyFormValues {
    allowed_backend_types?: string[];
  }
  
@@ -182154,7 +182179,33 @@ index 464f5316..b375f9e7 100644
  interface CreateValues extends PolicyFormValues {
    username: string;
    display_name?: string;
-@@ -356,10 +239,12 @@ function UserRoleField({
+@@ -289,6 +173,8 @@ interface CreateValues extends PolicyFormValues {
+   directory?: boolean;
+   password?: string;
+   confirm?: string;
++  /** 管理员创建：admin = 系统管理员，dept = 部门管理员（需选部门）。 */
++  account_type?: "admin" | "dept";
+   role: string;
+   permissions?: string[];
+   role_name?: string | null;
+@@ -337,6 +223,7 @@ function UserRoleField({
+   diverged,
+   snapshotName,
+   disabled,
++  departmentsOnly = false,
+ }: {
+   roles: UserRole[];
+   workspaceRootAllowed: boolean;
+@@ -346,6 +233,8 @@ function UserRoleField({
+   diverged?: boolean;
+   snapshotName?: string | null;
+   disabled?: boolean;
++  /** 部门下拉：只列自建部门，内置 admin/user 一律不出现。 */
++  departmentsOnly?: boolean;
+ }) {
+   const { t } = useTranslation();
+   const form = Form.useFormInstance();
+@@ -356,10 +245,13 @@ function UserRoleField({
      Boolean(diverged) &&
      Boolean(snapshotName) &&
      selectedRole?.user_role_name === snapshotName;
@@ -182164,14 +182215,15 @@ index 464f5316..b375f9e7 100644
 -      : roles;
 +  const visibleRoles = roles.filter((role) => {
 +    // 内置「用户」角色任何人都不能创建/改派（后端 400），下拉一律不出现；
-+    // 部门管理员另需排除内置 admin 角色。
++    // 部门下拉（departmentsOnly）只列自建部门；部门管理员另需排除内置 admin。
 +    if (role.user_role_id === "user") return false;
++    if (departmentsOnly) return role.user_role_id !== "admin";
 +    return actorIsAdmin === false ? role.system_role !== "admin" : true;
 +  });
    const committedId = useRef<string | null>(
      (form.getFieldValue("role") as string | null | undefined) ?? null,
    );
-@@ -507,8 +392,12 @@ function RoleNameMark({
+@@ -507,8 +399,12 @@ function RoleNameMark({
        <span className={styles.roleNameText}>
          {label || t("adminUsers.roleNameMissing")}
        </span>
@@ -182186,7 +182238,7 @@ index 464f5316..b375f9e7 100644
        ) : null}
        {drift === "missing" && label ? (
          <Tag>{t("adminUsers.roleNameMissing")}</Tag>
-@@ -558,6 +447,7 @@ interface UserCardGridProps {
+@@ -558,6 +454,7 @@ interface UserCardGridProps {
    loading: boolean;
    agentsByUserId: Map<number, OctopAgent[]>;
    agentsLoading: boolean;
@@ -182194,7 +182246,7 @@ index 464f5316..b375f9e7 100644
    currentUserId: number | null;
    permLabelByKey: Map<string, string>;
    selectedIds: number[];
-@@ -1388,6 +1278,7 @@ function UserCardGrid({
+@@ -1388,6 +1285,7 @@ function UserCardGrid({
    loading,
    agentsByUserId,
    agentsLoading,
@@ -182202,7 +182254,7 @@ index 464f5316..b375f9e7 100644
    currentUserId,
    permLabelByKey,
    selectedIds,
-@@ -1552,16 +1443,18 @@ function UserCardGrid({
+@@ -1552,16 +1450,18 @@ function UserCardGrid({
                  }
                  aria-label={t("common.enabled")}
                />
@@ -182231,7 +182283,7 @@ index 464f5316..b375f9e7 100644
  
                <Tooltip
                  title={t("adminUsers.resetPassword")}
-@@ -1577,49 +1470,56 @@ function UserCardGrid({
+@@ -1577,49 +1477,56 @@ function UserCardGrid({
                  </button>
                </Tooltip>
  
@@ -182328,7 +182380,7 @@ index 464f5316..b375f9e7 100644
                <span className={styles.userCardIdBadge}>#{row.id}</span>
              </div>
            </div>
-@@ -1689,7 +1589,7 @@ function UserLoginLock({
+@@ -1689,7 +1596,7 @@ function UserLoginLock({
  }
  
  export default function UsersListPanel() {
@@ -182337,7 +182389,7 @@ index 464f5316..b375f9e7 100644
    const setCurrentUser = useSetCurrentUser();
    const timeZone = useServerTimezone();
    const isMobile = useIsMobile();
-@@ -1698,12 +1598,8 @@ export default function UsersListPanel() {
+@@ -1698,12 +1605,8 @@ export default function UsersListPanel() {
    const [rows, setRows] = useState<UserRow[]>([]);
    const [loading, setLoading] = useState(true);
    const [createOpen, setCreateOpen] = useState(false);
@@ -182350,7 +182402,7 @@ index 464f5316..b375f9e7 100644
    const [submitting, setSubmitting] = useState(false);
    const [form] = Form.useForm<CreateValues>();
    const directoryAccount = Form.useWatch("directory", form) === true;
-@@ -1715,6 +1611,7 @@ export default function UsersListPanel() {
+@@ -1715,6 +1618,7 @@ export default function UsersListPanel() {
    const [resetForm] = Form.useForm<ResetValues>();
    const [currentUserId, setCurrentUserId] = useState<number | null>(null);
    const [actorIsAdmin, setActorIsAdmin] = useState(true);
@@ -182358,7 +182410,7 @@ index 464f5316..b375f9e7 100644
    const [agentDrawerUser, setAgentDrawerUser] = useState<UserRow | null>(null);
    const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
    const [searchQuery, setSearchQuery] = useState("");
-@@ -1738,14 +1635,6 @@ export default function UsersListPanel() {
+@@ -1738,14 +1642,6 @@ export default function UsersListPanel() {
      return map;
    }, [permCatalog]);
  
@@ -182373,7 +182425,7 @@ index 464f5316..b375f9e7 100644
    const syncSelfAvatar = useCallback(
      (
        userId: number,
-@@ -2063,6 +1952,7 @@ export default function UsersListPanel() {
+@@ -2063,6 +1959,7 @@ export default function UsersListPanel() {
        .then((u) => {
          setCurrentUserId(u.id);
          setActorIsAdmin(u.role === "admin");
@@ -182381,7 +182433,7 @@ index 464f5316..b375f9e7 100644
        })
        .catch(() => {
          setCurrentUserId(null);
-@@ -2090,49 +1980,6 @@ export default function UsersListPanel() {
+@@ -2090,49 +1987,6 @@ export default function UsersListPanel() {
        });
    }, [refreshAll]);
  
@@ -182431,7 +182483,7 @@ index 464f5316..b375f9e7 100644
    const onCreate = async (values: CreateValues) => {
      setSubmitting(true);
      try {
-@@ -2146,13 +1993,12 @@ export default function UsersListPanel() {
+@@ -2146,13 +2000,12 @@ export default function UsersListPanel() {
              ? { directory: true }
              : { password: values.password }),
            role: values.role,
@@ -182448,9 +182500,11 @@ index 464f5316..b375f9e7 100644
          }),
        });
        if (pendingUserAvatar) {
-@@ -2191,13 +2037,7 @@ export default function UsersListPanel() {
+@@ -2190,14 +2043,9 @@ export default function UsersListPanel() {
+     }
    };
  
++  const pendingCreateRef = useRef<Record<string, unknown> | null>(null);
    const openCreate = () => {
 -    const userRole = userRoles.find((role) => role.user_role_id === "user");
 -    form.setFieldsValue({
@@ -182463,7 +182517,7 @@ index 464f5316..b375f9e7 100644
        username: undefined,
        display_name: undefined,
        email: undefined,
-@@ -2213,9 +2053,31 @@ export default function UsersListPanel() {
+@@ -2213,14 +2061,52 @@ export default function UsersListPanel() {
        limit_allowed_backend_types: false,
        allowed_backend_types: undefined,
        create_default_expert: true,
@@ -182471,34 +182525,55 @@ index 464f5316..b375f9e7 100644
 -      ...(userRole ? policyFieldsFromRole(userRole, workspaceRootAllowed) : {}),
 -    });
 +    };
++    let fields: Record<string, unknown>;
 +    if (!actorIsAdmin) {
 +      // 部门管理员：只能创建本部门普通用户，部门锁死、权限由部门模板决定。
 +      const deptRole = userRoles.find(
 +        (role) => role.user_role_id === actorRole,
 +      );
-+      form.setFieldsValue({
++      fields = {
 +        ...resetFields,
++        account_type: "dept",
 +        role: actorRole,
 +        permissions: [],
-+        role_name: deptRole?.user_role_name,
-+      });
++        role_name: deptRole?.user_role_name ?? null,
++      };
 +    } else {
 +      // 管理员：创建系统管理员或部门管理员（选部门角色，users 权限由后端注入）。
 +      const adminRole = userRoles.find((role) => role.user_role_id === "admin");
-+      form.setFieldsValue({
++      fields = {
 +        ...resetFields,
++        account_type: "admin",
 +        role: adminRole?.user_role_id ?? "admin",
 +        permissions: [],
-+        role_name: adminRole?.user_role_name,
++        role_name: adminRole?.user_role_name ?? null,
 +        ...(adminRole
 +          ? policyFieldsFromRole(adminRole, workspaceRootAllowed)
 +          : {}),
-+      });
++      };
 +    }
++    // Drawer 是 destroyOnHidden：必须在 Form 挂载后再 setFieldsValue，否则
++    // 未连接时设的值会被 initialValues（role: "user"）覆盖/丢弃 — 部门管理员
++    // 曾因此提交出无 role 的请求而被后端 403。
++    pendingCreateRef.current = fields;
      setPendingUserAvatar(null);
      setPendingUserIcon(null);
      setCreateOpen(true);
-@@ -2412,12 +2274,6 @@ export default function UsersListPanel() {
+   };
+ 
++  useEffect(() => {
++    if (!createOpen) return;
++    const fields = pendingCreateRef.current;
++    if (fields) {
++      form.setFieldsValue(fields);
++      pendingCreateRef.current = null;
++    }
++  }, [createOpen, form]);
++
+   const openEdit = (row: UserRow) => {
+     setEditTarget(row);
+     const matched =
+@@ -2412,12 +2298,6 @@ export default function UsersListPanel() {
              >
                {t("common.refresh")}
              </Button>
@@ -182511,7 +182586,7 @@ index 464f5316..b375f9e7 100644
              <Button
                type="primary"
                icon={<Plus size={14} />}
-@@ -2451,31 +2307,35 @@ export default function UsersListPanel() {
+@@ -2451,31 +2331,35 @@ export default function UsersListPanel() {
              >
                {t("adminUsers.batchDisable")}
              </Button>
@@ -182572,7 +182647,7 @@ index 464f5316..b375f9e7 100644
              <Button
                size="small"
                type="text"
-@@ -2495,6 +2355,7 @@ export default function UsersListPanel() {
+@@ -2495,6 +2379,7 @@ export default function UsersListPanel() {
            loading={loading}
            agentsByUserId={agentsByUserId}
            agentsLoading={agentsLoading}
@@ -182580,7 +182655,7 @@ index 464f5316..b375f9e7 100644
            currentUserId={currentUserId}
            permLabelByKey={permLabelByKey}
            selectedIds={selectedIds}
-@@ -2566,34 +2427,22 @@ export default function UsersListPanel() {
+@@ -2566,34 +2451,22 @@ export default function UsersListPanel() {
                },
              },
              {
@@ -182626,7 +182701,7 @@ index 464f5316..b375f9e7 100644
              },
              {
                title: t("adminUsers.colAgents"),
-@@ -2612,24 +2461,6 @@ export default function UsersListPanel() {
+@@ -2612,24 +2485,6 @@ export default function UsersListPanel() {
                  );
                },
              },
@@ -182651,7 +182726,7 @@ index 464f5316..b375f9e7 100644
              {
                title: t("common.enabled"),
                width: 72,
-@@ -2676,80 +2507,128 @@ export default function UsersListPanel() {
+@@ -2676,80 +2531,128 @@ export default function UsersListPanel() {
                  />
                ),
              },
@@ -182839,7 +182914,7 @@ index 464f5316..b375f9e7 100644
              },
            ]}
          />
-@@ -2808,8 +2687,6 @@ export default function UsersListPanel() {
+@@ -2808,8 +2711,6 @@ export default function UsersListPanel() {
          onSaved={handleEditSaved}
        />
  
@@ -182848,7 +182923,7 @@ index 464f5316..b375f9e7 100644
        <Drawer
          title={t("adminUsers.modalNewTitle")}
          placement="right"
-@@ -2858,7 +2735,6 @@ export default function UsersListPanel() {
+@@ -2858,7 +2759,6 @@ export default function UsersListPanel() {
              limit_max_agents: false,
              limit_allowed_backend_types: false,
              create_default_expert: true,
@@ -182856,7 +182931,7 @@ index 464f5316..b375f9e7 100644
            }}
            className={styles.createUserForm}
          >
-@@ -2969,32 +2845,53 @@ export default function UsersListPanel() {
+@@ -2969,32 +2869,102 @@ export default function UsersListPanel() {
              <div className={styles.createSectionTitle}>
                {t("adminUsers.createSectionAccess")}
              </div>
@@ -182888,11 +182963,55 @@ index 464f5316..b375f9e7 100644
 -            </Form.Item>
 +            {actorIsAdmin ? (
 +              <>
-+                <UserRoleField
-+                  roles={userRoles}
-+                  workspaceRootAllowed={workspaceRootAllowed}
-+                  actorIsAdmin={actorIsAdmin}
-+                />
++                <Form.Item label={t("adminUsers.formAccountType")} name="account_type">
++                  <Radio.Group
++                    onChange={(e) => {
++                      const next = e.target.value as "admin" | "dept";
++                      if (next === "admin") {
++                        const adminRole = userRoles.find(
++                          (role) => role.user_role_id === "admin",
++                        );
++                        form.setFieldsValue({
++                          role: "admin",
++                          role_name: adminRole?.user_role_name ?? "admin",
++                          permissions: [],
++                        });
++                      } else {
++                        // 切到部门管理员：默认带起第一个自建部门。
++                        const firstDept = userRoles.find(
++                          (role) =>
++                            role.user_role_id !== "admin" &&
++                            role.user_role_id !== "user",
++                        );
++                        form.setFieldsValue({
++                          role: firstDept?.user_role_id,
++                          role_name: firstDept?.user_role_name ?? null,
++                          permissions: firstDept ? [...firstDept.permissions] : [],
++                        });
++                      }
++                    }}
++                  >
++                    <Radio value="admin">{t("adminUsers.accountTypeAdmin")}</Radio>
++                    <Radio value="dept">
++                      {t("adminUsers.accountTypeDeptManager")}
++                    </Radio>
++                  </Radio.Group>
++                </Form.Item>
++                <Form.Item
++                  noStyle
++                  shouldUpdate={(prev, cur) => prev.account_type !== cur.account_type}
++                >
++                  {({ getFieldValue }) =>
++                    getFieldValue("account_type") === "dept" ? (
++                      <UserRoleField
++                        roles={userRoles}
++                        workspaceRootAllowed={workspaceRootAllowed}
++                        actorIsAdmin={actorIsAdmin}
++                        departmentsOnly
++                      />
++                    ) : null
++                  }
++                </Form.Item>
 +                <Form.Item
 +                  noStyle
 +                  shouldUpdate={(prev, cur) => prev.role !== cur.role}
@@ -182918,13 +183037,18 @@ index 464f5316..b375f9e7 100644
 +              </>
 +            ) : (
 +              <>
-+                <Form.Item label={t("adminUsers.colRoleName")}>
-+                  <Input
-+                    value={
-+                      userRoles.find((role) => role.user_role_id === actorRole)
-+                        ?.user_role_name ?? actorRole
-+                    }
++                <Form.Item label={t("adminUsers.colRoleName")} name="role">
++                  <Select
 +                    disabled
++                    options={[
++                      {
++                        value: actorRole,
++                        label:
++                          userRoles.find(
++                            (role) => role.user_role_id === actorRole,
++                          )?.user_role_name ?? actorRole,
++                      },
++                    ]}
 +                  />
 +                </Form.Item>
 +                <div className={styles.permAdminHint}>
@@ -182936,7 +183060,7 @@ index 464f5316..b375f9e7 100644
            </div>
  
            <div className={styles.createSection}>
-@@ -3009,39 +2906,22 @@ export default function UsersListPanel() {
+@@ -3009,39 +2979,22 @@ export default function UsersListPanel() {
              >
                <Switch />
              </Form.Item>
@@ -189059,18 +189183,17 @@ index d2a99b6b..4d7dc497 100644
                className={styles.connectorPickerSwitch}
 diff --git a/dashboard/src/pages/Chat/components/MinimalAgentSessionNav.search.test.tsx b/dashboard/src/pages/Chat/components/MinimalAgentSessionNav.search.test.tsx
 new file mode 100644
-index 00000000..229c2d8b
+index 00000000..ba793605
 --- /dev/null
 +++ b/dashboard/src/pages/Chat/components/MinimalAgentSessionNav.search.test.tsx
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,143 @@
 +/*
 + * Cross-expert rail search over owned AND shared experts.
 + *
-+ * The rail search used to filter only the picked expert's session titles, so
-+ * searching an expert name (or a session living under another expert) always
-+ * came back empty. These tests pin the grouped result view: one group per
-+ * expert whose name or any session title matches — including shared experts
-+ * (which carry the 共享 tag, matching someone else's expert shared to me).
++ * The rail searches SESSION TITLES ONLY, across every visible expert (owned
++ * and shared). Results render grouped per expert below the expert picker,
++ * which flips to 请选择专家 while results are up. Expert-name-only queries
++ * match nothing: picking an expert is done through the picker, not search.
 + */
 +
 +import { fireEvent, render, screen } from "@testing-library/react";
@@ -189182,13 +189305,21 @@ index 00000000..229c2d8b
 +    expect(screen.queryByText("shared 会话 5")).toBeNull();
 +  });
 +
-+  it("shows all sessions of a shared expert whose name matches", async () => {
++  it("does not match expert names — sessions only", async () => {
 +    await renderAndType("共享专家");
 +
++    // 专家名不再参与匹配：搜索框只搜会话标题。
++    expect(await screen.findByText("没有匹配的会话")).toBeTruthy();
++    expect(screen.queryByText("shared 会话 3")).toBeNull();
++    expect(screen.queryByText("shared 会话 5")).toBeNull();
++  });
++
++  it("flips the expert picker to 请选择专家 while results are up", async () => {
++    await renderAndType("会话 3");
++
++    // 结果显示期间，选择框不再显示已选专家，切为「请选择专家」。
 +    expect(await screen.findByText("shared 会话 3")).toBeTruthy();
-+    expect(screen.getByText("shared 会话 5")).toBeTruthy();
-+    // The owned expert is not part of the result set.
-+    expect(screen.queryByText("owned 会话 1")).toBeNull();
++    expect(screen.getByText("请选择专家")).toBeTruthy();
 +  });
 +
 +  it("shows the empty hint when nothing matches", async () => {
@@ -189200,7 +189331,7 @@ index 00000000..229c2d8b
 +  });
 +});
 diff --git a/dashboard/src/pages/Chat/components/MinimalAgentSessionNav.tsx b/dashboard/src/pages/Chat/components/MinimalAgentSessionNav.tsx
-index c55ec703..4c94eacc 100644
+index c55ec703..902fa055 100644
 --- a/dashboard/src/pages/Chat/components/MinimalAgentSessionNav.tsx
 +++ b/dashboard/src/pages/Chat/components/MinimalAgentSessionNav.tsx
 @@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
@@ -189328,7 +189459,7 @@ index c55ec703..4c94eacc 100644
    const agentKey = useMemo(
      () =>
        [...agents]
-@@ -378,122 +327,126 @@ export default function MinimalAgentSessionNav({
+@@ -378,122 +327,123 @@ export default function MinimalAgentSessionNav({
    );
  
    const [searchQuery, setSearchQuery] = useState("");
@@ -189438,9 +189569,9 @@ index c55ec703..4c94eacc 100644
 +    searchQuery,
 +  ]);
 +
-+  /** Cross-expert search ("搜索专家或会话"): one group per expert whose name
-+      or any session title matches — owned and shared alike. A name-matched
-+      expert shows all of its sessions; otherwise only the matching titles. */
++  /** Cross-expert search: session titles only, across owned and shared
++      experts alike. Results render grouped per expert below the expert
++      picker, which shows 「请选择专家」 while results are up. */
 +  const searchGroups = useMemo(() => {
 +    if (!searching) return [];
 +    const groups: {
@@ -189458,17 +189589,13 @@ index c55ec703..4c94eacc 100644
 -        agent.name,
 -        own.map((session) => session.name),
 -        searchQuery,
--      );
--    });
 +          : null;
 +      const source = live && live.length >= preview.length ? live : preview;
-+      const nameMatch = matchesNavQuery(agent.name, searchQuery);
-+      const sessions = nameMatch
-+        ? source
-+        : source.filter((session) =>
-+            matchesNavQuery(session.name, searchQuery),
-+          );
-+      if (!nameMatch && sessions.length === 0) continue;
++      const sessions = source.filter((session) =>
++        matchesNavQuery(session.name, searchQuery),
+       );
+-    });
++      if (sessions.length === 0) continue;
 +      groups.push({ agent, shared: !isOwnedExpert(agent), sessions });
 +    }
 +    return groups;
@@ -189555,7 +189682,7 @@ index c55ec703..4c94eacc 100644
  
    const applyPreview = useCallback(
      (
-@@ -634,9 +587,8 @@ export default function MinimalAgentSessionNav({
+@@ -634,9 +584,8 @@ export default function MinimalAgentSessionNav({
            storedPreviewLimit(limitsRef.current, agentId),
          ),
        }));
@@ -189566,7 +189693,7 @@ index c55ec703..4c94eacc 100644
    );
  
    const handleDelete = useCallback(
-@@ -708,10 +660,6 @@ export default function MinimalAgentSessionNav({
+@@ -708,10 +657,6 @@ export default function MinimalAgentSessionNav({
  
    return (
      <div className={cx(styles.sessionList, styles.minimalAgentNav)}>
@@ -189577,7 +189704,7 @@ index c55ec703..4c94eacc 100644
        <div className={styles.sessionSearchWrap}>
          <Search
            size={14}
-@@ -731,205 +679,135 @@ export default function MinimalAgentSessionNav({
+@@ -731,205 +676,135 @@ export default function MinimalAgentSessionNav({
          <ChatNavScopeTabs value={navScope} onChange={setNavScope} />
        </div>
        <div className={styles.sessionCreateRow}>
@@ -189585,7 +189712,7 @@ index c55ec703..4c94eacc 100644
 +        <ChatNavCreateDropdown
            scope={navScope}
 +          items={scopeItems}
-+          value={pickedAgentId}
++          value={searching ? null : pickedAgentId}
 +          onSelectItem={pickAgent}
            onCreate={() => navCreate.open(navScope)}
          />
@@ -189780,6 +189907,9 @@ index c55ec703..4c94eacc 100644
 +                }
 +                onRename={(id, name) =>
 +                  handleRename(pickedAgent.agent_id, id, name)
++                }
++                onPin={(id, pinned) =>
++                  handlePin(pickedAgent.agent_id, id, pinned)
                  }
 -                editingTeam={isTeamAgent(agent)}
 -                onHide={
@@ -189787,16 +189917,13 @@ index c55ec703..4c94eacc 100644
 -                  !hiddenAgents.some((row) => row.agent_id === agent.agent_id)
 -                    ? () => hide(agent.agent_id)
 -                    : undefined
-+                onPin={(id, pinned) =>
-+                  handlePin(pickedAgent.agent_id, id, pinned)
++                onContribute={(id, contributed) =>
++                  handleContribute(pickedAgent.agent_id, id, contributed)
                  }
 -                onUnhide={
 -                  hiddenAgents.some((row) => row.agent_id === agent.agent_id)
 -                    ? () => unhide(agent.agent_id)
 -                    : undefined
-+                onContribute={(id, contributed) =>
-+                  handleContribute(pickedAgent.agent_id, id, contributed)
-+                }
 +                shareable={Boolean(pickedAgent.is_shared)}
 +                onFork={(id) => onFork(id, pickedAgent.agent_id)}
 +                forkDisabled={
@@ -190299,10 +190426,10 @@ index 8b28bfe5..dde205ae 100644
  });
 diff --git a/dashboard/src/pages/Chat/components/SessionList.search.test.tsx b/dashboard/src/pages/Chat/components/SessionList.search.test.tsx
 new file mode 100644
-index 00000000..fbd3a2c0
+index 00000000..6e348492
 --- /dev/null
 +++ b/dashboard/src/pages/Chat/components/SessionList.search.test.tsx
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,131 @@
 +/*
 + * Cross-expert search in the classic session list ("搜索专家或会话").
 + *
@@ -190410,13 +190537,21 @@ index 00000000..fbd3a2c0
 +    expect(screen.queryByText("other 会话 5")).toBeNull();
 +  });
 +
-+  it("shows all sessions of an expert whose name matches", async () => {
++  it("does not match expert names — sessions only", async () => {
 +    await renderAndType("其他专家");
 +
++    // 专家名不参与匹配：搜索框只搜会话标题。
++    expect(await screen.findByText("没有匹配的会话")).toBeTruthy();
++    expect(screen.queryByText("other 会话 3")).toBeNull();
++    expect(screen.queryByText("other 会话 5")).toBeNull();
++  });
++
++  it("flips the expert picker to 请选择专家 while results are up", async () => {
++    await renderAndType("会话 3");
++
++    // 结果显示期间，选择框不再显示已选部门专家，切为「请选择专家」。
 +    expect(await screen.findByText("other 会话 3")).toBeTruthy();
-+    expect(screen.getByText("other 会话 5")).toBeTruthy();
-+    expect(screen.queryByText("shared 会话 1")).toBeNull();
-+    expect(screen.queryByText("shared 会话 3")).toBeNull();
++    expect(screen.getByText("请选择专家")).toBeTruthy();
 +  });
 +
 +  it("shows the empty hint when nothing matches", async () => {
@@ -190427,7 +190562,7 @@ index 00000000..fbd3a2c0
 +  });
 +});
 diff --git a/dashboard/src/pages/Chat/components/SessionList.tsx b/dashboard/src/pages/Chat/components/SessionList.tsx
-index 6f6f2bfb..1fa2d3d2 100644
+index 6f6f2bfb..9049924d 100644
 --- a/dashboard/src/pages/Chat/components/SessionList.tsx
 +++ b/dashboard/src/pages/Chat/components/SessionList.tsx
 @@ -1,6 +1,6 @@
@@ -190958,7 +191093,7 @@ index 6f6f2bfb..1fa2d3d2 100644
    const sessionsFor = useCallback(
      (agentId: string): Session[] => {
        const catalogList = catalog.byAgent[agentId] ?? [];
-@@ -686,25 +382,36 @@ export default function SessionList({
+@@ -686,25 +382,33 @@ export default function SessionList({
      },
      [activeAgentId, catalog.byAgent, sessions],
    );
@@ -191000,13 +191135,10 @@ index 6f6f2bfb..1fa2d3d2 100644
 +    }[] = [];
 +    for (const agent of ownedScopeAgents) {
 +      const source = sessionsFor(agent.agent_id);
-+      const nameMatch = matchesNavQuery(agent.name, searchQuery);
-+      const sessions = nameMatch
-+        ? source
-+        : source.filter((session) =>
-+            matchesNavQuery(session.name, searchQuery),
-+          );
-+      if (!nameMatch && sessions.length === 0) continue;
++      const sessions = source.filter((session) =>
++        matchesNavQuery(session.name, searchQuery),
++      );
++      if (sessions.length === 0) continue;
 +      groups.push({ agent, sessions });
 +    }
 +    return groups;
@@ -191014,7 +191146,7 @@ index 6f6f2bfb..1fa2d3d2 100644
  
    const deleteOther = useCallback(
      async (agentId: string, id: string, compact: boolean) => {
-@@ -760,183 +467,191 @@ export default function SessionList({
+@@ -760,183 +464,191 @@ export default function SessionList({
      [catalog, t],
    );
  
@@ -191146,7 +191278,7 @@ index 6f6f2bfb..1fa2d3d2 100644
 +        <ChatNavCreateDropdown
            scope={navScope}
 +          items={scopeItems}
-+          value={pickedAgentId}
++          value={searching ? null : pickedAgentId}
 +          onSelectItem={pickAgent}
            onCreate={() => navCreate.open(navScope)}
          />
@@ -192703,10 +192835,18 @@ index d126c6f8..f108e098 100644
  
          <MoreConfigCollapse>
 diff --git a/dashboard/src/pages/Experts/components/EditAgentDrawer.tsx b/dashboard/src/pages/Experts/components/EditAgentDrawer.tsx
-index 25efddd5..fb466e88 100644
+index 25efddd5..4f9d9f55 100644
 --- a/dashboard/src/pages/Experts/components/EditAgentDrawer.tsx
 +++ b/dashboard/src/pages/Experts/components/EditAgentDrawer.tsx
-@@ -103,7 +103,10 @@ import {
+@@ -12,6 +12,7 @@ import {
+   Form,
+   Input,
+   Modal,
++  Radio,
+   Select,
+   Spin,
+   Switch,
+@@ -103,7 +104,10 @@ import {
  import AgentBackendFields from "./AgentBackendFields";
  import ManagedRunnerPicker from "./ManagedRunnerPicker";
  import RootDirSelect from "./RootDirSelect";
@@ -192718,7 +192858,7 @@ index 25efddd5..fb466e88 100644
  import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
  import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
  import SkillCatalogDrawer from "./SkillCatalogDrawer";
-@@ -251,6 +254,7 @@ function EditAgentDrawerBody({
+@@ -251,6 +255,7 @@ function EditAgentDrawerBody({
    onSavingChange,
  }: EditAgentDrawerBodyProps) {
    const { t, i18n } = useTranslation();
@@ -192726,9 +192866,28 @@ index 25efddd5..fb466e88 100644
    const { modal, message } = App.useApp();
    const { refresh } = useAgent();
    const skillDisplayName = useSkillDisplayName();
-@@ -394,9 +398,12 @@ function EditAgentDrawerBody({
+@@ -285,6 +290,11 @@ function EditAgentDrawerBody({
+     { id: string; name: string }[]
+   >([]);
+   const [skillPackagesLoading, setSkillPackagesLoading] = useState(false);
++  // 与新建抽屉一致的「可选技能 / 可选技能包」切换。编辑态安全性：切换只改变
++  // 表单焦点，不清空已挂载的技能包（新建态的互斥清空在这里等于数据丢失）。
++  const [skillPresetMode, setSkillPresetMode] = useState<
++    "skills" | "packages"
++  >("skills");
+   const [colorPalette, setColorPalette] = useState<string>(
+     () => parseStoredColor(agent.color) ?? DEFAULT_PALETTE,
+   );
+@@ -393,10 +403,19 @@ function EditAgentDrawerBody({
+             ? ag.skill_package_ids
              : [],
          });
++        // 已挂载技能包的专家默认打开「可选技能包」页签。
++        setSkillPresetMode(
++          Array.isArray(ag.skill_package_ids) && ag.skill_package_ids.length > 0
++            ? "packages"
++            : "skills",
++        );
          const nextVisibility: ResourceVisibilityMode =
 -          ag.visibility === "groups" ||
 -          ag.visibility === "all" ||
@@ -192742,7 +192901,7 @@ index 25efddd5..fb466e88 100644
              ? ag.visibility
              : ag.is_shared
              ? "all"
-@@ -1148,6 +1155,7 @@ function EditAgentDrawerBody({
+@@ -1148,6 +1167,7 @@ function EditAgentDrawerBody({
                )}
                <ResourceVisibilityFormItem
                  allowOwner
@@ -192750,6 +192909,84 @@ index 25efddd5..fb466e88 100644
                  visibility={expertVisibility}
                  groupIds={expertGroupIds}
                  extra={t("experts.visibilityHint")}
+@@ -1158,29 +1178,55 @@ function EditAgentDrawerBody({
+                   );
+                 }}
+               />
+-              <Form.Item
+-                name="skill_package_ids"
+-                label={t("experts.skillPackagesLabel")}
+-                extra={
+-                  agent.kind === "managed"
+-                    ? t("experts.managedSkillPackagesHint")
+-                    : skillPackagesSupported
+-                    ? t("experts.skillPackagesHint")
+-                    : t("experts.skillPackagesUnsupportedHint")
+-                }
+-              >
+-                <Select
+-                  mode="multiple"
+-                  allowClear
+-                  disabled={agent.kind !== "managed" && !skillPackagesSupported}
+-                  loading={skillPackagesLoading}
+-                  options={skillPackages.map((pack) => ({
+-                    value: pack.id,
+-                    label: pack.name,
+-                  }))}
+-                  placeholder={t("experts.skillPackagesPlaceholder")}
+-                />
++              {/* 与新建抽屉一致：可选技能 / 可选技能包 单选切换。
++                  编辑态差异：切到技能侧不清空已挂载的技能包（保存才生效），
++                  且创建后技能的安装/移除在「个性化 → 技能」中管理。 */}
++              <Form.Item>
++                <Radio.Group
++                  value={skillPresetMode}
++                  onChange={(event) => {
++                    setSkillPresetMode(event.target.value as "skills" | "packages");
++                  }}
++                >
++                  <Radio.Button value="skills">
++                    {t("experts.presetModeSkills")}
++                  </Radio.Button>
++                  <Radio.Button value="packages">
++                    {t("experts.presetModePackages")}
++                  </Radio.Button>
++                </Radio.Group>
+               </Form.Item>
++              {skillPresetMode === "skills" ? (
++                <div>
++                  <p style={{ fontSize: 12, lineHeight: 1.5, color: "var(--fn-text-tertiary)", margin: "0 0 8px" }}>
++                    {t("experts.skillsManagedInPersonalization")}
++                  </p>
++                </div>
++              ) : (
++                <Form.Item
++                  name="skill_package_ids"
++                  label={t("experts.skillPackagesLabel")}
++                  extra={
++                    agent.kind === "managed"
++                      ? t("experts.managedSkillPackagesHint")
++                      : skillPackagesSupported
++                      ? t("experts.skillPackagesHint")
++                      : t("experts.skillPackagesUnsupportedHint")
++                  }
++                >
++                  <Select
++                    mode="multiple"
++                    allowClear
++                    disabled={agent.kind !== "managed" && !skillPackagesSupported}
++                    loading={skillPackagesLoading}
++                    options={skillPackages.map((pack) => ({
++                      value: pack.id,
++                      label: pack.name,
++                    }))}
++                    placeholder={t("experts.skillPackagesPlaceholder")}
++                  />
++                </Form.Item>
++              )}
+               <ExpertComposerDefaultsFields agentId={agent.agent_id} />
+             </Form>
+           </div>
 diff --git a/dashboard/src/pages/Experts/components/ManagedDrawer.tsx b/dashboard/src/pages/Experts/components/ManagedDrawer.tsx
 index c3fd80ec..d905191c 100644
 --- a/dashboard/src/pages/Experts/components/ManagedDrawer.tsx
@@ -203294,10 +203531,10 @@ index 00000000..747100d0
 +> 《代码结构说明-1202》,逐条改动见《修改记录-1202》。
 diff --git "a/docs/\344\277\256\346\224\271\350\256\260\345\275\225-1202.md" "b/docs/\344\277\256\346\224\271\350\256\260\345\275\225-1202.md"
 new file mode 100644
-index 00000000..382318dd
+index 00000000..e6fd42ce
 --- /dev/null
 +++ "b/docs/\344\277\256\346\224\271\350\256\260\345\275\225-1202.md"
-@@ -0,0 +1,523 @@
+@@ -0,0 +1,548 @@
 +# 青山政务智能体平台 — 修改记录
 +
 +> 版本:`qingshan-pre-finish` 前置整理版(2026-12-02)
@@ -203821,6 +204058,31 @@ index 00000000..382318dd
 +**验证**：受影响后端测试 68 过 13 跳（filesystem_api / default_agent / host_dirs /
 +role_permission_sync / local_skill_market / skills_hub）；前端相关 vitest 16 过、
 +`tsc -b` 与 `vite build` 全通过；`kb-modify.patch` 按基线 `87999e0c` 重生成。
++
++
++### 12.15 三角色创建模型 / 管理身份防漂移 / 聊天搜索仅会话 / 编辑抽屉技能切换（12-07）
++
++§12.14 之后的第二轮团队反馈修复：部门管理员在新建用户表单必然 403（提交体里没有
++role 字段）、test-user 被「角色权限同步」静默升为部门管理员、聊天搜索连专家名一起
++命中导致结果发散、编辑专家抽屉的技能区与新建不一致。另按产品确认固化三角色创建
++规则：管理员只创建管理员/部门管理员，部门管理员只创建本部门成员。每条附修改理由。
++
++| 位置 | 内容与理由 |
++|------|-----------|
++| `dashboard/src/pages/Admin/Users/UsersListPanel.tsx` | 创建抽屉重构为三角色模型：管理员新增「账号类型」选择（管理员/部门管理员），选部门管理员时部门下拉 `departmentsOnly` 只列自建部门；部门管理员的部门下拉锁死为所在部门并绑定 `name="role"`；内置「用户」角色从所有下拉移除。**理由**：①后端禁止创建/改派 `user` 角色（400），旧表单却把该角色提供给所有身份，选中必 403「没有权限」；②部门管理员分支的部门展示未绑定表单字段，提交体里没有 `role`——openCreate 的 `setFieldsValue` 发生在 `destroyOnHidden` 抽屉挂载之前，被 `initialValues`（role:"user"）覆盖丢弃，实测请求体无 role 字段（test2 创建 wstest001/002 全部 403）；改为 pendingRef + 抽屉挂载后 effect 设值 |
++| `src/octop/api/routers/users.py` | `patch_user` 对**所有角色**禁止停用自己（原先只拦部门管理员）。**理由**：服务启动只加载 enabled 用户，管理员停用自己后所有请求 403 且界面上无人能恢复（lq123 实测踩中），批量入口原有拦截、单用户入口漏了 |
++| `src/octop/infra/users/manager.py` + `src/octop/infra/users/permissions.py` | `USER_MANAGEMENT_PERMISSIONS`（users/user_roles/user_groups）提升为共享常量；`apply_role_permissions` 同步语义收紧为「管理类键不随模板漂移」：模板更新只下推业务权限，成员已持有的管理键保留、未持有的永不获得。**理由**：§12.14 的整表覆写会把模板里的 `users` 一并推给成员——教务处模板自带 `users`，同步后 test-user 被静默从部门成员升为部门管理员；管理身份应由创建/显式编辑决定，不能被模板批量改写 |
++| `src/octop/api/routers/users.py`（创建/改派 `user` 角色的 400 限制保持上游原语义，此前一度放开又回滚）| **理由**：产品确认三角色规则——管理员只创建管理员/部门管理员，部门管理员只创建本部门成员；普通成员由部门管理员在其部门内创建。前端已不再提供该选项，限制仅作为 API 层兜底 |
++| `dashboard/src/pages/Chat/components/MinimalAgentSessionNav.tsx` + `SessionList.tsx` | 跨专家搜索收窄为**仅会话标题**（移除专家名命中即展示其全部会话的分支）；搜索期间专家下拉的值切为 `null`，触发器显示「请选择专家」，清空搜索恢复已选专家；搜索框占位文案改「搜索会话」。**理由**：专家名命中会把该专家全部会话灌进结果，与「搜索会话」意图发散；结果分组里已带专家名与计数，选择专家应走选择框而非搜索框 |
++| `dashboard/src/pages/Experts/components/EditAgentDrawer.tsx` + `dashboard/src/locales/{zh,en}.json` | 编辑抽屉技能区对齐新建页：新增「可选技能 / 可选技能包」单选，初始模式随已挂载技能包；技能包侧保持可编辑（PATCH 链路不变），技能侧展示引导「创建后技能在个性化 → 技能中安装与管理」。**理由**：两处技能选择交互不统一；编辑态刻意不复刻新建的互斥清空（切换页签清空已挂载包=数据丢失），且 PATCH `/agents` 不支持 `copy_skills`（复制技能仅创建流程支持），技能的安装/移除本就归属个性化页 |
++| `tests/integration/test_user_permission_matrix.py` + `test_user_roles_api.py` + `tests/unit/users/test_role_permission_sync.py` | 断言随新语义更新：管理员创建 `user` 角色 400 保留；角色权限更新后成员快照=业务权限随模板+管理键保留；新增「模板不得授予/剥夺管理键」单测、「管理员禁止停用自己」集成用例；两布局搜索测试改为仅会话标题语义 + 选择框切换断言。**理由**：把本轮确认的三角色规则与防漂移语义钉进回归网 |
++
++**验证**：后端用户域测试 43 过（users_api / user_permission_matrix / user_roles_api /
++invites_api），用户单元 32 过（含角色同步 4 例与自停用拦截）；前端两布局搜索 vitest
++8 过、用户管理页 12 过；`tsc -b` 与 `vite build` 全通过；浏览器端到端实测——test2
++创建 wstest002 返回 201（请求体含 `role:"jwc"`）、rail 搜索「问候」时选择框显示
++「请选择专家」且按专家分组命中「首次问候」、编辑抽屉单选切换与两种模式渲染正确。
++`kb-modify.patch` 按基线 `87999e0c` 重生成。
 diff --git "a/docs/\350\257\204\344\274\260.md" "b/docs/\350\257\204\344\274\260.md"
 new file mode 100644
 index 00000000..87b2b837
@@ -207004,14 +207266,21 @@ index 61738b73..976dfbd7 100644
          actor=actor.username,
          action="user_role.update",
 diff --git a/src/octop/api/routers/users.py b/src/octop/api/routers/users.py
-index eddca699..37433489 100644
+index eddca699..ca92efa9 100644
 --- a/src/octop/api/routers/users.py
 +++ b/src/octop/api/routers/users.py
-@@ -282,6 +282,39 @@ def _can_manage_users(row: Any) -> bool:
+@@ -15,6 +15,7 @@ from octop.infra.auth.mfa import MfaService
+ from octop.infra.errors import ErrorCode, OctopError
+ from octop.infra.users.identity import Role, User
+ from octop.infra.users.permissions import (
++    USER_MANAGEMENT_PERMISSIONS,
+     PERMISSIONS,
+     expand_permission_grants,
+ )
+@@ -282,6 +283,38 @@ def _can_manage_users(row: Any) -> bool:
      return "users" in (getattr(row, "permissions", None) or [])
  
  
-+USER_MANAGEMENT_PERMISSIONS = frozenset({"users", "user_roles", "user_groups"})
 +
 +
 +def _is_department_manager(actor: Any) -> bool:
@@ -207153,7 +207422,7 @@ index eddca699..37433489 100644
      return _row_to_dict(
          row,
          server.services.user_policy_repo.list_for_user(row.id),
-@@ -566,6 +639,16 @@ async def patch_user(
+@@ -566,6 +639,20 @@ async def patch_user(
      row = server.user_manager.get_row(user_id)
      if row is None:
          raise OctopError(ErrorCode.NOT_FOUND, "user not found")
@@ -207167,10 +207436,14 @@ index eddca699..37433489 100644
 +            )
 +        if user_id == actor.id:
 +            raise OctopError(ErrorCode.FORBIDDEN, "cannot disable yourself")
++    elif body.disabled is True and user_id == actor.id:
++        # 管理员同样禁止停用自己：boot 只加载 enabled 用户，停用自己后所有
++        # 请求 403，且界面上没有任何管理员能再恢复。
++        raise OctopError(ErrorCode.FORBIDDEN, "cannot disable yourself")
      if body.permissions is not None:
          _assert_can_assign(actor, body.permissions)
          # An administrator account keeps full access. The form stores that as
-@@ -586,6 +669,13 @@ async def patch_user(
+@@ -586,6 +673,13 @@ async def patch_user(
          )
          if user_id == actor.id and role_id != Role.ADMIN:
              raise OctopError(ErrorCode.FORBIDDEN, "cannot demote yourself")
@@ -207184,7 +207457,7 @@ index eddca699..37433489 100644
          _require_admin_to_grant_admin(actor, role_id)
          await server.user_manager.set_role(row.username, role_id)
          if "role_name" not in body.model_fields_set:
-@@ -632,13 +722,14 @@ async def patch_user(
+@@ -632,13 +726,14 @@ async def patch_user(
  @router.post("/{user_id}/unlock-login", status_code=204, summary="Clear login lockout")
  async def unlock_user_login(
      user_id: int,
@@ -207200,7 +207473,7 @@ index eddca699..37433489 100644
      await server.user_manager.unlock_login(row.username)
  
  
-@@ -649,6 +740,8 @@ async def admin_reset_mfa(
+@@ -649,6 +744,8 @@ async def admin_reset_mfa(
      server: Any = Depends(get_server),
  ) -> Response:
      """Clear TOTP, passkeys, and recovery codes for ``user_id``; bump their mfa_version."""
@@ -207209,7 +207482,7 @@ index eddca699..37433489 100644
      row = server.user_manager.get_row(user_id)
      if row is None:
          raise OctopError(ErrorCode.NOT_FOUND, "user not found")
-@@ -660,12 +753,13 @@ async def admin_reset_mfa(
+@@ -660,12 +757,13 @@ async def admin_reset_mfa(
  async def reset_password(
      user_id: int,
      body: ResetPasswordBody,
@@ -207224,7 +207497,7 @@ index eddca699..37433489 100644
      await server.user_manager.reset_password(row.username, body.new_password)
  
  
-@@ -675,6 +769,8 @@ async def delete_user(
+@@ -675,6 +773,8 @@ async def delete_user(
      actor: Any = Depends(require_permission("users")),
      server: Any = Depends(get_server),
  ) -> None:
@@ -207233,7 +207506,7 @@ index eddca699..37433489 100644
      if user_id == actor.id:
          raise OctopError(ErrorCode.FORBIDDEN, "cannot delete yourself")
      row = server.user_manager.get_row(user_id)
-@@ -688,9 +784,11 @@ async def delete_user(
+@@ -688,9 +788,11 @@ async def delete_user(
  async def upload_user_avatar(
      user_id: int,
      file: UploadFile = File(...),  # noqa: B008
@@ -207246,7 +207519,7 @@ index eddca699..37433489 100644
      if server.user_manager.get_row(user_id) is None:
          raise OctopError(ErrorCode.NOT_FOUND, "user not found")
      from octop.infra.users.profile_avatar import write_profile_avatar
-@@ -720,9 +818,11 @@ async def get_user_avatar(
+@@ -720,9 +822,11 @@ async def get_user_avatar(
  @router.delete("/{user_id}/avatar", status_code=204)
  async def delete_user_avatar(
      user_id: int,
@@ -264257,32 +264530,10 @@ index 00000000..b2bffa76
 +                (skill_id,),
 +            )
 diff --git a/src/octop/infra/db/repos/users.py b/src/octop/infra/db/repos/users.py
-index bb4ab896..5434548f 100644
+index bb4ab896..0c6bef42 100644
 --- a/src/octop/infra/db/repos/users.py
 +++ b/src/octop/infra/db/repos/users.py
-@@ -375,6 +375,21 @@ class UserRepo:
-                 (payload, user_id),
-             )
- 
-+    def set_permissions_for_role(self, role: str, permissions: builtins.list[str]) -> int:
-+        """Overwrite the permission snapshot of every user holding ``role``.
-+
-+        User rows carry their own permission copy (written at invite time from
-+        the role template), so a role-template update must push back onto its
-+        members or they keep serving stale grants.
-+        """
-+        payload = json.dumps(permissions, ensure_ascii=False)
-+        with self._db.transaction() as conn:
-+            cur = conn.execute(
-+                "UPDATE users SET permissions = ? WHERE role = ?",
-+                (payload, role),
-+            )
-+            return cur.rowcount
-+
-     def delete(self, user_id: int) -> None:
-         with self._db.transaction() as conn:
-             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
-@@ -389,6 +404,11 @@ class UserRepo:
+@@ -389,6 +389,11 @@ class UserRepo:
                  conn.execute("SELECT COUNT(*) FROM users WHERE role = ?", (role,)).fetchone()[0]
              )
  
@@ -471082,10 +471333,10 @@ index db66e65c..40cff4fd 100644
      "parse_skillhub_package",
      "search_skillhub",
 diff --git a/src/octop/infra/users/manager.py b/src/octop/infra/users/manager.py
-index 4346c883..e9e3b95e 100644
+index 4346c883..e1db9694 100644
 --- a/src/octop/infra/users/manager.py
 +++ b/src/octop/infra/users/manager.py
-@@ -582,6 +582,21 @@ class UserManager:
+@@ -582,6 +582,40 @@ class UserManager:
              payload=",".join(keys),
          )
  
@@ -471096,18 +471347,37 @@ index 4346c883..e9e3b95e 100644
 +        role template), so updating the role alone would leave existing
 +        members on stale grants. Refreshes the DB rows and the in-memory
 +        cache; returns the number of users updated.
++
++        Management keys (``users`` / ``user_roles`` / ``user_groups``) never
++        move with the template: a member holding them keeps them (an explicit
++        manager stays one), a member without them never gains them (a template
++        that carries ``users`` must not silently promote every member). They
++        change only when the account is created or explicitly edited.
 +        """
-+        changed = self._services.user_repo.set_permissions_for_role(role_id, permissions)
++        from octop.infra.users.permissions import (  # noqa: PLC0415
++            USER_MANAGEMENT_PERMISSIONS,
++        )
++
++        template_business = [k for k in permissions if k not in USER_MANAGEMENT_PERMISSIONS]
++        repo = self._services.user_repo
 +        async with self._lock:
 +            for current in self._users.values():
-+                if current.role == role_id:
-+                    current.permissions = list(permissions)
-+        return changed
++                if current.role != role_id:
++                    continue
++                kept_mgmt = [
++                    k
++                    for k in (current.permissions or [])
++                    if k in USER_MANAGEMENT_PERMISSIONS
++                ]
++                merged = sorted(set(template_business) | set(kept_mgmt))
++                repo.set_permissions(current.id, merged)
++                current.permissions = merged
++        return sum(1 for u in self._users.values() if u.role == role_id)
 +
      async def set_resource_policy(
          self,
          username: str,
-@@ -672,10 +687,13 @@ class UserManager:
+@@ -672,10 +706,13 @@ class UserManager:
          from octop.infra.users.role_groups import sync_user_membership
  
          sync_user_membership(self._services.repos, user_id=row.id, role_id=role_id)
@@ -471121,7 +471391,7 @@ index 4346c883..e9e3b95e 100644
          self._services.audit_repo.write(
              actor=ACTOR_ADMIN,
              action="user.set_role",
-@@ -683,6 +701,16 @@ class UserManager:
+@@ -683,6 +720,16 @@ class UserManager:
              payload=role_id,
          )
  
@@ -471138,7 +471408,7 @@ index 4346c883..e9e3b95e 100644
      async def set_display_name(self, username: str, display_name: str | None) -> None:
          row = self._services.user_repo.get_by_username(username)
          if row is None:
-@@ -810,13 +838,14 @@ class UserManager:
+@@ -810,13 +857,14 @@ class UserManager:
          )
  
      async def remove(self, username: str, *, agent_manager: Any | None = None) -> None:
@@ -471155,7 +471425,7 @@ index 4346c883..e9e3b95e 100644
          is removed. Without it (CLI), only the on-disk store is cleaned.
          """
          row = self._services.user_repo.get_by_username(username)
-@@ -837,7 +866,7 @@ class UserManager:
+@@ -837,7 +885,7 @@ class UserManager:
          await asyncio.to_thread(self._remove_paths, workspaces)
          async with self._lock:
              self._users.pop(username, None)
@@ -471164,7 +471434,7 @@ index 4346c883..e9e3b95e 100644
          self._services.user_repo.delete(row.id)
          self._services.audit_repo.write(actor=ACTOR_ADMIN, action="user.delete", target=username)
  
-@@ -926,8 +955,70 @@ class UserManager:
+@@ -926,8 +974,70 @@ class UserManager:
                      f"could not remove {path}",
                  ) from exc
  
@@ -471237,6 +471507,24 @@ index 4346c883..e9e3b95e 100644
 +        release = getattr(agent_manager, "release_user_memory", None)
 +        if callable(release):
 +            release(user_id)
+diff --git a/src/octop/infra/users/permissions.py b/src/octop/infra/users/permissions.py
+index e8be123d..ebbc3c4b 100644
+--- a/src/octop/infra/users/permissions.py
++++ b/src/octop/infra/users/permissions.py
+@@ -543,6 +543,13 @@ def validate_permission_keys(keys: list[str]) -> list[str]:
+     return expand_permission_grants(keys)
+ 
+ 
++#: Permissions that make an account a "manager" rather than a plain member.
++#: Role-template updates must never grant or revoke these on existing members:
++#: a member would be silently promoted to department manager (and vice versa).
++#: They are decided once, when the account is created or explicitly edited.
++USER_MANAGEMENT_PERMISSIONS = frozenset({"users", "user_roles", "user_groups"})
++
++
+ def effective_permissions(user: PermissionUser) -> list[str]:
+     """Permissions to expose on ``/auth/me`` / login (admin gets the picker catalog)."""
+     if user.is_admin:
 diff --git a/src/octop/infra/users/resource_policy.py b/src/octop/infra/users/resource_policy.py
 index 634780c3..832f623b 100644
 --- a/src/octop/infra/users/resource_policy.py
@@ -472869,10 +473157,10 @@ index 53c4deea..cda7e414 100644
 +    assert "Brand Guardian" in r_file.json()["content"]
 diff --git a/tests/integration/test_user_permission_matrix.py b/tests/integration/test_user_permission_matrix.py
 new file mode 100644
-index 00000000..f0e5458e
+index 00000000..8de5b9e5
 --- /dev/null
 +++ b/tests/integration/test_user_permission_matrix.py
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,314 @@
 +"""部门管理员权限矩阵：创建矩阵、部门范围与操作收口。
 +
 +方案口径：
@@ -473175,8 +473463,20 @@ index 00000000..f0e5458e
 +    # GET 被 /{user_id}(int) 遮蔽为 422。两者都不再返回任何邀请数据。
 +    assert (await c.post("/api/users/invites", headers=auth, json={"note": "x"})).status_code == 405
 +    assert (await c.get("/api/users/invites", headers=auth)).status_code == 422
++
++
++async def test_admin_cannot_disable_self(env):
++    """管理员停用自己会让 boot 拒绝加载自己，此后无人能从界面恢复 — 必须拒绝。"""
++    c, _srv, auth = env
++    me = await c.get("/api/auth/me", headers=auth)
++    assert me.status_code == 200, me.text
++    uid = me.json()["id"]
++    r = await c.patch(f"/api/users/{uid}", headers=auth, json={"disabled": True})
++    assert r.status_code == 403
++    me_after = await c.get("/api/auth/me", headers=auth)
++    assert me_after.status_code == 200
 diff --git a/tests/integration/test_user_roles_api.py b/tests/integration/test_user_roles_api.py
-index 2be15041..fa25d185 100644
+index 2be15041..3674b99b 100644
 --- a/tests/integration/test_user_roles_api.py
 +++ b/tests/integration/test_user_roles_api.py
 @@ -2,7 +2,7 @@
@@ -473202,9 +473502,9 @@ index 2be15041..fa25d185 100644
      kept = await c.get(f"/api/users/{uid}", headers=auth)
      assert kept.json()["role_name"] == "分析师"
 -    assert kept.json()["permissions"] == ["browser"]
-+    # 角色改名不回写用户名显示，策略保持创建时的快照；但权限更新会同步到
-+    # 已有成员的快照（否则新增模块权限对老用户永远不生效，见工作区修复）。
-+    assert kept.json()["permissions"] == ["desktop"]
++    # 角色改名不回写用户名显示，策略保持创建时的快照；业务权限随模板更新，
++    # 管理类权限（users，创建部门管理员时强制注入）保留不被剥夺。
++    assert kept.json()["permissions"] == ["desktop", "users"]
      assert kept.json()["token_quota"] == 1000
  
      # Still assigned — delete must be refused.
@@ -479896,10 +480196,10 @@ index f4d3675e..f7c1a71b 100644
      _role(repos, "jwc", "教务处")
 diff --git a/tests/unit/users/test_role_permission_sync.py b/tests/unit/users/test_role_permission_sync.py
 new file mode 100644
-index 00000000..c218a5fe
+index 00000000..015f8772
 --- /dev/null
 +++ b/tests/unit/users/test_role_permission_sync.py
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,163 @@
 +"""Role-template permission changes must reach member users' snapshots.
 +
 +User rows carry their own ``permissions`` copy (written at invite time from
@@ -479993,6 +480293,46 @@ index 00000000..c218a5fe
 +    bob = manager.get_by_id(bob_id)
 +    assert ada is not None and ada.permissions == ["experts", "tasks"]
 +    assert bob is not None and bob.permissions == ["experts"]
++
++
++async def test_apply_role_permissions_never_moves_management_keys(
++    repos: RepoBundle,
++) -> None:
++    """Template updates must not promote members (or demote managers).
++
++    A role template that carries ``users`` makes every member created from it
++    a department manager only if the grant was explicit. When the template is
++    later updated, business permissions flow to members but the management
++    keys stay exactly as each member holds them.
++    """
++    _role(repos, "jwc", ["experts", "users", "user_groups"])
++    mgr_id = repos.user_repo.create(username="manager", role="jwc")
++    member_id = repos.user_repo.create(username="member", role="jwc")
++    # 创建时即确定管理身份：manager 持有 users，member 没有（邀请/创建流程会剥离）。
++    repos.user_repo.set_permissions(mgr_id, ["experts", "users", "user_groups"])
++    repos.user_repo.set_permissions(member_id, ["experts"])
++    manager = UserManager(_services(repos))
++    await manager.boot()
++
++    changed = await manager.apply_role_permissions(
++        "jwc",
++        ["experts", "knowledge_bases", "users", "user_groups"],
++    )
++
++    assert changed == 2
++    mgr = manager.get_by_id(mgr_id)
++    member = manager.get_by_id(member_id)
++    assert mgr is not None and sorted(mgr.permissions) == [
++        "experts",
++        "knowledge_bases",
++        "user_groups",
++        "users",
++    ]
++    # 成员没有因模板携带 users 而被静默升为部门管理员。
++    assert member is not None and sorted(member.permissions) == [
++        "experts",
++        "knowledge_bases",
++    ]
 +
 +
 +async def test_set_role_rebinds_snapshot_to_target_role(
