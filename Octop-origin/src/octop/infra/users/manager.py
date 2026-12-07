@@ -582,6 +582,21 @@ class UserManager:
             payload=",".join(keys),
         )
 
+    async def apply_role_permissions(self, role_id: str, permissions: builtins.list[str]) -> int:
+        """Push a role's permission template onto every member's snapshot.
+
+        Users hold their own permission copy (written at invite time from the
+        role template), so updating the role alone would leave existing
+        members on stale grants. Refreshes the DB rows and the in-memory
+        cache; returns the number of users updated.
+        """
+        changed = self._services.user_repo.set_permissions_for_role(role_id, permissions)
+        async with self._lock:
+            for current in self._users.values():
+                if current.role == role_id:
+                    current.permissions = list(permissions)
+        return changed
+
     async def set_resource_policy(
         self,
         username: str,
@@ -672,16 +687,29 @@ class UserManager:
         from octop.infra.users.role_groups import sync_user_membership
 
         sync_user_membership(self._services.repos, user_id=row.id, role_id=role_id)
+        keys = self._role_permission_keys(role_id)
+        self._services.user_repo.set_permissions(row.id, keys)
         async with self._lock:
             current = self._users.get(username)
             if current is not None:
                 current.role = role_id
+                current.permissions = list(keys)
         self._services.audit_repo.write(
             actor=ACTOR_ADMIN,
             action="user.set_role",
             target=username,
             payload=role_id,
         )
+
+    def _role_permission_keys(self, role_id: str) -> builtins.list[str]:
+        """The role template's permission keys, as stored on member snapshots."""
+        from octop.infra.db.repos.user_roles import UserRoleRepo  # noqa: PLC0415
+        from octop.infra.users.permissions import PERMISSIONS  # noqa: PLC0415
+
+        role_row = UserRoleRepo(self._services.repos.db).get(role_id)
+        if role_row is None:
+            return []
+        return [key for key in role_row.permissions if key in PERMISSIONS]
 
     async def set_display_name(self, username: str, display_name: str | None) -> None:
         row = self._services.user_repo.get_by_username(username)

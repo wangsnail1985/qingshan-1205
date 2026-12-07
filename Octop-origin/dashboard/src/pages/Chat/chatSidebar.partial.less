@@ -130,6 +130,47 @@
   padding: 0 0 12px;
 }
 
+/* Cross-expert search result groups ("搜索专家或会话"). */
+.sessionSearchGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.sessionSearchGroupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px 2px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--fn-text-secondary);
+
+  &:hover .sessionSearchGroupName {
+    color: var(--fn-color-brand);
+  }
+}
+
+.sessionSearchGroupName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessionSearchGroupCount {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fn-text-tertiary);
+}
+
 .sessionItem {
   display: flex;
   align-items: center;

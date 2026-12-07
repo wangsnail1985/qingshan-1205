@@ -101,9 +101,10 @@ async def test_filesystem_defaults_for_admin(
     tmp_path: Path,
 ) -> None:
     from octop.infra.agents.workspace.dir import default_workspace_parent_dir
+    from octop.infra.agents.workspace.dir import default_workspace_parent_dir
     from octop.infra.utils.host_dirs import (
         host_browse_roots,
-        host_fs_tree_root,
+        host_drive_root_for,
         host_jail_enforced,
     )
 
@@ -117,8 +118,9 @@ async def test_filesystem_defaults_for_admin(
     assert r.status_code == 200, r.text
     body = r.json()
 
-    assert body["default_root_dir"] == host_fs_tree_root()
-    assert body["tree_root"] == host_fs_tree_root()
+    expected_root = host_drive_root_for(default_workspace_parent_dir())
+    assert body["default_root_dir"] == expected_root
+    assert body["tree_root"] == expected_root
     assert body["browse_roots"] == host_browse_roots()
     assert body["default_workspace_dir"] == default_workspace_parent_dir()
     assert body["jail_enforced"] == host_jail_enforced()
@@ -172,7 +174,8 @@ async def test_filesystem_defaults_in_container(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    from octop.infra.utils.host_dirs import host_fs_tree_root
+    from octop.infra.agents.workspace.dir import default_workspace_parent_dir
+    from octop.infra.utils.host_dirs import host_drive_root_for
 
     client, auth = env_admin_client
     home = tmp_path / "os_home"
@@ -183,8 +186,9 @@ async def test_filesystem_defaults_in_container(
     r = await client.get("/api/filesystem/defaults", headers=auth)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["default_root_dir"] == host_fs_tree_root()
-    assert body["tree_root"] == host_fs_tree_root()
+    expected_root = host_drive_root_for(default_workspace_parent_dir())
+    assert body["default_root_dir"] == expected_root
+    assert body["tree_root"] == expected_root
     assert body["in_container"] is True
     assert "home" not in body
     assert "allow_outside_home" not in body
@@ -196,7 +200,8 @@ async def test_non_admin_can_list_outside_home(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    from octop.infra.utils.host_dirs import host_fs_tree_root
+    from octop.infra.agents.workspace.dir import default_workspace_parent_dir
+    from octop.infra.utils.host_dirs import host_drive_root_for
     from tests.support.auth import create_user
 
     client, _srv, admin_auth = env
@@ -212,8 +217,9 @@ async def test_non_admin_can_list_outside_home(
     defaults = await client.get("/api/filesystem/defaults", headers=user_auth)
     assert defaults.status_code == 200, defaults.text
     body = defaults.json()
-    assert body["default_root_dir"] == host_fs_tree_root()
-    assert body["tree_root"] == host_fs_tree_root()
+    expected_root = host_drive_root_for(default_workspace_parent_dir())
+    assert body["default_root_dir"] == expected_root
+    assert body["tree_root"] == expected_root
     assert body["in_container"] is False
     assert "home" not in body
     assert "allow_outside_home" not in body

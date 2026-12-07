@@ -36,7 +36,7 @@ from octop.infra.utils.docker_env import docker_status, ensure_docker
 from octop.infra.utils.host_dirs import (
     assert_safe_host_path,
     host_browse_roots,
-    host_fs_tree_root,
+    host_drive_root_for,
     host_jail_enforced,
     host_path_text,
     list_host_subdirs,
@@ -107,7 +107,10 @@ async def filesystem_defaults(
             "jail_enforced": host_jail_enforced(),
             "in_container": in_container,
         }
-    root = host_fs_tree_root()
+    # Anchor the default storage root to the drive holding {OCTOP_HOME}/agents
+    # (not the home drive): the auto-assigned workspace must stay inside the
+    # root, or the agent's path guard rejects every file tool call.
+    root = host_drive_root_for(workspace_parent)
     return {
         "default_root_dir": root,
         "tree_root": root,

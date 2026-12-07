@@ -72,8 +72,9 @@ async def test_builtin_roles_invite_reads_role_at_redeem(env):
     assert renamed.status_code == 200, renamed.text
     kept = await c.get(f"/api/users/{uid}", headers=auth)
     assert kept.json()["role_name"] == "分析师"
-    # 角色模板重命名不回写已存用户：权限与配额保持创建时的快照。
-    assert kept.json()["permissions"] == ["browser", "users"]
+    # 角色改名不回写用户名显示，策略保持创建时的快照；但权限更新会同步到
+    # 已有成员的快照（否则新增模块权限对老用户永远不生效，见工作区修复）。
+    assert kept.json()["permissions"] == ["desktop"]
     assert kept.json()["token_quota"] == 1000
 
     # Still assigned — delete must be refused.

@@ -17,7 +17,8 @@ from octop.infra.agents.experts.default_agent import (
     materialize_market_expert,
 )
 from octop.infra.errors import OctopError
-from octop.infra.utils.host_dirs import host_fs_tree_root
+from octop.infra.agents.workspace.dir import default_workspace_parent_dir
+from octop.infra.utils.host_dirs import host_drive_root_for
 
 
 def _write_expert(root: Path, expert_id: str) -> None:
@@ -86,7 +87,10 @@ async def test_bootstrap_creates_general_assistant(catalog: ExpertCatalog) -> No
     assert spec.agent_id is None
     assert spec.template_name == DEFAULT_EXPERT_ID
     assert spec.config["backend"] == default_home_local_backend()
-    assert spec.config["backend"]["root_dir"] == host_fs_tree_root()
+    assert (
+        spec.config["backend"]["root_dir"]
+        == host_drive_root_for(default_workspace_parent_dir())
+    )
     assert registry.create.await_args.kwargs["defer_bootstrap"] is True
 
 
@@ -105,7 +109,10 @@ async def test_bootstrap_main_uses_fs_root_backend(catalog: ExpertCatalog) -> No
 
     spec = registry.create.await_args.args[0]
     assert spec.config["backend"] == default_home_local_backend()
-    assert spec.config["backend"]["root_dir"] == host_fs_tree_root()
+    assert (
+        spec.config["backend"]["root_dir"]
+        == host_drive_root_for(default_workspace_parent_dir())
+    )
 
 
 async def test_bootstrap_respects_policy_root_dir(catalog: ExpertCatalog, tmp_path: Path) -> None:

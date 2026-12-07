@@ -18,7 +18,7 @@ from octop.infra.users.resource_policy import (
     POLICY_WORKSPACE_ROOT_DIR,
     effective_workspace_root_dir,
 )
-from octop.infra.utils.host_dirs import host_fs_tree_root
+from octop.infra.utils.host_dirs import host_drive_root_for
 from octop.infra.utils.locale import normalize_locale
 
 logger = logging.getLogger(__name__)
@@ -30,10 +30,18 @@ SETUP_DEFAULT_AGENT_ID = "main"
 def default_home_local_backend(*, root_dir: str | None = None) -> dict[str, Any]:
     """Same local backend as the dashboard create-from-expert default.
 
-    Defaults to host filesystem root; pass *root_dir* when a user
-    ``workspace_root_dir`` policy applies.
+    Defaults to the drive holding ``{OCTOP_HOME}/agents`` — the auto-assigned
+    workspace lives there and must stay inside the storage root (a workspace
+    outside the root trips the agent's path guard on first use). Pass
+    *root_dir* when a user ``workspace_root_dir`` policy applies.
     """
-    resolved = (root_dir or "").strip() or host_fs_tree_root()
+    from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
+        default_workspace_parent_dir,
+    )
+
+    resolved = (root_dir or "").strip() or host_drive_root_for(
+        default_workspace_parent_dir()
+    )
     return {
         "type": "local_shell",
         "root_dir": resolved,

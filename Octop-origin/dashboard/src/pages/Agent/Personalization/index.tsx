@@ -266,8 +266,10 @@ export default function PersonalizationPage() {
           </div>
         ) : activeTab === "memory" &&
           (memoryScope === null ||
-            (memoryScope === "user" && !memoryExpertPane)) ? /* 账号级记忆:记忆跟随用户；作用域未知或当前页签与专家无关时，专家栏留空 */
-        null : (
+            (memoryScope === "user" && !memoryExpertPane)) ? /* 账号级记忆:记忆跟随用户；作用域未知或当前页签与专家无关时，专家栏留空。必须用空片段而非 null——PageShell 用 `??` 回退默认选择器，null 会被当成"未提供" */
+        (
+          <></>
+        ) : (
           /* 其余子页签(插件/通道)同用下拉选择专家 */
           <AgentSelector
             variant="dropdown"

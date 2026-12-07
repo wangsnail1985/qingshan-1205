@@ -406,7 +406,8 @@ async def create_user(
     )
     _require_admin_to_grant_admin(actor, role_id)
     if actor.is_admin:
-        # 管理员只能创建系统管理员（admin 角色）或部门管理员（部门角色 + users 权限）。
+        # 管理员只能创建系统管理员（admin 角色）或部门管理员（部门角色 + users 权限）；
+        # 普通成员由部门管理员在自己部门内创建。
         if role_id == Role.USER:
             raise OctopError(
                 ErrorCode.FORBIDDEN,

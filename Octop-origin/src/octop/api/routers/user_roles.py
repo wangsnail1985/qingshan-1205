@@ -349,6 +349,13 @@ async def patch_user_role(
             role_id=updated.user_role_id,
             role_name=updated.user_role_name,
         )
+    if permissions is not None and server.user_manager is not None:
+        # Member users hold a snapshot of the role template; without this push
+        # they keep serving stale grants (e.g. a newly added module 403s).
+        await server.user_manager.apply_role_permissions(
+            updated.user_role_id,
+            permissions,
+        )
     server.services.audit_repo.write(
         actor=actor.username,
         action="user_role.update",

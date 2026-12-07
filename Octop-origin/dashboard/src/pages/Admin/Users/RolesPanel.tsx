@@ -342,6 +342,8 @@ export default function RolesPanel() {
 
   const editing = editor !== "new" ? editor : null;
   const locked = Boolean(editing?.immutable);
+  // 内置 admin / user 是权限模板，不是部门：部门管理列表只展示自建角色。
+  const visibleRows = useMemo(() => rows.filter((row) => row.deletable), [rows]);
 
   return (
     <>
@@ -394,11 +396,11 @@ export default function RolesPanel() {
           <div className={styles.roleCardLoading}>
             <Spin />
           </div>
-        ) : rows.length === 0 ? (
+        ) : visibleRows.length === 0 ? (
           <Empty description={t("adminUsers.roleEmpty")} />
         ) : (
           <div className={styles.roleCardGrid}>
-            {rows.map((row) => {
+            {visibleRows.map((row) => {
               const limited =
                 Boolean(row.workspace_root_dir) ||
                 row.token_quota != null ||
@@ -491,7 +493,7 @@ export default function RolesPanel() {
           rowKey="user_role_id"
           size="middle"
           loading={loading}
-          dataSource={rows}
+          dataSource={visibleRows}
           pagination={false}
           locale={{
             emptyText: <Empty description={t("adminUsers.roleEmpty")} />,

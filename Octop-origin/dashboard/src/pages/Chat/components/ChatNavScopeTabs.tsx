@@ -78,6 +78,8 @@ export interface ChatNavAgentOption {
   iconUrl?: string | null;
   iconName?: string | null;
   color?: string | null;
+  /** Shared-to-me expert (someone else owns it) — labelled in the menu. */
+  shared?: boolean;
 }
 
 /** Names longer than twelve visible characters collapse to the first twelve + ellipsis.
@@ -139,7 +141,14 @@ export function ChatNavCreateDropdown({
           />
         </span>
       ),
-      label: item.name,
+      label: (
+        <span className={styles.navCreateItemLabel}>
+          {item.name}
+          {item.shared ? (
+            <span className={styles.navCreateItemSharedTag}>共享</span>
+          ) : null}
+        </span>
+      ),
       onClick: () => onSelectItem(item.agentId),
     })),
     ...(items.length > 0 ? [{ type: "divider" as const }] : []),

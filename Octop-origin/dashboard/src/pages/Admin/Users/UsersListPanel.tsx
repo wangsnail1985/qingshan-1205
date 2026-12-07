@@ -239,11 +239,12 @@ function UserRoleField({
     Boolean(diverged) &&
     Boolean(snapshotName) &&
     selectedRole?.user_role_name === snapshotName;
-  const visibleRoles =
-    actorIsAdmin === false
-      ? roles.filter((role) => role.system_role !== "admin")
-      : /* system_role 对自定义角色也是 "user"，只能按内置 id 过滤掉「用户」角色 */
-        roles.filter((role) => role.user_role_id !== "user");
+  const visibleRoles = roles.filter((role) => {
+    // 内置「用户」角色任何人都不能创建/改派（后端 400），下拉一律不出现；
+    // 部门管理员另需排除内置 admin 角色。
+    if (role.user_role_id === "user") return false;
+    return actorIsAdmin === false ? role.system_role !== "admin" : true;
+  });
   const committedId = useRef<string | null>(
     (form.getFieldValue("role") as string | null | undefined) ?? null,
   );
@@ -2426,34 +2427,22 @@ export default function UsersListPanel() {
               },
             },
             {
-              title: t("adminUsers.colEmail"),
-              width: 180,
-              ellipsis: true,
+              title: t("adminUsers.colRoleName"),
+              width: 220,
               render: (_, row) => (
-                <span className={styles.userCellMuted}>
-                  {row.email?.trim() || "—"}
-                </span>
+                <RoleNameMark
+                  row={row}
+                  roles={userRoles}
+                  className={styles.userCellMuted}
+                />
               ),
             },
             {
-              title: t("adminUsers.colAuth"),
+              title: t("adminUsers.colPermissions"),
               width: 120,
-              render: (_, row) => {
-                const parts = [
-                  row.directory
-                    ? t("adminUsers.directoryBadge")
-                    : row.sso_linked
-                    ? t("adminUsers.ssoBadge")
-                    : null,
-                  row.has_password ? t("adminUsers.passwordBadge") : null,
-                  row.mfa_active ? t("adminUsers.mfaBadge") : null,
-                ].filter(Boolean);
-                return (
-                  <span className={styles.userCellMuted}>
-                    {parts.length ? parts.join(" · ") : "—"}
-                  </span>
-                );
-              },
+              render: (_, row) => (
+                <PermissionSummary row={row} permLabelByKey={permLabelByKey} />
+              ),
             },
             {
               title: t("adminUsers.colAgents"),
@@ -2471,24 +2460,6 @@ export default function UsersListPanel() {
                   </button>
                 );
               },
-            },
-            {
-              title: t("adminUsers.colRoleName"),
-              width: 220,
-              render: (_, row) => (
-                <RoleNameMark
-                  row={row}
-                  roles={userRoles}
-                  className={styles.userCellMuted}
-                />
-              ),
-            },
-            {
-              title: t("adminUsers.colPermissions"),
-              width: 120,
-              render: (_, row) => (
-                <PermissionSummary row={row} permLabelByKey={permLabelByKey} />
-              ),
             },
             {
               title: t("common.enabled"),
@@ -2535,6 +2506,36 @@ export default function UsersListPanel() {
                   onUnlock={() => void onUnlockLogin(row)}
                 />
               ),
+            },
+            {
+              title: t("adminUsers.colEmail"),
+              width: 180,
+              ellipsis: true,
+              render: (_, row) => (
+                <span className={styles.userCellMuted}>
+                  {row.email?.trim() || "—"}
+                </span>
+              ),
+            },
+            {
+              title: t("adminUsers.colAuth"),
+              width: 120,
+              render: (_, row) => {
+                const parts = [
+                  row.directory
+                    ? t("adminUsers.directoryBadge")
+                    : row.sso_linked
+                    ? t("adminUsers.ssoBadge")
+                    : null,
+                  row.has_password ? t("adminUsers.passwordBadge") : null,
+                  row.mfa_active ? t("adminUsers.mfaBadge") : null,
+                ].filter(Boolean);
+                return (
+                  <span className={styles.userCellMuted}>
+                    {parts.length ? parts.join(" · ") : "—"}
+                  </span>
+                );
+              },
             },
             {
               title: t("adminUsers.colActions"),

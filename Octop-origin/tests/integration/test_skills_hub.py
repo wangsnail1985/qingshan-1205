@@ -48,7 +48,8 @@ async def test_hub_search_returns_list(
         host: str | None = None,
         timeout: float = 10.0,
     ) -> list[dict[str, Any]]:
-        assert query == "a"
+        # Router default is q="" (browse the whole bundled catalog).
+        assert query == ""
         assert limit == 50
         assert host is None
         assert timeout == 10.0

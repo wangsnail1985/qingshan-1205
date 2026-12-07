@@ -328,6 +328,33 @@ def test_host_fs_tree_root_admin_posix(monkeypatch: pytest.MonkeyPatch) -> None:
     assert host_fs_tree_root() == "/"
 
 
+def test_host_drive_root_for_posix(monkeypatch: pytest.MonkeyPatch) -> None:
+    if os.name != "posix":
+        pytest.skip("POSIX drive root")
+    from octop.infra.utils.host_dirs import host_drive_root_for
+
+    assert host_drive_root_for("/srv/octop-data/agents") == "/"
+    # A path need not exist; realpath still anchors it.
+    assert host_drive_root_for("/nonexistent/octop-home") == "/"
+
+
+def test_host_drive_root_for_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: the storage-root default must follow the workspace drive.
+
+    OCTOP_HOME on ``E:`` with the OS profile on ``C:`` used to default new
+    experts to ``C:/`` — a storage root that excludes their own workspace, so
+    every agent file tool failed the path guard on first use.
+    """
+    if os.name == "posix":
+        pytest.skip("Windows drive root")
+    monkeypatch.setattr("octop.infra.utils.host_dirs.os.name", "nt")
+    from octop.infra.utils.host_dirs import host_drive_root_for
+
+    assert host_drive_root_for("E:/srv/octop-data/agents") == "E:/"
+    assert host_drive_root_for("D:/nonexistent/octop-home") == "D:/"
+    assert host_drive_root_for("C:/Users/x") == "C:/"
+
+
 def test_running_in_container_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
     from octop.infra.utils.host_dirs import running_in_container
 

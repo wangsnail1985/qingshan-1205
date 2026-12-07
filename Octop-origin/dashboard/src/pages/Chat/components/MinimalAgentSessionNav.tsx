@@ -333,24 +333,41 @@ export default function MinimalAgentSessionNav({
     ),
   );
   const navCreate = useChatNavDrawers();
-  /** Owned experts/teams in the active scope — the create dropdown's list. */
-  const ownedScopeAgents = useMemo(
-    () =>
-      agents.filter(
-        (agent) => matchesChatNavScope(agent, navScope) && isOwnedExpert(agent),
-      ),
+  /** Experts/teams in the active scope: owned first, then shared-to-me —
+      the selector lists both (shared ones tagged), with 新建 as the last
+      row. Conversations with a shared expert belong to the speaking user,
+      so picking one here is safe. */
+  const scopeAgents = useMemo(
+    () => agents.filter((agent) => matchesChatNavScope(agent, navScope)),
     [agents, navScope],
   );
-  const ownedScopeItems = useMemo(
-    () =>
-      ownedScopeAgents.map((agent) => ({
+  const ownedScopeAgents = useMemo(
+    () => scopeAgents.filter((agent) => isOwnedExpert(agent)),
+    [scopeAgents],
+  );
+  const sharedScopeAgents = useMemo(
+    () => scopeAgents.filter((agent) => !isOwnedExpert(agent)),
+    [scopeAgents],
+  );
+  const scopeItems = useMemo(
+    () => [
+      ...ownedScopeAgents.map((agent) => ({
         agentId: agent.agent_id,
         name: agent.name,
         iconUrl: agent.icon_url,
         iconName: agent.icon_name,
         color: agent.color,
       })),
-    [ownedScopeAgents],
+      ...sharedScopeAgents.map((agent) => ({
+        agentId: agent.agent_id,
+        name: agent.name,
+        iconUrl: agent.icon_url,
+        iconName: agent.icon_name,
+        color: agent.color,
+        shared: true,
+      })),
+    ],
+    [ownedScopeAgents, sharedScopeAgents],
   );
   const searching = searchQuery.trim().length > 0;
 
@@ -369,10 +386,9 @@ export default function MinimalAgentSessionNav({
   const pickedAgent = useMemo(
     () =>
       pickedAgentId
-        ? ownedScopeAgents.find((agent) => agent.agent_id === pickedAgentId) ??
-          null
+        ? scopeAgents.find((agent) => agent.agent_id === pickedAgentId) ?? null
         : null,
-    [ownedScopeAgents, pickedAgentId],
+    [scopeAgents, pickedAgentId],
   );
   const pickedSessions = useMemo(() => {
     if (!pickedAgent) return [];
@@ -392,6 +408,43 @@ export default function MinimalAgentSessionNav({
     activeAgentId,
     activeSessions,
     searching,
+    searchQuery,
+  ]);
+
+  /** Cross-expert search ("搜索专家或会话"): one group per expert whose name
+      or any session title matches — owned and shared alike. A name-matched
+      expert shows all of its sessions; otherwise only the matching titles. */
+  const searchGroups = useMemo(() => {
+    if (!searching) return [];
+    const groups: {
+      agent: (typeof scopeAgents)[number];
+      shared: boolean;
+      sessions: Session[];
+    }[] = [];
+    for (const agent of [...ownedScopeAgents, ...sharedScopeAgents]) {
+      const preview = byAgent[agent.agent_id] ?? [];
+      const live =
+        agent.agent_id === activeAgentId && activeSessions.length > 0
+          ? activeSessions
+          : null;
+      const source = live && live.length >= preview.length ? live : preview;
+      const nameMatch = matchesNavQuery(agent.name, searchQuery);
+      const sessions = nameMatch
+        ? source
+        : source.filter((session) =>
+            matchesNavQuery(session.name, searchQuery),
+          );
+      if (!nameMatch && sessions.length === 0) continue;
+      groups.push({ agent, shared: !isOwnedExpert(agent), sessions });
+    }
+    return groups;
+  }, [
+    searching,
+    ownedScopeAgents,
+    sharedScopeAgents,
+    byAgent,
+    activeAgentId,
+    activeSessions,
     searchQuery,
   ]);
 
@@ -628,21 +681,84 @@ export default function MinimalAgentSessionNav({
       <div className={styles.sessionCreateRow}>
         <ChatNavCreateDropdown
           scope={navScope}
-          items={ownedScopeItems}
+          items={scopeItems}
           value={pickedAgentId}
           onSelectItem={pickAgent}
           onCreate={() => navCreate.open(navScope)}
         />
       </div>
       {navCreate.drawers}
-      {pickedAgent ? (
+      {searching ? (
+        <div className={styles.minimalAgentSessions}>
+          {searchGroups.length === 0 ? (
+            <div className={styles.minimalAgentEmpty}>
+              {loading
+                ? t("common.loading")
+                : t("chat.noSearchResults", "没有匹配的会话")}
+            </div>
+          ) : (
+            searchGroups.map((group) => (
+              <div
+                key={group.agent.agent_id}
+                className={styles.minimalAgentSearchGroup}
+              >
+                <button
+                  type="button"
+                  className={styles.minimalAgentSearchGroupHeader}
+                  title={group.agent.name}
+                  onClick={() => pickAgent(group.agent.agent_id)}
+                >
+                  <span className={styles.minimalAgentSearchGroupName}>
+                    {group.agent.name}
+                    {group.shared ? (
+                      <span className={styles.minimalAgentSearchGroupTag}>
+                        共享
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className={styles.minimalAgentSearchGroupCount}>
+                    {group.sessions.length}
+                  </span>
+                </button>
+                {group.sessions.map((session) => (
+                  <PreviewSessionRow
+                    key={session.id}
+                    session={session}
+                    isActive={session.id === activeId}
+                    workStatus={resolveSessionWorkStatus(session, liveWorkingIds)}
+                    onSelect={(id) => onSelect(id, group.agent.agent_id)}
+                    onDelete={(id, compact) =>
+                      handleDelete(group.agent.agent_id, id, compact)
+                    }
+                    onRename={(id, name) =>
+                      handleRename(group.agent.agent_id, id, name)
+                    }
+                    onPin={(id, pinned) =>
+                      handlePin(group.agent.agent_id, id, pinned)
+                    }
+                    onContribute={(id, contributed) =>
+                      handleContribute(group.agent.agent_id, id, contributed)
+                    }
+                    shareable={Boolean(group.agent.is_shared)}
+                    onFork={(id) => onFork(id, group.agent.agent_id)}
+                    forkDisabled={
+                      session.id === activeId ? activeForkDisabled : undefined
+                    }
+                    forkDisabledHint={
+                      session.id === activeId ? activeForkDisabledHint : undefined
+                    }
+                  />
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+      ) : pickedAgent ? (
         <div className={styles.minimalAgentSessions}>
           {pickedSessions.length === 0 ? (
             <div className={styles.minimalAgentEmpty}>
               {loading
                 ? t("common.loading")
-                : searching
-                ? t("chat.noSearchResults", "没有匹配的会话")
                 : isAgentChatReady(pickedAgent.state)
                 ? t("chat.noSessionsYet", "直接发消息即可开始对话")
                 : t("chat.agentNotRunningHint")}
@@ -678,7 +794,7 @@ export default function MinimalAgentSessionNav({
               />
             ))
           )}
-          {!searching && hasMoreByAgent[pickedAgent.agent_id] ? (
+          {hasMoreByAgent[pickedAgent.agent_id] ? (
             <button
               type="button"
               className={styles.sessionLoadMore}

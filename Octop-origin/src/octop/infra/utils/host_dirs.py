@@ -49,6 +49,22 @@ def host_fs_tree_root() -> str:
     return host_path_text(Path(host_home_dir().anchor))
 
 
+def host_drive_root_for(path: str | Path) -> str:
+    """Filesystem root that contains *path*.
+
+    ``/`` on POSIX; the path's own drive root (e.g. ``E:/``) on Windows.
+    Used to default a storage root that is guaranteed to contain the default
+    expert workspace under ``{OCTOP_HOME}`` — the home drive
+    (``host_fs_tree_root``) is wrong whenever OCTOP_HOME sits on another
+    drive, and a workspace outside the storage root makes every agent file
+    tool fail the path guard.
+    """
+    if os.name == "posix":
+        return "/"
+    resolved = Path(os.path.realpath(os.path.expanduser(str(path))))
+    return host_path_text(resolved.anchor)
+
+
 def is_host_filesystem_root(root: Any) -> bool:
     """True when *root* is missing or names the whole host filesystem.
 

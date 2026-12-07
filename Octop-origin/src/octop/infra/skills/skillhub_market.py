@@ -99,12 +99,13 @@ def clear_local_cache() -> None:
 
 
 def _haystack(item: dict[str, Any]) -> str:
+    # Name-ish fields and explicit metadata only. summary/description are long
+    # free-form blurbs; substring-matching them makes generic queries (e.g.
+    # 健康) hit unrelated skills that merely mention 体育与健康/关系健康度.
     parts = [
         str(item.get("slug") or ""),
         str(item.get("displayName") or ""),
         str(item.get("name") or ""),
-        str(item.get("summary") or ""),
-        str(item.get("description") or ""),
         " ".join(str(tag) for tag in item.get("tags") or ()),
         str(item.get("category") or ""),
     ]
