@@ -50,7 +50,6 @@ export function parseApiError(error: unknown): ParsedApiError | null {
 const NOT_FOUND_ERROR_CODES = new Set([
   "NOT_FOUND",
   "KNOWLEDGE_NOT_FOUND",
-  "SKILL_PACKAGE_NOT_FOUND",
 ]);
 
 /** True when a failed ``request`` / ``requestBlob`` looks like HTTP 404 / NOT_FOUND. */

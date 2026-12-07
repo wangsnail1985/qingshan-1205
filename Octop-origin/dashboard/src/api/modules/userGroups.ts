@@ -13,7 +13,6 @@ export interface GroupAccessSummary {
   storage: GroupAccessItem[];
   models: GroupAccessItem[];
   plugins: GroupAccessItem[];
-  skill_packages: GroupAccessItem[];
   knowledge_bases: GroupAccessItem[];
   bridges: GroupAccessItem[];
   experts: GroupAccessItem[];

@@ -228,49 +228,6 @@ export function isHostRootDir(rootDir?: string | null): boolean {
 }
 
 /**
- * Mirror of Octop ``_backend_supports_host_skill_packages`` for local UI gates.
- *
- * Host root ``/`` or ``root_dir`` equal to the agent workspace root may mount
- * packages; scoped project roots and non-local backends may not.
- */
-export function supportsHostSkillPackages(options: {
-  backendChoice: string;
-  rootDir?: string | null;
-  workspaceDir?: string | null;
-}): boolean {
-  const choice = options.backendChoice;
-  if (choice !== "local_shell" && choice !== "filesystem") {
-    return false;
-  }
-  if (isHostRootDir(options.rootDir)) {
-    return true;
-  }
-  const root = normalizeRootDir(options.rootDir);
-  const workspace = normalizeRootDir(options.workspaceDir);
-  if (!options.workspaceDir?.trim() || workspace === "/") {
-    return false;
-  }
-  return root === workspace;
-}
-
-/** Gate skill-package UI from an agent ``config`` blob (list/detail). */
-export function supportsHostSkillPackagesFromConfig(
-  config: Record<string, unknown> | null | undefined,
-): boolean {
-  const parsed = parseBackendSpec(config?.backend);
-  const workspaceRaw = config?.workspace_dir;
-  const workspaceDir =
-    typeof workspaceRaw === "string" && workspaceRaw.trim()
-      ? workspaceRaw.trim()
-      : null;
-  return supportsHostSkillPackages({
-    backendChoice: parsed.backendChoice,
-    rootDir: parsed.rootDir,
-    workspaceDir,
-  });
-}
-
-/**
  * Whether the ACP page should lock runner enable/edit for this backend.
  *
  * Scoped ``root_dir`` enables the Linux bwrap jail. Host root ``/`` and the

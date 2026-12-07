@@ -65,9 +65,6 @@ function BackupContentsTags({ row }: { row: BackupFileItem }) {
     <div className={styles.contentTags}>
       {row.includes_config ? <Tag>{t("backup.tagConfig")}</Tag> : null}
       {row.includes_workspaces ? <Tag>{t("backup.tagWorkspaces")}</Tag> : null}
-      {row.includes_skill_packages ? (
-        <Tag>{t("backup.tagSkillPackages")}</Tag>
-      ) : null}
       {row.includes_plugins ? <Tag>{t("backup.tagPlugins")}</Tag> : null}
       {row.includes_knowledge ? <Tag>{t("backup.tagKnowledge")}</Tag> : null}
       {row.includes_chats ? <Tag>{t("backup.tagChatsYes")}</Tag> : null}
@@ -188,7 +185,6 @@ export default function BackupRestorePanel() {
   const [createOpen, setCreateOpen] = useState(false);
   const [includeConfig, setIncludeConfig] = useState(true);
   const [includeWorkspaces, setIncludeWorkspaces] = useState(true);
-  const [includeSkillPackages, setIncludeSkillPackages] = useState(true);
   const [includePlugins, setIncludePlugins] = useState(true);
   const [includeKnowledge, setIncludeKnowledge] = useState(true);
   const [includeChats, setIncludeChats] = useState(false);
@@ -205,8 +201,6 @@ export default function BackupRestorePanel() {
   const [autoRetention, setAutoRetention] = useState(7);
   const [autoIncludeConfig, setAutoIncludeConfig] = useState(true);
   const [autoIncludeWorkspaces, setAutoIncludeWorkspaces] = useState(true);
-  const [autoIncludeSkillPackages, setAutoIncludeSkillPackages] =
-    useState(true);
   const [autoIncludePlugins, setAutoIncludePlugins] = useState(true);
   const [autoIncludeKnowledge, setAutoIncludeKnowledge] = useState(true);
   const [autoIncludeChats, setAutoIncludeChats] = useState(false);
@@ -226,7 +220,6 @@ export default function BackupRestorePanel() {
     setAutoRetention(data.retention_count);
     setAutoIncludeConfig(data.include_config);
     setAutoIncludeWorkspaces(data.include_workspaces);
-    setAutoIncludeSkillPackages(data.include_skill_packages);
     setAutoIncludePlugins(data.include_plugins);
     setAutoIncludeKnowledge(data.include_knowledge);
     setAutoIncludeChats(data.include_chats);
@@ -299,7 +292,6 @@ export default function BackupRestorePanel() {
     const ok = await createBackup({
       include_config: includeConfig,
       include_workspaces: includeWorkspaces,
-      include_skill_packages: includeSkillPackages,
       include_plugins: includePlugins,
       include_knowledge: includeKnowledge,
       include_chats: includeChats,
@@ -316,7 +308,6 @@ export default function BackupRestorePanel() {
         retention_count: autoRetention,
         include_config: autoIncludeConfig,
         include_workspaces: autoIncludeWorkspaces,
-        include_skill_packages: autoIncludeSkillPackages,
         include_plugins: autoIncludePlugins,
         include_knowledge: autoIncludeKnowledge,
         include_chats: autoIncludeChats,
@@ -694,15 +685,6 @@ export default function BackupRestorePanel() {
                   {t("backup.includeWorkspaces")}
                 </Checkbox>
                 <Checkbox
-                  checked={autoIncludeSkillPackages}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setAutoIncludeSkillPackages(e.target.checked)
-                  }
-                >
-                  {t("backup.includeSkillPackages")}
-                </Checkbox>
-                <Checkbox
                   checked={autoIncludePlugins}
                   disabled={busy}
                   onChange={(e) => setAutoIncludePlugins(e.target.checked)}
@@ -784,13 +766,6 @@ export default function BackupRestorePanel() {
             {t("backup.includeWorkspaces")}
           </Checkbox>
           <Checkbox
-            checked={includeSkillPackages}
-            disabled={creating}
-            onChange={(e) => setIncludeSkillPackages(e.target.checked)}
-          >
-            {t("backup.includeSkillPackages")}
-          </Checkbox>
-          <Checkbox
             checked={includePlugins}
             disabled={creating}
             onChange={(e) => setIncludePlugins(e.target.checked)}
@@ -844,11 +819,6 @@ export default function BackupRestorePanel() {
         {pendingRestore?.includes_workspaces === false ? (
           <p className={styles.restoreNote}>
             {t("backup.restoreNoWorkspaces")}
-          </p>
-        ) : null}
-        {pendingRestore?.includes_skill_packages === false ? (
-          <p className={styles.restoreNote}>
-            {t("backup.restoreNoSkillPackages")}
           </p>
         ) : null}
         {pendingRestore?.includes_plugins === false ? (

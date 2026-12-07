@@ -48,10 +48,8 @@ function skillPickerKindRank(kind: SkillSpec["kind"]): number {
   switch (kind) {
     case "workspace":
       return 0;
-    case "package":
-      return 1;
     case "builtin":
-      return 2;
+      return 1;
   }
 }
 

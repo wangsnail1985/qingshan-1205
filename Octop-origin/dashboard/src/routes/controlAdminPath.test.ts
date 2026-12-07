@@ -83,9 +83,6 @@ describe("pathPermissionKeys", () => {
 
   it("gates settings modules", () => {
     expect(pathPermissionKeys("/connectors")).toEqual([...PERM.connectors]);
-    expect(pathPermissionKeys("/skill-packages")).toEqual([
-      ...PERM.skillPackages,
-    ]);
     expect(pathPermissionKeys("/personalization/skills")).toEqual([
       "skills",
       "skill_builtin",

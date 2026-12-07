@@ -28,7 +28,6 @@ export const PERM = {
   ],
   channels: ["channels"],
   connectors: ["connector_enabled", "connector_builtin", "connector_custom"],
-  skillPackages: ["skill_packages"],
   knowledgeBases: ["knowledge_bases"],
   knowledgeSettings: ["knowledge_settings"],
   knowledgeBasesPage: ["knowledge_bases", "knowledge_settings"],
@@ -111,7 +110,6 @@ export const NAV_PERMISSIONS = {
   personalization: PERM.personalization,
   channels: PERM.channels,
   connectors: PERM.connectors,
-  "skill-packages": PERM.skillPackages,
   "knowledge-bases": PERM.knowledgeBasesPage,
   bridge: PERM.bridge,
   workbench: PERM.workbench,
@@ -269,12 +267,6 @@ export function pathPermissionKeys(pathname: string): PermissionKeys | null {
   }
   if (pathname === "/connectors" || pathname.startsWith("/connectors/")) {
     return PERM.connectors;
-  }
-  if (
-    pathname === "/skill-packages" ||
-    pathname.startsWith("/skill-packages/")
-  ) {
-    return PERM.skillPackages;
   }
   if (
     pathname === "/knowledge-bases" ||

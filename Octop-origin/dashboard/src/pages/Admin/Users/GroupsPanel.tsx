@@ -78,7 +78,6 @@ function accessTags(access: GroupAccessSummary | undefined): GroupAccessItem[] {
     ...groupGrantedItems(access.storage ?? []),
     ...groupGrantedItems(access.models),
     ...groupGrantedItems(access.plugins ?? []),
-    ...groupGrantedItems(access.skill_packages),
     ...groupGrantedItems(access.knowledge_bases),
     ...groupGrantedItems(access.bridges ?? []),
     ...groupGrantedItems(access.experts ?? []),
@@ -135,11 +134,6 @@ function AccessSummary({ access }: { access?: GroupAccessSummary }) {
       key: "plugins",
       label: t("adminUsers.groupAccessPlugins"),
       value: summarizeLabels(access?.plugins ?? []),
-    },
-    {
-      key: "packages",
-      label: t("adminUsers.groupAccessSkillPackages"),
-      value: summarizeLabels(access?.skill_packages ?? []),
     },
     {
       key: "bases",
@@ -204,11 +198,6 @@ function AccessDetail({ access }: { access?: GroupAccessSummary }) {
       key: "plugins",
       title: t("adminUsers.groupAccessPlugins"),
       items: groupGrantedItems(access?.plugins ?? []),
-    },
-    {
-      key: "packages",
-      title: t("adminUsers.groupAccessSkillPackages"),
-      items: groupGrantedItems(access?.skill_packages ?? []),
     },
     {
       key: "bases",

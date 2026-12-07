@@ -40,7 +40,6 @@ export interface InstallPublishedExpertBody extends AgentRuntimeApiFields {
   providers?: string[];
   default_model?: string;
   backend?: Record<string, unknown>;
-  skill_package_ids?: string[];
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
   color?: string;

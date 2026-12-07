@@ -23,7 +23,7 @@ export default function SkillCatalogDrawer({
       open={open}
       onClose={onClose}
       agentId={agentId}
-      remoteHintKey="editSkillPackages"
+      remoteHintKey="editSkills"
     >
       <SkillsTabs agentId={agentId || null} />
     </CatalogDrawer>

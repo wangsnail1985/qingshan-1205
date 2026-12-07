@@ -29,7 +29,7 @@ export interface SkillSpec {
   description: string;
   enabled: boolean;
   /** Source of the skill. */
-  kind: "workspace" | "builtin" | "package";
+  kind: "workspace" | "builtin";
   emoji?: string;
   /** Persisted SkillHub marketplace icon. */
   iconUrl?: string;
@@ -58,7 +58,7 @@ interface ServerSummary {
   name: string;
   description: string;
   enabled: boolean;
-  kind?: "workspace" | "builtin" | "package";
+  kind?: "workspace" | "builtin";
   emoji?: string;
   icon_url?: string;
   published_skill_id?: string | null;
@@ -85,12 +85,7 @@ const toSpec = (row: ServerSummary): SkillSpec => ({
   name: row.name,
   description: row.description || "",
   enabled: row.enabled,
-  kind:
-    row.kind === "builtin"
-      ? "builtin"
-      : row.kind === "package"
-      ? "package"
-      : "workspace",
+  kind: row.kind === "builtin" ? "builtin" : "workspace",
   emoji: row.emoji,
   iconUrl: row.icon_url,
   published_skill_id: row.published_skill_id ?? null,

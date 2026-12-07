@@ -77,37 +77,12 @@ function toTreeNodes(infos: FileInfo[]): TreeDataNode[] {
   });
 }
 
-/** Strip leading ``/skills/{slug}/`` so package APIs get a skill-relative path. */
-export function packageSkillRelativePath(
-  fullPath: string,
-  skillRoot: string,
-): string {
-  const normalized = fullPath.replace(/\\/g, "/").replace(/^\/+/, "");
-  const root = skillRoot
-    .replace(/\\/g, "/")
-    .replace(/^\/+/, "")
-    .replace(/\/+$/, "");
-  if (!root) return normalized;
-  if (normalized === root) return "";
-  const prefix = `${root}/`;
-  return normalized.startsWith(prefix)
-    ? normalized.slice(prefix.length)
-    : normalized;
-}
-
-export type SkillFileTreeSource =
-  | {
-      type: "workspace";
-      agentId: string;
-      skillRoot: string;
-      workspaceReady: boolean;
-    }
-  | {
-      type: "package";
-      packageId: string;
-      slug: string;
-      skillRoot: string;
-    };
+export type SkillFileTreeSource = {
+  type: "workspace";
+  agentId: string;
+  skillRoot: string;
+  workspaceReady: boolean;
+};
 
 interface SkillFileTreeProps {
   source: SkillFileTreeSource;
@@ -130,31 +105,17 @@ export function SkillFileTree({
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
 
   const skillRoot = source.skillRoot;
-  const sourceType = source.type;
-  const packageId = source.type === "package" ? source.packageId : "";
-  const packageSlug = source.type === "package" ? source.slug : "";
-  const agentId = source.type === "workspace" ? source.agentId : "";
-  const treeReady =
-    source.type === "package" ? true : Boolean(source.workspaceReady);
+  const agentId = source.agentId;
+  const treeReady = Boolean(source.workspaceReady);
 
   const fetchTree = useCallback(
-    async (path: string) => {
-      if (sourceType === "package") {
-        const relative = packageSkillRelativePath(path, skillRoot);
-        const qs = relative ? `?path=${encodeURIComponent(relative)}` : "";
-        return request<FileInfo[]>(
-          `/skill-packages/${encodeURIComponent(
-            packageId,
-          )}/skills/${encodeURIComponent(packageSlug)}/tree${qs}`,
-        );
-      }
-      return request<FileInfo[]>(
+    async (path: string) =>
+      request<FileInfo[]>(
         withFromWorkspace(
           `/agents/${agentId}/workspace/tree?path=${encodeURIComponent(path)}`,
         ),
-      );
-    },
-    [agentId, packageId, packageSlug, skillRoot, sourceType],
+      ),
+    [agentId],
   );
 
   const refreshRoot = useCallback(async () => {
@@ -179,15 +140,7 @@ export function SkillFileTree({
     setExpandedKeys([]);
     setTreeData([]);
     void refreshRoot();
-  }, [
-    agentId,
-    packageId,
-    packageSlug,
-    refreshRoot,
-    skillRoot,
-    sourceType,
-    treeReady,
-  ]);
+  }, [agentId, refreshRoot, skillRoot, treeReady]);
 
   const onLoadData = async (node: TreeDataNode): Promise<void> => {
     const { path, is_dir } = pathFromKey(String(node.key));

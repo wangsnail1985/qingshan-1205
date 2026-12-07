@@ -21,7 +21,6 @@ import { publishedSkillsApi } from "../../../../api/modules/publishedSkills";
 import { apiErrorMessage } from "../../../../utils/apiError";
 import { SkillDrawer, type SkillFormValues } from "./SkillDrawer";
 import { SkillImportModal } from "./SkillImportModal";
-import { PushSkillToPackageModal } from "./PushSkillToPackageModal";
 import SkillsTable from "./SkillsTable";
 import type { SkillDetail, SkillSpec } from "../useSkills";
 import styles from "../index.module.less";
@@ -90,7 +89,6 @@ export default function InstalledSkillsTab({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [editingSkill, setEditingSkill] = useState<SkillDetail | null>(null);
-  const [pushSkill, setPushSkill] = useState<SkillDetail | null>(null);
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [form] = Form.useForm<SkillFormValues>();
   const [selectedSlugs, setSelectedSlugs] = useState<Set<string>>(
@@ -455,18 +453,7 @@ export default function InstalledSkillsTab({
         workspaceReady={workspaceReady}
         onClose={handleDrawerClose}
         onSubmit={handleSubmit}
-        onPushToPackage={
-          kind === "custom" ? (skill) => setPushSkill(skill) : undefined
-        }
       />
-      {kind === "custom" ? (
-        <PushSkillToPackageModal
-          open={pushSkill != null}
-          agentId={agentId}
-          skill={pushSkill}
-          onClose={() => setPushSkill(null)}
-        />
-      ) : null}
     </>
   );
 }

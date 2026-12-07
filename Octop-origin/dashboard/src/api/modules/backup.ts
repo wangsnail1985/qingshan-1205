@@ -7,7 +7,6 @@ export interface BackupFileItem {
   created_at: string;
   includes_config?: boolean;
   includes_workspaces?: boolean;
-  includes_skill_packages?: boolean;
   includes_plugins?: boolean;
   includes_knowledge?: boolean;
   includes_chats?: boolean;
@@ -24,7 +23,6 @@ export interface AutoBackupSettings {
   retention_count: number;
   include_config: boolean;
   include_workspaces: boolean;
-  include_skill_packages: boolean;
   include_plugins: boolean;
   include_knowledge: boolean;
   include_chats: boolean;
@@ -34,7 +32,6 @@ export interface AutoBackupSettings {
 export interface CreateBackupOptions {
   include_config: boolean;
   include_workspaces: boolean;
-  include_skill_packages: boolean;
   include_plugins: boolean;
   include_knowledge: boolean;
   include_chats: boolean;
@@ -60,7 +57,6 @@ export const backupApi = {
     retention_count: number;
     include_config: boolean;
     include_workspaces: boolean;
-    include_skill_packages: boolean;
     include_plugins: boolean;
     include_knowledge: boolean;
     include_chats: boolean;

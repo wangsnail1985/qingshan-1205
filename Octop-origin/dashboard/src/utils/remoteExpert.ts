@@ -96,7 +96,6 @@ export type RemoteExpertSurface =
   | "channels"
   | "mbti"
   | "subagents"
-  | "skillPackages"
   | "acpGlobal"
   | "connectorsManage"
   | "browserHost"
@@ -115,7 +114,6 @@ const SURFACES: Record<RemoteExpertSurface, RemoteSurfaceMode> = {
   channels: "limited",
   mbti: "ok",
   subagents: "ok",
-  skillPackages: "peer-only",
   acpGlobal: "peer-only",
   connectorsManage: "peer-only",
   browserHost: "peer-only",

@@ -11,7 +11,6 @@ import {
   Activity,
   Sparkles,
   Puzzle,
-  Package,
   HardDrive,
   GraduationCap,
   Shield,
@@ -72,7 +71,6 @@ export const SIDEBAR_NAV_KEYS = [
   "token-usage",
   "personalization",
   "channels",
-  "skill-packages",
   "knowledge-bases",
   "workbench",
   "remote-desktop",
@@ -124,7 +122,6 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "personalization",
   "channels",
   "connectors",
-  "skill-packages",
   "knowledge-bases",
   "bridge",
   "workbench",
@@ -202,14 +199,6 @@ export function buildNavSections(
   }
   // connectors (连接器) nav entry hidden by product request; the customizer
   // catalog is built from these sections, so it cannot be re-added there.
-  if (navAllowed(user, "skill-packages")) {
-    settingsItems.push({
-      key: "skill-packages",
-      path: "/skill-packages",
-      icon: <Package size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.skillPackages",
-    });
-  }
   if (navAllowed(user, "knowledge-bases")) {
     settingsItems.push({
       key: "knowledge-bases",

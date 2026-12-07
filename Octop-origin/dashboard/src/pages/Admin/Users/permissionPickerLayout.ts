@@ -44,11 +44,6 @@ const NAV_PERMISSION_CHIPS: readonly {
     permissions: ["connector_enabled", "connector_builtin", "connector_custom"],
   },
   {
-    key: "skill-packages",
-    labelKey: "nav.skillPackages",
-    permissions: ["skill_packages"],
-  },
-  {
     key: "knowledge-bases",
     labelKey: "nav.knowledgeBases",
     permissions: ["knowledge_bases", "knowledge_settings"],
@@ -141,7 +136,6 @@ const DEFAULT_GROUPS: readonly { id: string; items: readonly string[] }[] = [
       "personalization",
       "channels",
       "connectors",
-      "skill-packages",
       "knowledge-bases",
       "bridge",
     ],

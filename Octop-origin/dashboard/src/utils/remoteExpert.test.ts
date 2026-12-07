@@ -74,7 +74,6 @@ describe("remoteSurfaceMode", () => {
   it("marks host-only settings as peer-only", () => {
     expect(remoteSurfaceMode("chat")).toBe("ok");
     expect(remoteSurfaceMode("tasks")).toBe("ok");
-    expect(isRemotePeerOnly("skillPackages")).toBe(true);
     expect(isRemotePeerOnly("acpGlobal")).toBe(true);
     expect(isRemotePeerOnly("browserHost")).toBe(true);
     expect(isRemotePeerOnly("connectorsManage")).toBe(true);

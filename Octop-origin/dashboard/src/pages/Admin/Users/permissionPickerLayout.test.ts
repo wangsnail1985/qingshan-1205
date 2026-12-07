@@ -17,7 +17,6 @@ const CATALOG = [
   "connector_enabled",
   "connector_builtin",
   "connector_custom",
-  "skill_packages",
   "knowledge_bases",
   "bridge",
   "terminal",
@@ -131,10 +130,6 @@ describe("buildPermissionPickerGroups", () => {
               "connector_builtin",
               "connector_custom",
             ],
-          },
-          {
-            kind: "chips",
-            keys: ["skill_packages"],
           },
           {
             kind: "page",

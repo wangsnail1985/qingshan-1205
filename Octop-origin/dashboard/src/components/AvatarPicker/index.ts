@@ -21,7 +21,6 @@ export {
   expertPresetSrc,
 } from "./presets/expert";
 export { TEAM_AVATAR_PRESETS } from "./presets/team";
-export { SKILL_PACKAGE_AVATAR_PRESETS } from "./presets/skillPackage";
 export { KNOWLEDGE_AVATAR_PRESETS } from "./presets/knowledge";
 export {
   BRIDGE_AVATAR_PRESETS,

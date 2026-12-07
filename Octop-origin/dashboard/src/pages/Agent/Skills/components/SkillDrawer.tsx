@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Drawer, Form, Input, Button, Segmented, Tooltip } from "antd";
 import { message } from "@/utils/antdMessage";
 
-import { ChevronsRight, MinusCircle, Plus, Upload } from "lucide-react";
+import { ChevronsRight, MinusCircle, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
 import cx from "classnames";
@@ -23,7 +23,7 @@ import {
 import FileViewer from "../../Workspace/components/FileViewer";
 import { getDocKind } from "../../Workspace/utils/docKind";
 import { getMediaKind } from "../../Workspace/utils/mediaKind";
-import { packageSkillRelativePath, SkillFileTree } from "./SkillFileTree";
+import { SkillFileTree } from "./SkillFileTree";
 import styles from "./SkillDrawer.module.less";
 
 export interface MetadataEntry {
@@ -266,12 +266,7 @@ function parseSkillFormFromDetail(detail: SkillDetail): SkillFormValues {
     ),
     body: detail.body || "",
     content: detail.raw,
-    source:
-      detail.kind === "builtin"
-        ? "builtin"
-        : detail.kind === "package"
-        ? "package"
-        : "workspace",
+    source: detail.kind === "builtin" ? "builtin" : "workspace",
     path:
       detail.kind === "builtin"
         ? `/_builtin_skills/${detail.slug}/SKILL.md`
@@ -294,9 +289,6 @@ interface SkillDrawerProps {
   agentId?: string | null;
   /** Agent harness must be running for workspace file/tree APIs. */
   workspaceReady?: boolean;
-  /** When set, show skill directory file tree for a global skill package. */
-  packageId?: string | null;
-  onPushToPackage?: (skill: SkillDetail) => void;
   /** Hide edit/push actions (e.g. viewing another user's skill package). */
   readOnly?: boolean;
 }
@@ -309,8 +301,6 @@ export function SkillDrawer({
   onSubmit,
   agentId,
   workspaceReady = false,
-  packageId,
-  onPushToPackage,
   readOnly = false,
 }: SkillDrawerProps) {
   const { t, i18n } = useTranslation();
@@ -329,16 +319,10 @@ export function SkillDrawer({
     useListPanelCollapsed(FILE_TREE_COLLAPSED_KEY, { defaultCollapsed: true });
 
   const skillRoot = editingSkill ? skillDirectoryPath(editingSkill) : null;
-  const showFileTree = Boolean(
-    editingSkill && skillRoot && (agentId || packageId),
-  );
-  const filesReady = Boolean(packageId) || workspaceReady;
+  const showFileTree = Boolean(editingSkill && skillRoot && agentId);
+  const filesReady = workspaceReady;
   const canEditSkill =
-    !readOnly &&
-    !!editingSkill &&
-    (editingSkill.kind === "workspace" ||
-      editingSkill.kind === "package" ||
-      Boolean(packageId));
+    !readOnly && !!editingSkill && editingSkill.kind === "workspace";
   const isEdit = !!editingSkill && localEditMode && !readOnly;
 
   const handleSelectFilePath = useCallback(
@@ -380,8 +364,6 @@ export function SkillDrawer({
         source:
           editingSkill.kind === "builtin"
             ? t("skills.kindBuiltin")
-            : editingSkill.kind === "package" || packageId
-            ? t("skills.kindPackage")
             : t("skills.kindWorkspace"),
       });
       return;
@@ -395,28 +377,13 @@ export function SkillDrawer({
       body: t("skills.newSkillBodyTemplate"),
       content: "",
     });
-  }, [editingSkill, form, i18n.language, open, packageId, t]);
+  }, [editingSkill, form, i18n.language, open, t]);
 
   const loadSiblingFile = useCallback(
     async (path: string) => {
       if (isSkillManifestPath(path)) return;
       setSiblingLoading(true);
       try {
-        if (packageId && editingSkill) {
-          const relative = packageSkillRelativePath(
-            path,
-            skillDirectoryPath(editingSkill),
-          );
-          const data = await request<{ content: string }>(
-            `/skill-packages/${encodeURIComponent(
-              packageId,
-            )}/skills/${encodeURIComponent(
-              editingSkill.slug,
-            )}/file?path=${encodeURIComponent(relative)}`,
-          );
-          setSiblingContent(data.content ?? "");
-          return;
-        }
         if (!agentId) return;
         const data = await request<{ content: string }>(
           withFromWorkspace(
@@ -432,14 +399,14 @@ export function SkillDrawer({
         setSiblingLoading(false);
       }
     },
-    [agentId, editingSkill, packageId],
+    [agentId],
   );
 
   useEffect(() => {
     if (!open || !selectedFilePath || viewingSkillMd || !filesReady) {
       return;
     }
-    if (!agentId && !packageId) return;
+    if (!agentId) return;
     if (getMediaKind(selectedFilePath) || getDocKind(selectedFilePath)) {
       setSiblingContent("");
       setSiblingLoading(false);
@@ -451,7 +418,6 @@ export function SkillDrawer({
     filesReady,
     loadSiblingFile,
     open,
-    packageId,
     selectedFilePath,
     viewingSkillMd,
   ]);
@@ -464,8 +430,6 @@ export function SkillDrawer({
       source:
         editingSkill.kind === "builtin"
           ? t("skills.kindBuiltin")
-          : editingSkill.kind === "package" || packageId
-          ? t("skills.kindPackage")
           : t("skills.kindWorkspace"),
     });
     setLocalEditMode(false);
@@ -882,20 +846,6 @@ export function SkillDrawer({
     selectedFilePath &&
       (getMediaKind(selectedFilePath) || getDocKind(selectedFilePath)),
   );
-  const packageSiblingFetchUrl =
-    packageId && editingSkill && selectedFilePath
-      ? `/skill-packages/${encodeURIComponent(
-          packageId,
-        )}/skills/${encodeURIComponent(
-          editingSkill.slug,
-        )}/download?path=${encodeURIComponent(
-          packageSkillRelativePath(
-            selectedFilePath,
-            skillDirectoryPath(editingSkill),
-          ),
-        )}`
-      : undefined;
-
   const siblingFileBlock = (
     <div className={styles.contentViewBlock}>
       <div className={styles.contentViewHeader}>
@@ -916,13 +866,12 @@ export function SkillDrawer({
         <div className={styles.siblingEmpty}>
           {t("skills.fileTreeAgentNotReady")}
         </div>
-      ) : selectedFilePath && (agentId || packageId) ? (
+      ) : selectedFilePath && agentId ? (
         <div className={styles.siblingViewer}>
           <FileViewer
-            agentId={agentId ?? undefined}
+            agentId={agentId}
             path={selectedFilePath}
-            fromWorkspace={!packageId}
-            fetchUrl={packageSiblingFetchUrl}
+            fromWorkspace
             editMode={false}
             value={siblingContent}
             onChange={() => {}}
@@ -1010,21 +959,12 @@ export function SkillDrawer({
         <div className={showFileTree ? styles.splitBody : styles.singleBody}>
           {showFileTree && skillRoot && !fileTreeCollapsed ? (
             <SkillFileTree
-              source={
-                packageId && editingSkill
-                  ? {
-                      type: "package",
-                      packageId,
-                      slug: editingSkill.slug,
-                      skillRoot,
-                    }
-                  : {
-                      type: "workspace",
-                      agentId: agentId ?? "",
-                      skillRoot,
-                      workspaceReady,
-                    }
-              }
+              source={{
+                type: "workspace",
+                agentId: agentId ?? "",
+                skillRoot,
+                workspaceReady,
+              }}
               selectedPath={selectedFilePath}
               onSelectPath={handleSelectFilePath}
               onCollapse={toggleFileTreeCollapsed}
@@ -1073,14 +1013,6 @@ export function SkillDrawer({
               <Button onClick={onClose}>{t("common.close")}</Button>
               {canEditSkill && viewingSkillMd ? (
                 <>
-                  {onPushToPackage && editingSkill.kind === "workspace" ? (
-                    <Button
-                      icon={<Upload size={14} />}
-                      onClick={() => onPushToPackage(editingSkill)}
-                    >
-                      {t("skills.pushToSkillPackage")}
-                    </Button>
-                  ) : null}
                   <Button
                     type="primary"
                     onClick={() => {

@@ -113,13 +113,9 @@ export default function PersonalizationPage() {
 
   // 路径页签已展示当前分区,标题固定为「个性化」
   const pageTitle = t("personalization.title");
-  // 技能页的四个页签提升到专家栏右侧:页签状态与过滤列表在此统一持有。
+  // 技能页的三个页签提升到专家栏右侧:页签状态与过滤列表在此统一持有。
   const [skillsTab, setSkillsTab] = useState<SkillsTab>("custom");
-  const remoteSkillsAgent = Boolean(activeAgentId?.startsWith("bridge:"));
-  const skillTabs = useMemo(
-    () => buildSkillsTabs(user, remoteSkillsAgent),
-    [user, remoteSkillsAgent],
-  );
+  const skillTabs = useMemo(() => buildSkillsTabs(user), [user]);
   const resolvedSkillsTab: SkillsTab = skillTabs.some(
     (tab) => tab.key === skillsTab,
   )
@@ -289,7 +285,7 @@ export default function PersonalizationPage() {
           message={t("chat.remoteExpert.editBanner")}
           description={
             activeTab === "skills"
-              ? t("chat.remoteExpert.editSkillPackages")
+              ? t("chat.remoteExpert.editSkills")
               : activeTab === "tools"
               ? t("chat.remoteExpert.editTools")
               : activeTab === "plugins"

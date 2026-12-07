@@ -26,7 +26,6 @@ describe("SkillPickerPopover order", () => {
           skills={[
             skill("Builtin A", "builtin"),
             skill("My Skill", "workspace"),
-            skill("Pack Skill", "package"),
             skill("Builtin B", "builtin"),
             skill("Disabled Mine", "workspace", false),
           ]}
@@ -37,7 +36,7 @@ describe("SkillPickerPopover order", () => {
 
     const list = document.querySelector("[data-picker-list]");
     expect(list?.textContent).toMatch(
-      /My Skill[\s\S]*Pack Skill[\s\S]*Builtin A[\s\S]*Builtin B/,
+      /My Skill[\s\S]*Builtin A[\s\S]*Builtin B/,
     );
     expect(screen.queryByText("Disabled Mine")).not.toBeInTheDocument();
   });

@@ -140,7 +140,6 @@ export default function SkillHubTab({
   const abortRef = useRef<AbortController | null>(null);
 
   const agentId = target?.type === "agent" ? target.agentId : undefined;
-  const packageId = target?.type === "package" ? target.packageId : undefined;
   const showSourceSwitch = target?.type === "agent" && !onPick;
   // 用户级技能库：安装自动同步副本到全部本地专家（主专家失败才报错）。
   const { agents } = useAgent();
@@ -156,21 +155,15 @@ export default function SkillHubTab({
     if (target?.type === "browse") {
       return { type: "browse" };
     }
-    if (target?.type === "package" && packageId) {
-      return { type: "package", packageId };
-    }
     return { type: "agent", agentId: agentId ?? "_" };
-  }, [target?.type, agentId, packageId]);
+  }, [target?.type, agentId]);
 
   const installTarget = useMemo<SkillInstallTarget | null>(() => {
-    if (target?.type === "package" && packageId) {
-      return { type: "package", packageId };
-    }
     if (target?.type === "agent" && agentId) {
       return { type: "agent", agentId };
     }
     return null;
-  }, [target?.type, agentId, packageId]);
+  }, [target?.type, agentId]);
 
   const fetchRankings = useCallback(
     async (force = false) => {
