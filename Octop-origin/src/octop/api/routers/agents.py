@@ -63,7 +63,6 @@ class AgentCreateBody(AgentRuntimeFields):
     icon_name: str | None = None
     icon_url: str | None = None
     welcome_message: str | None = None
-    skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
 
@@ -84,7 +83,6 @@ class AgentPatchBody(AgentRuntimeFields):
     icon_name: str | None = None
     icon_url: str | None = None
     welcome_message: str | None = None
-    skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
 
@@ -200,14 +198,6 @@ def _row_dict(
         for key, value in strip_profile_config(cfg).items()
         if key not in AGENT_RUNTIME_CONFIG_KEYS and key != COMPACTION_CONFIG_KEY
     }
-    packages = parse_id_list_json(row.skill_package_ids)
-    if packages is None:
-        raw_packages = cfg.get("skill_package_ids")
-        packages = (
-            [str(item) for item in raw_packages if str(item).strip()]
-            if isinstance(raw_packages, list)
-            else []
-        )
     payload: dict[str, Any] = {
         "id": row.id,
         "agent_id": row.agent_id,
@@ -229,7 +219,6 @@ def _row_dict(
             updated_at=getattr(row, "updated_at", None),
         ),
         "color": row.color or cfg.get("color"),
-        "skill_package_ids": packages,
         "knowledge_base_ids": id_list_from_row(row, "knowledge_base_ids"),
         "mcp_servers": _viewer_mcp_servers(row, viewer_user_id=viewer_user_id, server=server),
         "published_expert_id": row.published_expert_id,
@@ -385,7 +374,6 @@ async def create_agent(
         color=body.color,
         icon_name=body.icon_name,
         icon_url=body.icon_url,
-        skill_package_ids=body.skill_package_ids,
         welcome_message=body.welcome_message,
         knowledge_base_ids=knowledge_ids,
         mcp_servers=mcp_servers,
@@ -487,7 +475,6 @@ async def patch_agent(
             "visibility",
             "group_ids",
             "welcome_message",
-            "skill_package_ids",
             "knowledge_base_ids",
             "mcp_servers",
         }
@@ -498,13 +485,6 @@ async def patch_agent(
         updates["welcome_message"] = body.welcome_message
     if updates:
         row = await server.app_runtime.agent_registry.update(agent_id, **updates)
-    if body.skill_package_ids is not None:
-        await server.app_runtime.agent_registry.persist_skill_package_ids(
-            agent_id, body.skill_package_ids
-        )
-        refreshed = server.app_runtime.agent_registry.get_row(agent_id)
-        if refreshed is not None:
-            row = refreshed
     if body.knowledge_base_ids is not None:
         server.app_runtime.agent_registry.persist_knowledge_base_ids(
             agent_id, body.knowledge_base_ids

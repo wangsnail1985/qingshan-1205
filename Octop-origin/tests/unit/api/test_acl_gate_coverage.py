@@ -40,7 +40,6 @@ GATED_FILES = [
     "routers/agents.py",
     "routers/channels.py",
     "routers/skills.py",
-    "routers/skill_packages.py",
     "routers/memory.py",
     "routers/memory_storage.py",
     "routers/memory_portable.py",

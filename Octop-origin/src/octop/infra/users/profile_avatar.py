@@ -19,7 +19,6 @@ from octop.infra.utils.paths import PathLayout
 KIND_USER = "user"
 KIND_ROLE = "role"
 KIND_GROUP = "group"
-KIND_SKILL_PACKAGE = "skill_package"
 KIND_KNOWLEDGE_BASE = "knowledge_base"
 KIND_BRIDGE = "bridge"
 
@@ -113,7 +112,6 @@ def adopt_local_avatars(repo: ProfileAvatarRepo, settings: SettingsRepo, paths: 
         KIND_USER: paths.user_avatars_dir,
         KIND_ROLE: paths.role_avatars_dir,
         KIND_GROUP: paths.group_avatars_dir,
-        KIND_SKILL_PACKAGE: paths.skill_package_avatars_dir,
         KIND_KNOWLEDGE_BASE: paths.knowledge_base_avatars_dir,
         KIND_BRIDGE: paths.bridge_avatars_dir,
     }

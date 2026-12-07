@@ -53,7 +53,6 @@ class AutoBackupSettingsBody(BaseModel):
     retention_count: int = Field(default=7, ge=1, le=365)
     include_config: bool = True
     include_workspaces: bool = True
-    include_skill_packages: bool = True
     include_plugins: bool = True
     include_knowledge: bool = True
     include_chats: bool = False
@@ -62,7 +61,6 @@ class AutoBackupSettingsBody(BaseModel):
 class CreateBackupBody(BaseModel):
     include_config: bool = True
     include_workspaces: bool = True
-    include_skill_packages: bool = True
     include_plugins: bool = True
     include_knowledge: bool = True
     include_chats: bool = False
@@ -86,7 +84,6 @@ def _auto_settings_payload(server: Any) -> dict[str, Any]:
         "retention_count": backup.retention_count,
         "include_config": backup.include_config,
         "include_workspaces": backup.include_workspaces,
-        "include_skill_packages": backup.include_skill_packages,
         "include_plugins": backup.include_plugins,
         "include_knowledge": backup.include_knowledge,
         "include_chats": backup.include_chats,
@@ -117,7 +114,6 @@ def _create_and_store_manual_backup(
             dest=tmp_path,
             include_config=options.include_config,
             include_workspaces=options.include_workspaces,
-            include_skill_packages=options.include_skill_packages,
             include_plugins=options.include_plugins,
             include_knowledge=options.include_knowledge,
             include_chats=options.include_chats,
@@ -168,7 +164,6 @@ def _create_ephemeral_backup(
             dest=tmp_path,
             include_config=options.include_config,
             include_workspaces=options.include_workspaces,
-            include_skill_packages=options.include_skill_packages,
             include_plugins=options.include_plugins,
             include_knowledge=options.include_knowledge,
             include_chats=options.include_chats,
@@ -379,7 +374,6 @@ async def export_backup(
     background_tasks: BackgroundTasks,
     include_config: bool = Query(default=True),
     include_workspaces: bool = Query(default=True),
-    include_skill_packages: bool = Query(default=True),
     include_plugins: bool = Query(default=True),
     include_knowledge: bool = Query(default=True),
     include_chats: bool = Query(default=False),
@@ -399,7 +393,6 @@ async def export_backup(
             options=CreateBackupBody(
                 include_config=include_config,
                 include_workspaces=include_workspaces,
-                include_skill_packages=include_skill_packages,
                 include_plugins=include_plugins,
                 include_knowledge=include_knowledge,
                 include_chats=include_chats,

@@ -80,11 +80,6 @@ class PathLayout:
         return self.root / "published_skills"
 
     @property
-    def skill_packages_dir(self) -> Path:
-        """Global skill package content: ``~/.octop/skill-packages/``."""
-        return self.root / "skill-packages"
-
-    @property
     def knowledge_dir(self) -> Path:
         """Global knowledge base files: ``~/.octop/knowledge/``."""
         return self.root / "knowledge"
@@ -144,11 +139,6 @@ class PathLayout:
     def group_avatars_dir(self) -> Path:
         """Uploaded user-group portraits: ``~/.octop/avatars/groups/``."""
         return self.root / "avatars" / "groups"
-
-    @property
-    def skill_package_avatars_dir(self) -> Path:
-        """Uploaded skill-package portraits: ``~/.octop/avatars/skill_packages/``."""
-        return self.root / "avatars" / "skill_packages"
 
     @property
     def knowledge_base_avatars_dir(self) -> Path:

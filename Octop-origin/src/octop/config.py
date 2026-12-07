@@ -111,7 +111,6 @@ class BackupConfig:
     retention_count: int = 7
     include_config: bool = True
     include_workspaces: bool = True
-    include_skill_packages: bool = True
     include_plugins: bool = True
     include_knowledge: bool = True
     include_chats: bool = False
@@ -241,9 +240,6 @@ def _parse_backup_section(raw: object) -> BackupConfig:
         retention_count=retention,
         include_config=bool(raw.get("include_config", defaults.include_config)),
         include_workspaces=bool(raw.get("include_workspaces", defaults.include_workspaces)),
-        include_skill_packages=bool(
-            raw.get("include_skill_packages", defaults.include_skill_packages)
-        ),
         include_plugins=bool(raw.get("include_plugins", defaults.include_plugins)),
         include_knowledge=bool(raw.get("include_knowledge", defaults.include_knowledge)),
         include_chats=bool(raw.get("include_chats", defaults.include_chats)),
@@ -715,15 +711,6 @@ def load_config(path: Path) -> OctopConfig:
             backup,
             include_workspaces=_coerce_bool(
                 "OCTOP_BACKUP_INCLUDE_WORKSPACES", v, backup.include_workspaces
-            ),
-        )
-    if v := os.environ.get("OCTOP_BACKUP_INCLUDE_SKILL_PACKAGES"):
-        backup = replace(
-            backup,
-            include_skill_packages=_coerce_bool(
-                "OCTOP_BACKUP_INCLUDE_SKILL_PACKAGES",
-                v,
-                backup.include_skill_packages,
             ),
         )
     if v := os.environ.get("OCTOP_BACKUP_INCLUDE_PLUGINS"):

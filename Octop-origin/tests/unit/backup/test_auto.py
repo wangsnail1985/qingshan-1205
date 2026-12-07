@@ -46,7 +46,6 @@ def test_backup_config_from_payload_reads_content_options() -> None:
             "retention_count": 3,
             "include_config": False,
             "include_workspaces": False,
-            "include_skill_packages": False,
             "include_plugins": False,
             "include_knowledge": False,
             "include_chats": True,
@@ -54,7 +53,6 @@ def test_backup_config_from_payload_reads_content_options() -> None:
     )
     assert cfg.include_config is False
     assert cfg.include_workspaces is False
-    assert cfg.include_skill_packages is False
     assert cfg.include_plugins is False
     assert cfg.include_knowledge is False
     assert cfg.include_chats is True
@@ -62,7 +60,6 @@ def test_backup_config_from_payload_reads_content_options() -> None:
     defaults = backup_config_from_payload({"schedule": "cron:0 4 * * *", "retention_count": 3})
     assert defaults.include_config is True
     assert defaults.include_workspaces is True
-    assert defaults.include_skill_packages is True
     assert defaults.include_plugins is True
     assert defaults.include_knowledge is True
     assert defaults.include_chats is False
@@ -79,7 +76,6 @@ def test_persist_backup_config(tmp_path: Path) -> None:
             retention_count=3,
             include_config=False,
             include_workspaces=False,
-            include_skill_packages=False,
             include_plugins=False,
             include_knowledge=False,
             include_chats=True,
@@ -91,7 +87,6 @@ def test_persist_backup_config(tmp_path: Path) -> None:
     assert out.backup.include_chats is True
     assert out.backup.include_config is False
     assert out.backup.include_workspaces is False
-    assert out.backup.include_skill_packages is False
     assert out.backup.include_plugins is False
     assert out.backup.include_knowledge is False
     reloaded = load_config(cfg_path)
@@ -99,7 +94,6 @@ def test_persist_backup_config(tmp_path: Path) -> None:
     assert reloaded.backup.include_chats is True
     assert reloaded.backup.include_config is False
     assert reloaded.backup.include_workspaces is False
-    assert reloaded.backup.include_skill_packages is False
     assert reloaded.backup.include_plugins is False
     assert reloaded.backup.include_knowledge is False
 

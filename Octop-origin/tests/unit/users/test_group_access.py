@@ -335,9 +335,6 @@ def test_group_access_summary_includes_everyone_and_group_grants(repos: RepoBund
         "groups",
         [group.user_group_id],
     )
-    repos.skill_package_repo.create(id="pkg-private", name="Private kit", created_by="1")
-    repos.skill_package_repo.create(id="pkg-open", name="Open kit", created_by="1", shared=True)
-    access.set_visibility(RESOURCE_SKILL_PACKAGE, "pkg-private", "groups", [group.user_group_id])
     access.set_visibility(RESOURCE_KNOWLEDGE_BASE, "missing-base", "groups", [group.user_group_id])
     repos.resource_group_grant_repo.replace(
         RESOURCE_CONNECTOR, "old-instance", [group.user_group_id]
@@ -378,15 +375,6 @@ def test_group_access_summary_includes_everyone_and_group_grants(repos: RepoBund
         {"key": "openai/gpt", "label": "GPT · openai", "missing": False, "audience": "groups"},
         {"key": "openai/mini", "label": "Mini · openai", "missing": False, "audience": "all"},
     ]
-    assert summary["skill_packages"] == [
-        {"key": "pkg-open", "label": "Open kit", "missing": False, "audience": "all"},
-        {
-            "key": "pkg-private",
-            "label": "Private kit",
-            "missing": False,
-            "audience": "creator",
-        },
-    ]
     assert summary["knowledge_bases"] == [
         {
             "key": "missing-base",
@@ -411,7 +399,6 @@ def test_group_access_summary_includes_everyone_and_group_grants(repos: RepoBund
     assert other_summary["models"] == [
         {"key": "openai/mini", "label": "Mini · openai", "missing": False, "audience": "all"}
     ]
-    assert other_summary["skill_packages"] == summary["skill_packages"]
 
 
 def test_private_shared_flag_reports_owner(repos: RepoBundle) -> None:

@@ -20,7 +20,6 @@ AssistKind = Literal[
     "expert.welcome_message",
     "team.description",
     "team.welcome_message",
-    "skill_package.description",
     "skill.description",
     "skill.label_zh",
     "skill.label_en",

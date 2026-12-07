@@ -35,7 +35,6 @@ class SkillHubMarketAgentCreateOptions:
     color: str | None = None
     agent_id: str | None = None
     welcome_message: str | None = None
-    skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
     max_iters: int | None = None
@@ -175,7 +174,6 @@ async def create_agent_from_skillhub_skillset(
         icon_url=portrait_url,
         color=options.color,
         welcome_message=(options.welcome_message if customized_welcome else None),
-        skill_package_ids=options.skill_package_ids,
         knowledge_base_ids=options.knowledge_base_ids,
         mcp_servers=options.mcp_servers,
     )

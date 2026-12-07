@@ -15,7 +15,6 @@ PROFILE_CONFIG_KEYS = frozenset(
         "icon_name",
         "icon_url",
         "color",
-        "skill_package_ids",
         "published_expert_id",
         "welcome_message",
         "knowledge_base_ids",
@@ -105,11 +104,6 @@ def extract_profile_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
     expert_id = _nonempty_str(cfg.get("expert_id"))
     if expert_id is not None:
         out["template_name"] = expert_id
-    packages = cfg.get("skill_package_ids")
-    if isinstance(packages, list):
-        out["skill_package_ids"] = dump_id_list(
-            [str(item) for item in packages if str(item).strip()]
-        )
     knowledge_ids = cfg.get("knowledge_base_ids")
     if isinstance(knowledge_ids, list):
         out["knowledge_base_ids"] = dump_id_list(
@@ -129,23 +123,12 @@ def welcome_from_row(row: Any) -> str | None:
     return text or None
 
 
-def overlay_skill_package_ids(cfg: dict[str, Any], row: Any) -> dict[str, Any]:
-    """Prefer the column when set; otherwise keep a legacy ``config_json`` list."""
-    from_col = parse_id_list_json(getattr(row, "skill_package_ids", None))
-    if from_col is None:
-        return cfg
-    merged = dict(cfg)
-    merged["skill_package_ids"] = from_col
-    return merged
-
-
 __all__ = [
     "PROFILE_CONFIG_KEYS",
     "dump_id_list",
     "dumps_config",
     "extract_profile_from_config",
     "id_list_from_row",
-    "overlay_skill_package_ids",
     "parse_config_json",
     "parse_id_list_json",
     "strip_profile_config",

@@ -45,9 +45,6 @@ from octop.api.common.agent import require_agent_owner_row, require_agent_row
 from octop.api.common.content_disposition import content_disposition
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.manager import (
-    skill_package_ids_list,
-)
-from octop.infra.agents.manager import (
     skills_disabled_set as _disabled_set,
 )
 from octop.infra.errors import ErrorCode, OctopError
@@ -68,7 +65,6 @@ from octop.infra.skills.published_skill_share import (
     unpublish_published_skill as unpublish_published_skill_snapshot,
 )
 from octop.infra.skills.skill_archive import build_skill_zip, build_skills_zip
-from octop.infra.skills.skill_package_store import SkillPackageStore, normalize_copy_policy
 from octop.infra.skills.skill_packages import (
     SkillPackageError,
     SkillPackageTooLarge,
@@ -78,8 +74,6 @@ from octop.infra.skills.skill_packages import (
 from octop.infra.skills.skill_transfer import (
     SkillTransferConflict,
     SkillTransferNotFound,
-    copy_package_skills_to_workspace,
-    copy_workspace_skill_to_package,
     copy_workspace_skill_to_workspace,
     read_workspace_skill_files,
 )
@@ -183,50 +177,6 @@ async def _resolve_skill(
     return None
 
 
-async def _guard_package_only_skill_write(
-    workspace: Any,
-    config: dict[str, Any],
-    server: Any,
-    slug: str,
-    user: Any = None,
-) -> None:
-    """Reject writes that would alter a skill supplied only by a mounted package.
-
-    Also rejects writes to workspace copies stamped ``locked`` by a
-    ``copy_policy="lock"`` package unless the requester created that package
-    (or is admin) — the copy is meant to be used, not rewritten (#770).
-    """
-    workspace_manifest = await _aread_text(workspace, f"{_SKILLS_ROOT}/{slug}/SKILL.md")
-    if workspace_manifest is not None:
-        metadata, _body = parse_frontmatter(workspace_manifest)
-        if not metadata.get("removed"):
-            origin = str(metadata.get("origin") or "").strip()
-            if metadata.get("locked") and origin and server.services is not None:
-                store = _skill_package_store(server)
-                origin_row = store.repo.get(origin)
-                # Unknown origin stays locked for regular users (fail-safe)
-                # but admins keep an escape hatch for orphaned copies.
-                allowed = bool(getattr(user, "is_admin", False)) or (
-                    user is not None
-                    and origin_row is not None
-                    and str(getattr(user, "id", "")) == origin_row.created_by
-                )
-                if not allowed:
-                    raise OctopError(
-                        ErrorCode.SKILL_PACKAGE_LOCKED,
-                        f"skill {slug!r} was copied from a locked skill package",
-                    )
-            return
-
-    assert server.services is not None
-    store = _skill_package_store(server)
-    for package_id in skill_package_ids_list(config):
-        if any(skill["slug"] == slug for skill in store.list_skill_summaries(package_id)):
-            raise OctopError(
-                ErrorCode.FORBIDDEN,
-                f"skill {slug!r} is supplied by a mounted package",
-            )
-
 
 async def _enabled_skill_names(
     server: Any,
@@ -289,13 +239,6 @@ async def list_skills(
     return summaries
 
 
-class SkillPackageMountBody(BaseModel):
-    package_ids: list[str]
-
-
-class CopyPackageSkillsBody(BaseModel):
-    skill_slugs: list[str]
-    overwrite: bool = False
 
 
 class CopyWorkspaceSkillBody(BaseModel):
@@ -304,99 +247,9 @@ class CopyWorkspaceSkillBody(BaseModel):
     overwrite: bool = True
 
 
-class PushSkillToPackageBody(BaseModel):
-    package_id: str
-    overwrite: bool = False
 
 
-@router.get(
-    "/agents/{agent_id}/skill-packages",
-    summary="List global skill packages mounted on an agent",
-)
-async def list_skill_package_mounts(
-    agent_id: str,
-    request: Request,
-    as_user: int | None = None,
-    user: Any = Depends(current_user),
-    server: Any = Depends(get_server),
-) -> dict[str, Any]:
-    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
-    assert server.app_runtime is not None
-    package_ids = skill_package_ids_list(server.app_runtime.agent_registry.get_config(agent_id))
-    assert server.services is not None
-    store = _skill_package_store(server)
-    locale = resolve_request_locale(request)
-    packages: list[dict[str, Any]] = []
-    for package_id in package_ids:
-        package = store.repo.get(package_id)
-        if package is None:
-            continue
-        packages.append(
-            {
-                "id": package.id,
-                "name": package.name,
-                "description": package.description,
-                "skills": store.list_skill_summaries(package_id, locale=locale),
-            }
-        )
-    return {"package_ids": package_ids, "packages": packages}
 
-
-@router.put(
-    "/agents/{agent_id}/skill-packages",
-    summary="Replace global skill packages mounted on an agent",
-)
-async def replace_skill_package_mounts(
-    agent_id: str,
-    body: SkillPackageMountBody,
-    request: Request,
-    as_user: int | None = None,
-    user: Any = Depends(current_user),
-    server: Any = Depends(get_server),
-) -> dict[str, list[str]]:
-    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
-    assert server.app_runtime is not None
-    package_ids = skill_package_ids_list({"skill_package_ids": body.package_ids})
-    store = _skill_package_store(server)
-    locale = resolve_request_locale(request)
-    for package_id in package_ids:
-        package_row = store.repo.get(package_id)
-        if package_row is None:
-            raise OctopError.localized(ErrorCode.SKILL_PACKAGE_NOT_FOUND, locale)
-        store.assert_can_view(package_row, user)
-    await server.app_runtime.agent_registry.persist_skill_package_ids(agent_id, package_ids)
-    return {"package_ids": package_ids}
-
-
-def _assert_skill_package_group(server: Any, user: Any, row: Any, locale: str) -> None:
-    """Groups narrow a shared package. They do not open a private one."""
-    services = getattr(server, "services", None)
-    repos = getattr(services, "repos", None) if services is not None else None
-    if repos is None:
-        return
-    from octop.infra.users.groups import RESOURCE_SKILL_PACKAGE, GroupAccess
-
-    if GroupAccess(repos).allows(
-        user_id=user.id,
-        is_admin=bool(getattr(user, "is_admin", False)),
-        resource_type=RESOURCE_SKILL_PACKAGE,
-        resource_key=row.id,
-        is_owner=str(user.id) == str(row.created_by),
-    ):
-        return
-    raise OctopError.localized(ErrorCode.SKILL_PACKAGE_NOT_FOUND, locale)
-
-
-def _skill_package_store(server: Any) -> SkillPackageStore:
-    if server.services is None:
-        raise OctopError(ErrorCode.INTERNAL_ERROR, "skill package store not initialized")
-    config = getattr(server.services, "config", None)
-    database = getattr(config, "database", None) if config is not None else None
-    return SkillPackageStore(
-        repo=server.services.skill_package_repo,
-        root=server.paths.skill_packages_dir,
-        database=database,
-    )
 
 
 def _skill_transfer_error(exc: SkillPackageError, *, locale: Locale) -> OctopError:
@@ -411,106 +264,6 @@ def _skill_transfer_error(exc: SkillPackageError, *, locale: Locale) -> OctopErr
     return OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc))
 
 
-@router.post(
-    "/agents/{agent_id}/skill-packages/{package_id}/copy",
-    summary="Copy package skills into an agent workspace",
-)
-async def copy_skill_package_to_workspace(
-    agent_id: str,
-    package_id: str,
-    body: CopyPackageSkillsBody,
-    request: Request,
-    as_user: int | None = None,
-    user: Any = Depends(require_permission("skill_packages")),
-    server: Any = Depends(get_server),
-) -> dict[str, list[str]]:
-    ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
-    store = _skill_package_store(server)
-    package_row = store.repo.get(package_id)
-    if package_row is None:
-        raise OctopError.localized(
-            ErrorCode.SKILL_PACKAGE_NOT_FOUND,
-            resolve_request_locale(request),
-        )
-    store.assert_can_copy(package_row, user)
-    _assert_skill_package_group(server, user, package_row, resolve_request_locale(request))
-    try:
-        requested_slugs = list(
-            dict.fromkeys(validate_skill_slug(slug) for slug in body.skill_slugs)
-        )
-        copied_identity_keys = set(requested_slugs)
-        for slug in requested_slugs:
-            copied_identity_keys.update(await _skill_disable_keys(ctx, slug))
-        copied = await copy_package_skills_to_workspace(
-            store=store,
-            package_id=package_id,
-            slugs=requested_slugs,
-            workspace=ctx.workspace,
-            overwrite=body.overwrite,
-            copy_policy=normalize_copy_policy(package_row.copy_policy),
-        )
-    except SkillPackageError as exc:
-        raise _skill_transfer_error(
-            exc,
-            locale=resolve_request_locale(request),
-        ) from exc
-
-    for slug in copied:
-        copied_identity_keys.update(await _skill_disable_keys(ctx, slug))
-    disabled = _disabled_set(ctx.config)
-    if disabled.intersection(copied_identity_keys):
-        disabled.difference_update(copied_identity_keys)
-        await _persist_disabled(server, agent_id, disabled)
-    if server.services is not None:
-        server.services.audit_repo.write(
-            actor=user.username,
-            action="skill_package.copied",
-            target=package_id,
-            payload=",".join(copied)[:200],
-        )
-    return {"copied": copied}
-
-
-@router.post(
-    "/agents/{agent_id}/skills/{name}/push-to-package",
-    summary="Copy a workspace skill into a global skill package",
-)
-async def push_workspace_skill_to_package(
-    agent_id: str,
-    name: str,
-    body: PushSkillToPackageBody,
-    request: Request,
-    as_user: int | None = None,
-    user: Any = Depends(require_permission("skill_packages")),
-    server: Any = Depends(get_server),
-) -> dict[str, str]:
-    ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
-    store = _skill_package_store(server)
-    row = store.repo.get(body.package_id)
-    if row is None:
-        raise OctopError.localized(
-            ErrorCode.SKILL_PACKAGE_NOT_FOUND,
-            resolve_request_locale(request),
-        )
-    store.assert_can_mutate(row, user)
-    await _guard_package_only_skill_write(ctx.workspace, ctx.config, server, name, user)
-    try:
-        slug = await copy_workspace_skill_to_package(
-            workspace=ctx.workspace,
-            store=store,
-            package_id=body.package_id,
-            slug=name,
-            overwrite=body.overwrite,
-        )
-    except SkillPackageError as exc:
-        raise _skill_transfer_error(
-            exc,
-            locale=resolve_request_locale(request),
-        ) from exc
-
-    assert server.app_runtime is not None
-    await server.app_runtime.agent_registry.refresh_agents_for_package(body.package_id)
-    return {"package_id": body.package_id, "slug": slug}
 
 
 @router.get("/agents/{agent_id}/skills/{name}")
@@ -794,7 +547,6 @@ async def create_skill(
         raise OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc)) from exc
     except SkillPackageError:
         raise OctopError(ErrorCode.NOT_FOUND, "invalid skill name") from None
-    await _guard_package_only_skill_write(ctx.workspace, ctx.config, server, name, user)
     # Conflict check must use SKILL.md — ZIP payloads often list siblings first,
     # and soft-delete only marks the manifest (leaving sibling files behind).
     existing = await _aread_text(ctx.workspace, f"skills/{name}/SKILL.md")
@@ -848,7 +600,6 @@ async def update_skill(
     except SkillPackageError:
         raise OctopError(ErrorCode.NOT_FOUND, "invalid skill name") from None
 
-    await _guard_package_only_skill_write(ctx.workspace, ctx.config, server, slug, user)
     existing = await _aread_text(ctx.workspace, f"skills/{slug}/SKILL.md")
     if existing is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"skill {slug!r} not found")
@@ -993,7 +744,6 @@ async def import_skill_from_url(
             bundle_url=bundle_url,
             version=body.version,
         )
-        await _guard_package_only_skill_write(ctx.workspace, ctx.config, server, package.slug, user)
         await commit_skill_install(
             target,
             package,
@@ -1058,7 +808,6 @@ async def delete_skill(
         slug = validate_skill_slug(name)
     except SkillPackageError:
         raise OctopError(ErrorCode.NOT_FOUND, "invalid skill name") from None
-    await _guard_package_only_skill_write(ctx.workspace, ctx.config, server, slug, user)
     resolved = await _resolve_skill(ctx.workspace, slug)
     if resolved is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"skill {slug!r} not found")
@@ -1326,7 +1075,6 @@ async def hub_install_skill(
             detail=str(exc),
         ) from exc
 
-    await _guard_package_only_skill_write(ctx.workspace, ctx.config, server, skill_name, user)
     try:
         await install_skill_from_skillhub(
             target,

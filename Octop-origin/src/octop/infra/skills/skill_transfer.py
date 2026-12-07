@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from octop.infra.skills.skill_package_store import SkillPackageStore
 from octop.infra.skills.skill_packages import (
     MAX_SKILL_BYTES,
     MAX_SKILL_FILES,
@@ -51,53 +50,7 @@ def _entry_name(path: str) -> str:
     return name
 
 
-def _stamp_locked_manifest(data: bytes, package_id: str) -> bytes:
-    """Add/refresh ``origin`` + ``locked`` frontmatter keys on a copied SKILL.md."""
-    text = data.decode("utf-8", errors="strict").replace("\r\n", "\n")
-    stamp = f"origin: {package_id}\nlocked: true\n"
-    if text.startswith("---"):
-        end = text.find("\n---", 3)
-        if end != -1:
-            head = text[: end + 1]
-            body = text[end + 1 :]
-            kept = [
-                line
-                for line in head.split("\n")
-                if not line.startswith("origin:") and not line.startswith("locked:")
-            ]
-            head = "\n".join(kept)
-            if not head.endswith("\n"):
-                head += "\n"
-            return (head + stamp + body).encode("utf-8")
-    return (f"---\n{stamp}---\n\n{text}").encode()
 
-
-def _package_has_skill(store: Any, package_id: str, slug: str) -> bool:
-    """True when the package source contains a live skill.
-
-    Real stores expose ``has_skill`` (local or PostgreSQL). Older fakes only
-    implement ``package_skills_dir``.
-    """
-    has_skill = getattr(store, "has_skill", None)
-    if callable(has_skill):
-        return bool(has_skill(package_id, slug))
-    skill_md = store.package_skills_dir(package_id) / slug / "SKILL.md"
-    is_file = getattr(skill_md, "is_file", None)
-    if not callable(is_file):
-        return False
-    return bool(is_file())
-
-
-def _read_package_skill(store: Any, package_id: str, slug: str) -> list[tuple[str, bytes]]:
-    read_files = getattr(store, "read_skill_files", None)
-    if callable(read_files) and callable(getattr(store, "has_skill", None)):
-        if not store.has_skill(package_id, slug):
-            raise SkillTransferNotFound(slug)
-        return list(read_files(package_id, slug))
-    skill_dir = store.package_skills_dir(package_id) / slug
-    if not (skill_dir / "SKILL.md").is_file():
-        raise SkillTransferNotFound(slug)
-    return read_skill_directory(skill_dir)
 
 
 def _is_live_manifest(content: str | None) -> bool:
@@ -171,45 +124,6 @@ async def _write_workspace_skill(
         await workspace.aupload_many(payload)
 
 
-async def copy_package_skills_to_workspace(
-    *,
-    store: SkillPackageStore,
-    package_id: str,
-    slugs: Sequence[str],
-    workspace: Any,
-    overwrite: bool = False,
-    copy_policy: str = "snapshot",
-) -> list[str]:
-    """Copy selected package skills into a workspace as independent snapshots.
-
-    ``copy_policy="lock"`` stamps each copied SKILL.md with an origin/locked
-    watermark so workspace writes can be rejected for non-creators (#770).
-    """
-    selected = list(dict.fromkeys(validate_skill_slug(slug) for slug in slugs))
-    if not selected:
-        raise SkillPackageError("at least one skill is required")
-
-    stamp_locked = str(copy_policy).strip().lower() == "lock"
-    sources: dict[str, list[tuple[str, bytes]]] = {}
-    for slug in selected:
-        files = _read_package_skill(store, package_id, slug)
-        if stamp_locked:
-            files = [
-                (name, _stamp_locked_manifest(data, package_id) if name == "SKILL.md" else data)
-                for name, data in files
-            ]
-        sources[slug] = files
-
-    if not overwrite:
-        for slug in selected:
-            existing = await workspace.aread_text(f"skills/{slug}/SKILL.md")
-            if _is_live_manifest(existing):
-                raise SkillTransferConflict(slug)
-
-    for slug in selected:
-        await _write_workspace_skill(workspace, slug, sources[slug])
-    return selected
-
 
 async def copy_workspace_skill_to_workspace(
     *,
@@ -228,19 +142,3 @@ async def copy_workspace_skill_to_workspace(
     await _write_workspace_skill(destination, safe_slug, files)
     return safe_slug
 
-
-async def copy_workspace_skill_to_package(
-    *,
-    workspace: Any,
-    store: SkillPackageStore,
-    package_id: str,
-    slug: str,
-    overwrite: bool = False,
-) -> str:
-    """Copy a workspace skill into a writable global package."""
-    safe_slug = validate_skill_slug(slug)
-    files = await read_workspace_skill_files(workspace, safe_slug)
-    if _package_has_skill(store, package_id, safe_slug) and not overwrite:
-        raise SkillTransferConflict(safe_slug)
-    store.write_skill(package_id, safe_slug, files)
-    return safe_slug

@@ -73,7 +73,6 @@ def test_categories_match_nav_groups() -> None:
         "connector_enabled",
         "connector_builtin",
         "connector_custom",
-        "skill_packages",
         "knowledge_bases",
         "bridge",
     }

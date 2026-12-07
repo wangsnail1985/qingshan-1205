@@ -11,7 +11,6 @@ from octop.infra.skills.install import (
     prepare_skillhub_package,
     resolve_url_import,
 )
-from octop.infra.skills.skill_package_store import SkillPackageStore
 from octop.infra.skills.skill_packages import (
     ResolvedSkillPackage,
     SkillPackageError,
@@ -27,7 +26,6 @@ __all__ = [
     "SkillAlreadyExistsError",
     "SkillInstallTarget",
     "SkillPackageError",
-    "SkillPackageStore",
     "SkillPackageTooLarge",
     "commit_skill_install",
     "install_skill_from_skillhub",

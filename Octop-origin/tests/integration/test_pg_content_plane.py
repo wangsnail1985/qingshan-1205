@@ -1,8 +1,8 @@
-"""Skill-package files and knowledge vectors on a live PostgreSQL.
+"""Knowledge vectors on a live PostgreSQL.
 
-Uses ``OCTOP_TEST_DATABASE_URL``. Drops only ``public.knowledge_files``,
-``public.knowledge_chunks``, and ``public.skill_package_files`` (plus the
-legacy content schemas). Does not reset the rest of ``public``.
+Uses ``OCTOP_TEST_DATABASE_URL``. Drops only ``public.knowledge_files`` and
+``public.knowledge_chunks`` (plus the legacy content schemas). Does not reset
+the rest of ``public``.
 """
 
 from __future__ import annotations
@@ -15,10 +15,8 @@ import pytest
 from octop.config import DatabaseConfig
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
-from octop.infra.db.repos.skill_packages import SkillPackageRepo
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
-from octop.infra.skills.skill_package_store import SkillPackageStore
 from tests.support.postgresql import requires_postgresql
 
 
@@ -44,8 +42,6 @@ def _reset_content_schemas(database: DatabaseConfig) -> None:
         conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         conn.execute("DROP TABLE IF EXISTS public.knowledge_chunks")
         conn.execute("DROP TABLE IF EXISTS public.knowledge_files")
-        conn.execute("DROP TABLE IF EXISTS public.skill_package_files")
-        conn.execute("DROP SCHEMA IF EXISTS octop_skill_packages CASCADE")
         conn.execute("DROP SCHEMA IF EXISTS octop_knowledge CASCADE")
         conn.commit()
 
@@ -57,15 +53,6 @@ def database() -> DatabaseConfig:
     yield config
     _reset_content_schemas(config)
 
-
-def _store(tmp_path: Path, database: DatabaseConfig) -> SkillPackageStore:
-    pool = SqlitePool(tmp_path / "octop.db")
-    run_migrations(pool)
-    return SkillPackageStore(
-        repo=SkillPackageRepo(pool),
-        root=tmp_path / "skill-packages",
-        database=database,
-    )
 
 
 @requires_postgresql
@@ -115,101 +102,6 @@ def test_legacy_content_tables_move_into_public(database: DatabaseConfig) -> Non
         assert conn.execute("SELECT to_regclass('public.chunks_pkey')").fetchone()[0] is None
 
 
-@requires_postgresql
-@pytest.mark.postgresql
-def test_legacy_files_primary_keys_do_not_collide(database: DatabaseConfig) -> None:
-    """Two legacy ``files`` tables must not both keep the ``files_pkey`` index."""
-    import psycopg
-
-    from octop.infra.db.file_store import adopt_legacy_content_tables
-
-    with psycopg.connect(database.postgresql_conninfo()) as conn:
-        conn.execute("CREATE SCHEMA octop_knowledge")
-        conn.execute("CREATE SCHEMA octop_skill_packages")
-        for schema in ("octop_knowledge", "octop_skill_packages"):
-            conn.execute(
-                f"""
-                CREATE TABLE {schema}.files (
-                    path TEXT PRIMARY KEY,
-                    content JSONB NOT NULL,
-                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-                """
-            )
-            conn.execute(
-                f"CREATE INDEX idx_files_path_prefix ON {schema}.files (path text_pattern_ops)"
-            )
-        conn.execute(
-            "INSERT INTO octop_knowledge.files (path, content) VALUES ('/kb/a', '{}'::jsonb)"
-        )
-        conn.execute(
-            "INSERT INTO octop_skill_packages.files (path, content) VALUES ('/pkg/b', '{}'::jsonb)"
-        )
-        # Matches the failed in-place rename: the table moved, the index name did not.
-        conn.execute("ALTER TABLE octop_knowledge.files SET SCHEMA public")
-        conn.execute("ALTER TABLE public.files RENAME TO knowledge_files")
-        conn.commit()
-
-    adopt_legacy_content_tables(database)
-
-    with psycopg.connect(database.postgresql_conninfo()) as conn:
-        knowledge = conn.execute("SELECT path FROM public.knowledge_files").fetchone()
-        skill = conn.execute("SELECT path FROM public.skill_package_files").fetchone()
-        assert knowledge is not None and knowledge[0] == "/kb/a"
-        assert skill is not None and skill[0] == "/pkg/b"
-        assert conn.execute("SELECT to_regclass('public.files_pkey')").fetchone()[0] is None
-        assert (
-            conn.execute("SELECT to_regclass('public.idx_files_path_prefix')").fetchone()[0] is None
-        )
-        assert (
-            conn.execute("SELECT to_regclass('public.knowledge_files_pkey')").fetchone()[0]
-            is not None
-        )
-        assert (
-            conn.execute("SELECT to_regclass('public.skill_package_files_pkey')").fetchone()[0]
-            is not None
-        )
-        assert (
-            conn.execute("SELECT to_regclass('octop_skill_packages.files')").fetchone()[0] is None
-        )
-        assert (
-            conn.execute(
-                "SELECT 1 FROM pg_namespace WHERE nspname = 'octop_skill_packages'"
-            ).fetchone()
-            is None
-        )
-
-
-@requires_postgresql
-@pytest.mark.postgresql
-def test_skill_package_files_roundtrip_through_postgres(
-    tmp_path: Path, database: DatabaseConfig
-) -> None:
-    origin = _store(tmp_path / "a", database)
-    row = origin.create(name="Pkg", description="", created_by="7")
-    origin.write_skill(
-        row.id,
-        "pdf",
-        [
-            ("SKILL.md", b"---\nname: PDF\n---\nRead PDFs.\n"),
-            ("assets/blob.bin", b"\xff\xfe raw"),
-            ("notes/", b""),
-        ],
-    )
-
-    other = _store(tmp_path / "b", database)
-    assert other.read_skill_file_bytes(row.id, "pdf", "assets/blob.bin") == b"\xff\xfe raw"
-    names = {entry["path"] for entry in other.list_skill_tree(row.id, "pdf")}
-    assert "skills/pdf/notes" in names
-    assert any(
-        entry["is_dir"]
-        for entry in other.list_skill_tree(row.id, "pdf")
-        if entry["path"].endswith("notes")
-    )
-
-    origin.delete_skill(row.id, "pdf")
-    assert other.list_skill_summaries(row.id) == []
 
 
 @requires_postgresql

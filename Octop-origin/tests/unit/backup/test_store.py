@@ -134,7 +134,6 @@ def test_peek_backup_contents_reads_manifest(tmp_path: Path) -> None:
         dest=archive,
         include_config=False,
         include_workspaces=False,
-        include_skill_packages=False,
         include_plugins=False,
         include_knowledge=False,
         include_chats=False,
@@ -143,7 +142,6 @@ def test_peek_backup_contents_reads_manifest(tmp_path: Path) -> None:
     assert peek_backup_contents(archive) == BackupContentFlags(
         includes_config=False,
         includes_workspaces=False,
-        includes_skill_packages=False,
         includes_plugins=False,
         includes_knowledge=False,
         includes_chats=False,
@@ -152,7 +150,6 @@ def test_peek_backup_contents_reads_manifest(tmp_path: Path) -> None:
     item = list_backup_files(layout)[0]
     assert item.includes_config is False
     assert item.includes_workspaces is False
-    assert item.includes_skill_packages is False
     assert item.includes_plugins is False
     assert item.includes_knowledge is False
     assert item.includes_chats is False
@@ -182,7 +179,6 @@ def _minimal_manifest_json(**flags: bool) -> bytes:
         "agents": [],
         "includes_config": flags.get("includes_config", True),
         "includes_env": False,
-        "includes_skill_packages": flags.get("includes_skill_packages", True),
         "includes_plugins": flags.get("includes_plugins", False),
         "includes_knowledge": flags.get("includes_knowledge", False),
         "includes_chats": flags.get("includes_chats", True),
@@ -208,8 +204,7 @@ def test_peek_reads_first_member_manifest_only(
                 "manifest.json",
                 _minimal_manifest_json(
                     includes_config=False,
-                    includes_skill_packages=False,
-                    includes_plugins=False,
+                                includes_plugins=False,
                     includes_knowledge=False,
                     includes_chats=False,
                 ),
@@ -265,7 +260,6 @@ def test_peek_reads_first_member_manifest_only(
     assert flags == BackupContentFlags(
         includes_config=False,
         includes_workspaces=False,
-        includes_skill_packages=False,
         includes_plugins=False,
         includes_knowledge=False,
         includes_chats=False,

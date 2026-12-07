@@ -71,7 +71,6 @@ class ManagedCreateBody(BaseModel):
     group_ids: list[str] | None = None
     quick_prompts: list[_QuickPromptBody] | None = None
     file_overrides: list[_FileOverrideBody] | None = None
-    skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
     permission_mode: Literal["ask", "yolo"] = "ask"
@@ -154,11 +153,6 @@ async def create_managed_agent(
     _enabled_runner(server, user.id, runner)
     assert server.app_runtime is not None
     registry = server.app_runtime.agent_registry
-    package_ids = (
-        registry.validate_skill_package_ids(body.skill_package_ids)
-        if body.skill_package_ids is not None
-        else None
-    )
     knowledge_ids = (
         registry.validate_knowledge_base_ids(user.id, body.knowledge_base_ids)
         if body.knowledge_base_ids is not None
@@ -202,7 +196,6 @@ async def create_managed_agent(
         icon_url=(body.icon_url or "").strip() or None,
         kind=MANAGED_KIND,
         config=config,
-        skill_package_ids=package_ids,
         knowledge_base_ids=knowledge_ids,
         mcp_servers=mcp_servers if mcp_servers is not None else [],
     )

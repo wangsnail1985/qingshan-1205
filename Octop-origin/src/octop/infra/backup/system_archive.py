@@ -52,7 +52,6 @@ logger = logging.getLogger(__name__)
 _CONFIG_DIR = "config"
 _DB_DIR = "db"
 _WORKSPACES_DIR = "workspaces"
-_SKILL_PACKAGES_DIR = "skill-packages"
 _PLUGINS_DIR = "plugins"
 _KNOWLEDGE_DIR = "knowledge"
 _MANIFEST_NAME = "manifest.json"
@@ -148,7 +147,6 @@ def _build_manifest(
     env_path: Path,
     include_config: bool,
     include_workspaces: bool,
-    include_skill_packages: bool,
     include_plugins: bool,
     include_knowledge: bool,
     include_chats: bool,
@@ -177,7 +175,6 @@ def _build_manifest(
         agents=agents,
         includes_config=include_config and paths.config.is_file(),
         includes_env=include_config and env_path.is_file(),
-        includes_skill_packages=include_skill_packages,
         includes_plugins=include_plugins,
         includes_knowledge=include_knowledge,
         includes_chats=include_chats,
@@ -193,7 +190,6 @@ def create_system_backup(
     dest: Path,
     include_config: bool = True,
     include_workspaces: bool = True,
-    include_skill_packages: bool = True,
     include_plugins: bool = True,
     include_knowledge: bool = True,
     include_chats: bool = False,
@@ -233,7 +229,6 @@ def create_system_backup(
         env_path=env_path,
         include_config=include_config,
         include_workspaces=include_workspaces,
-        include_skill_packages=include_skill_packages,
         include_plugins=include_plugins,
         include_knowledge=include_knowledge,
         include_chats=include_chats,
@@ -306,13 +301,6 @@ def create_system_backup(
                                 agent_id,
                                 exc_info=True,
                             )
-                if include_skill_packages and paths.skill_packages_dir.is_dir():
-                    _add_dir(
-                        tf,
-                        paths.skill_packages_dir,
-                        _SKILL_PACKAGES_DIR,
-                        skip_chats=False,
-                    )
                 if include_plugins and paths.plugins_dir.is_dir():
                     _add_dir(
                         tf,
@@ -605,14 +593,6 @@ def restore_system_backup(
             shutil.copy2(src_file, dest)
             restored_workspaces += 1
 
-        restored_skill_package_files = 0
-        if manifest.includes_skill_packages:
-            restored_skill_package_files = _replace_tree_from_archive(
-                extracted,
-                paths.skill_packages_dir,
-                _SKILL_PACKAGES_DIR,
-            )
-
         restored_plugin_files = 0
         if manifest.includes_plugins:
             restored_plugin_files = _replace_tree_from_archive(
@@ -643,7 +623,6 @@ def restore_system_backup(
         "octop_version": manifest.octop_version,
         "agents": len(manifest.agents),
         "workspace_files": restored_workspaces,
-        "skill_package_files": restored_skill_package_files,
         "plugin_files": restored_plugin_files,
         "knowledge_files": restored_knowledge_files,
         "restore_config": restore_config,

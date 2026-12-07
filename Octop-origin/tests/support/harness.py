@@ -12,21 +12,8 @@ from tests.support.fakes import FakeHarnessAgent
 
 
 def _sync_fake_skill_dirs(agent: FakeHarnessAgent, config: Any) -> None:
-    """Mirror harness ``skills_dir`` onto the fake so package skills list correctly."""
-    skills_dir = getattr(config, "skills_dir", None)
-    agent.config.skills_dir = skills_dir
-    roots: list[dict[str, str]] = []
-    for raw in skills_dir or ():
-        path = Path(str(raw))
-        package_id = ""
-        parts = path.parts
-        if "skill-packages" in parts:
-            idx = parts.index("skill-packages")
-            if idx + 1 < len(parts):
-                package_id = parts[idx + 1]
-        if package_id:
-            roots.append({"id": package_id, "path": str(path)})
-    agent.config.skill_package_roots = roots or None
+    """Mirror harness ``skills_dir`` onto the fake."""
+    agent.config.skills_dir = getattr(config, "skills_dir", None)
 
 
 def _wire_add_provider(mock_manager: MagicMock) -> None:

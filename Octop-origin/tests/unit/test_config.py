@@ -28,7 +28,6 @@ def test_defaults_when_missing(tmp_path: Path):
     assert cfg.backup.retention_count == 7
     assert cfg.backup.include_config is True
     assert cfg.backup.include_workspaces is True
-    assert cfg.backup.include_skill_packages is True
     assert cfg.backup.include_plugins is True
     assert cfg.backup.include_knowledge is True
     assert cfg.backup.include_chats is False
@@ -52,7 +51,6 @@ def test_loads_backup_section(tmp_path: Path):
                     "retention_count": 3,
                     "include_config": False,
                     "include_workspaces": False,
-                    "include_skill_packages": False,
                     "include_plugins": False,
                     "include_knowledge": False,
                     "include_chats": True,
@@ -66,7 +64,6 @@ def test_loads_backup_section(tmp_path: Path):
     assert cfg.backup.retention_count == 3
     assert cfg.backup.include_config is False
     assert cfg.backup.include_workspaces is False
-    assert cfg.backup.include_skill_packages is False
     assert cfg.backup.include_plugins is False
     assert cfg.backup.include_knowledge is False
     assert cfg.backup.include_chats is True
@@ -89,7 +86,6 @@ def test_backup_env_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert cfg.backup.include_chats is True
     assert cfg.backup.include_config is False
     assert cfg.backup.include_workspaces is False
-    assert cfg.backup.include_skill_packages is False
     assert cfg.backup.include_plugins is False
     assert cfg.backup.include_knowledge is False
 

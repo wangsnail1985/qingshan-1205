@@ -53,7 +53,6 @@ def test_legacy_manifest_defaults_plugins_omitted() -> None:
             "home": "/tmp",
         }
     )
-    assert loaded.includes_skill_packages is True
     assert loaded.includes_plugins is False
     assert loaded.includes_knowledge is False
     assert loaded.includes_chats is True
@@ -71,9 +70,6 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
 
     ws = layout.ensure_agent_workspace("agent01")
     (ws / "SOUL.md").write_text("# soul", encoding="utf-8")
-    pkg_skill = layout.skill_packages_dir / "pkg01" / "skills" / "writer" / "SKILL.md"
-    pkg_skill.parent.mkdir(parents=True, exist_ok=True)
-    pkg_skill.write_text("---\nname: writer\ndescription: x\n---\n", encoding="utf-8")
     plugin_yaml = layout.plugins_dir / "weather" / "plugin.yaml"
     plugin_yaml.parent.mkdir(parents=True, exist_ok=True)
     plugin_yaml.write_text("id: weather\n", encoding="utf-8")
@@ -112,17 +108,11 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
     restore_pool.close()
 
     assert result["agents"] == 1
-    assert result["skill_package_files"] == 1
     assert result["plugin_files"] == 1
     assert result["knowledge_files"] == 1
     assert (restore_layout.agent_workspace("agent01") / "SOUL.md").read_text(
         encoding="utf-8"
     ) == "# soul"
-    assert (
-        (restore_layout.skill_packages_dir / "pkg01" / "skills" / "writer" / "SKILL.md")
-        .read_text(encoding="utf-8")
-        .startswith("---")
-    )
     assert (restore_layout.plugins_dir / "weather" / "plugin.yaml").read_text(
         encoding="utf-8"
     ) == "id: weather\n"
@@ -565,7 +555,6 @@ def test_backup_can_omit_config_and_workspaces(layout: PathLayout, tmp_path: Pat
         dest=archive,
         include_config=False,
         include_workspaces=False,
-        include_skill_packages=False,
         include_plugins=False,
         include_knowledge=False,
     )
@@ -575,7 +564,6 @@ def test_backup_can_omit_config_and_workspaces(layout: PathLayout, tmp_path: Pat
         names = set(tf.getnames())
         manifest = json.loads(tf.extractfile("manifest.json").read().decode("utf-8"))
     assert manifest["includes_config"] is False
-    assert manifest["includes_skill_packages"] is False
     assert manifest["includes_plugins"] is False
     assert manifest["includes_knowledge"] is False
     assert manifest["agents"][0]["workspace_included"] is False
@@ -583,108 +571,6 @@ def test_backup_can_omit_config_and_workspaces(layout: PathLayout, tmp_path: Pat
     assert "workspaces/agent01/SOUL.md" not in names
 
 
-def test_backup_can_include_skill_packages_and_plugins_without_workspaces(
-    layout: PathLayout, tmp_path: Path
-) -> None:
-    pool = SqlitePool(layout.db)
-    run_migrations(pool)
-    workspace = layout.ensure_agent_workspace("agent01")
-    (workspace / "SOUL.md").write_text("# soul", encoding="utf-8")
-    pkg = layout.skill_packages_dir / "pkg01" / "skills" / "a" / "SKILL.md"
-    pkg.parent.mkdir(parents=True, exist_ok=True)
-    pkg.write_text("---\nname: a\ndescription: x\n---\n", encoding="utf-8")
-    plugin = layout.plugins_dir / "weather" / "plugin.yaml"
-    plugin.parent.mkdir(parents=True, exist_ok=True)
-    plugin.write_text("id: weather\n", encoding="utf-8")
-    kb_doc = layout.knowledge_dir / "kb01" / "docs" / "doc1.md"
-    kb_doc.parent.mkdir(parents=True, exist_ok=True)
-    kb_doc.write_text("# note", encoding="utf-8")
-
-    class Row:
-        agent_id = "agent01"
-        name = "Agent"
-
-    archive = tmp_path / "dirs-only.tar.gz"
-    create_system_backup(
-        paths=layout,
-        agent_rows=[Row()],
-        pool=pool,
-        db_config=DatabaseConfig(),
-        dest=archive,
-        include_config=False,
-        include_workspaces=False,
-        include_skill_packages=True,
-        include_plugins=True,
-        include_knowledge=True,
-    )
-    pool.close()
-
-    with tarfile.open(archive, mode="r:gz") as tf:
-        names = set(tf.getnames())
-        manifest = json.loads(tf.extractfile("manifest.json").read().decode("utf-8"))
-    assert manifest["includes_skill_packages"] is True
-    assert manifest["includes_plugins"] is True
-    assert manifest["includes_knowledge"] is True
-    assert manifest["agents"][0]["workspace_included"] is False
-    assert "workspaces/agent01/SOUL.md" not in names
-    assert "skill-packages/pkg01/skills/a/SKILL.md" in names
-    assert "plugins/weather/plugin.yaml" in names
-    assert "knowledge/kb01/docs/doc1.md" in names
-
-
-def test_restore_without_skill_packages_keeps_live_files(
-    layout: PathLayout, tmp_path: Path
-) -> None:
-    pool = SqlitePool(layout.db)
-    run_migrations(pool)
-    with pool.connect() as conn:
-        conn.execute(
-            "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
-            ("alice", "hash", "admin", 1),
-        )
-
-    class Row:
-        agent_id = "agent01"
-        name = "Test"
-
-    archive = tmp_path / "no-packages.tar.gz"
-    create_system_backup(
-        paths=layout,
-        agent_rows=[Row()],
-        pool=pool,
-        db_config=DatabaseConfig(),
-        dest=archive,
-        include_skill_packages=False,
-        include_plugins=False,
-        include_knowledge=False,
-    )
-    pool.close()
-
-    restore_layout = PathLayout(layout.root.parent / "restored-keep-dirs")
-    restore_pool = SqlitePool(restore_layout.db)
-    run_migrations(restore_pool)
-    kept_pkg = restore_layout.skill_packages_dir / "kept" / "skills" / "a" / "SKILL.md"
-    kept_pkg.parent.mkdir(parents=True, exist_ok=True)
-    kept_pkg.write_text("keep-pkg", encoding="utf-8")
-    kept_plugin = restore_layout.plugins_dir / "local" / "plugin.yaml"
-    kept_plugin.parent.mkdir(parents=True, exist_ok=True)
-    kept_plugin.write_text("id: local\n", encoding="utf-8")
-    kept_kb = restore_layout.knowledge_dir / "kb01" / "docs" / "keep.md"
-    kept_kb.parent.mkdir(parents=True, exist_ok=True)
-    kept_kb.write_text("keep-kb", encoding="utf-8")
-
-    restore_system_backup(
-        archive,
-        paths=restore_layout,
-        pool=restore_pool,
-        db_config=DatabaseConfig(),
-        restore_config=False,
-    )
-    restore_pool.close()
-
-    assert kept_pkg.read_text(encoding="utf-8") == "keep-pkg"
-    assert kept_plugin.read_text(encoding="utf-8") == "id: local\n"
-    assert kept_kb.read_text(encoding="utf-8") == "keep-kb"
 
 
 def test_restore_replaces_stale_plugin_files(layout: PathLayout, tmp_path: Path) -> None:
@@ -712,7 +598,6 @@ def test_restore_replaces_stale_plugin_files(layout: PathLayout, tmp_path: Path)
         db_config=DatabaseConfig(),
         dest=archive,
         include_workspaces=False,
-        include_skill_packages=False,
         include_plugins=True,
         include_knowledge=False,
     )
@@ -763,7 +648,6 @@ def test_restore_replaces_stale_knowledge_files(layout: PathLayout, tmp_path: Pa
         db_config=DatabaseConfig(),
         dest=archive,
         include_workspaces=False,
-        include_skill_packages=False,
         include_plugins=False,
         include_knowledge=True,
     )
@@ -790,52 +674,6 @@ def test_restore_replaces_stale_knowledge_files(layout: PathLayout, tmp_path: Pa
     ) == "# keep"
     assert not (restore_layout.knowledge_dir / "stale").exists()
 
-
-def test_restore_replaces_stale_skill_package_files(layout: PathLayout, tmp_path: Path) -> None:
-    pool = SqlitePool(layout.db)
-    run_migrations(pool)
-    with pool.connect() as conn:
-        conn.execute(
-            "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
-            ("alice", "hash", "admin", 1),
-        )
-
-    kept = layout.skill_packages_dir / "kept" / "skills" / "a" / "SKILL.md"
-    kept.parent.mkdir(parents=True, exist_ok=True)
-    kept.write_text("---\nname: a\ndescription: keep\n---\n", encoding="utf-8")
-
-    class Row:
-        agent_id = "agent01"
-        name = "Test"
-
-    archive = tmp_path / "packages.tar.gz"
-    create_system_backup(
-        paths=layout,
-        agent_rows=[Row()],
-        pool=pool,
-        db_config=DatabaseConfig(),
-        dest=archive,
-    )
-    pool.close()
-
-    restore_layout = PathLayout(layout.root.parent / "restored-packages")
-    restore_pool = SqlitePool(restore_layout.db)
-    run_migrations(restore_pool)
-    stale = restore_layout.skill_packages_dir / "stale" / "skills" / "old" / "SKILL.md"
-    stale.parent.mkdir(parents=True, exist_ok=True)
-    stale.write_text("---\nname: old\ndescription: stale\n---\n", encoding="utf-8")
-
-    restore_system_backup(
-        archive,
-        paths=restore_layout,
-        pool=restore_pool,
-        db_config=DatabaseConfig(),
-        restore_config=False,
-    )
-    restore_pool.close()
-
-    assert (restore_layout.skill_packages_dir / "kept" / "skills" / "a" / "SKILL.md").is_file()
-    assert not (restore_layout.skill_packages_dir / "stale").exists()
 
 
 def _make_migration_backup(

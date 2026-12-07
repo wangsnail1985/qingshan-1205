@@ -23,14 +23,12 @@ from octop.config import DatabaseConfig
 
 KNOWLEDGE_FILES = "knowledge_files"
 KNOWLEDGE_CHUNKS = "knowledge_chunks"
-SKILL_PACKAGE_FILES = "skill_package_files"
 
 _LEGACY_TABLES = (
     ("octop_knowledge", "files", KNOWLEDGE_FILES),
     ("octop_knowledge", "chunks", KNOWLEDGE_CHUNKS),
-    ("octop_skill_packages", "files", SKILL_PACKAGE_FILES),
 )
-_LEGACY_SCHEMAS = ("octop_knowledge", "octop_skill_packages")
+_LEGACY_SCHEMAS = ("octop_knowledge",)
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 

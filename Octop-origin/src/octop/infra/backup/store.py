@@ -51,7 +51,6 @@ class BackupFileInfo:
     created_at: str
     includes_config: bool = True
     includes_workspaces: bool = True
-    includes_skill_packages: bool = True
     includes_plugins: bool = True
     includes_knowledge: bool = True
     includes_chats: bool = True
@@ -64,7 +63,6 @@ class BackupFileInfo:
             "created_at": self.created_at,
             "includes_config": self.includes_config,
             "includes_workspaces": self.includes_workspaces,
-            "includes_skill_packages": self.includes_skill_packages,
             "includes_plugins": self.includes_plugins,
             "includes_knowledge": self.includes_knowledge,
             "includes_chats": self.includes_chats,
@@ -111,7 +109,6 @@ def backup_file_info(path: Path) -> BackupFileInfo:
         created_at=created,
         includes_config=contents.includes_config,
         includes_workspaces=contents.includes_workspaces,
-        includes_skill_packages=contents.includes_skill_packages,
         includes_plugins=contents.includes_plugins,
         includes_knowledge=contents.includes_knowledge,
         includes_chats=contents.includes_chats,
@@ -122,7 +119,6 @@ def backup_file_info(path: Path) -> BackupFileInfo:
 class BackupContentFlags:
     includes_config: bool = True
     includes_workspaces: bool = True
-    includes_skill_packages: bool = True
     includes_plugins: bool = True
     includes_knowledge: bool = True
     includes_chats: bool = True
@@ -169,7 +165,6 @@ def peek_backup_contents(path: Path) -> BackupContentFlags:
     return BackupContentFlags(
         includes_config=bool(manifest.includes_config or manifest.includes_env),
         includes_workspaces=any(entry.workspace_included for entry in manifest.agents),
-        includes_skill_packages=bool(manifest.includes_skill_packages),
         includes_plugins=bool(manifest.includes_plugins),
         includes_knowledge=bool(manifest.includes_knowledge),
         includes_chats=bool(manifest.includes_chats),

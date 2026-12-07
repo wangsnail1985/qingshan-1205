@@ -30,7 +30,6 @@ router = APIRouter()
 
 _CATALOG_KEYS = (
     "users",
-    "skill_packages",
     "knowledge_bases",
     "connectors",
     "providers",

@@ -10,7 +10,6 @@ import pytest
 
 from octop.infra.agents.managed import (
     apply_managed_backend,
-    link_managed_skill_packages,
     managed_default_workspace,
     managed_project_root,
     managed_skill_dir,
@@ -125,45 +124,3 @@ def test_require_managed_fields() -> None:
         raise AssertionError("expected missing runner to fail")
 
 
-def test_link_managed_skill_packages_tracks_owned_links(tmp_path: Path) -> None:
-    if os.name != "posix":
-        pytest.skip("skill package links use symlinks")
-
-    package = tmp_path / "pkg"
-    skill = package / "review"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("name: review\n", encoding="utf-8")
-    (package / "notes.txt").write_text("skip", encoding="utf-8")
-    workspace = tmp_path / "ws"
-    link_managed_skill_packages(workspace, "codebuddy", [package])
-    link = workspace / ".codebuddy" / "skills" / "review"
-    assert link.is_symlink()
-    assert link.resolve() == skill.resolve()
-
-    local = workspace / ".codebuddy" / "skills" / "local"
-    local.mkdir()
-    (local / "SKILL.md").write_text("keep", encoding="utf-8")
-    link_managed_skill_packages(workspace, "codebuddy", [])
-    assert not link.exists()
-    assert (local / "SKILL.md").read_text(encoding="utf-8") == "keep"
-
-
-def test_link_managed_skill_packages_follows_the_runner(tmp_path: Path) -> None:
-    if os.name != "posix":
-        pytest.skip("skill package links use symlinks")
-
-    package = tmp_path / "pkg"
-    skill = package / "review"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("name: review\n", encoding="utf-8")
-    other = tmp_path / "other" / "review"
-    other.mkdir(parents=True)
-    (other / "SKILL.md").write_text("second\n", encoding="utf-8")
-    workspace = tmp_path / "ws"
-    link_managed_skill_packages(workspace, "codebuddy", [package])
-    skipped = link_managed_skill_packages(workspace, "claude_code", [package, other.parent])
-    assert skipped == ["review"]
-    assert not (workspace / ".codebuddy" / "skills" / "review").exists()
-    kept = workspace / ".claude" / "skills" / "review"
-    assert kept.is_symlink()
-    assert kept.resolve() == skill.resolve()

@@ -269,7 +269,6 @@ def empty_group_access() -> dict[str, Any]:
         "storage": [],
         "models": [],
         "plugins": [],
-        "skill_packages": [],
         "knowledge_bases": [],
         "bridges": [],
         "experts": [],
@@ -352,14 +351,11 @@ def group_access_by_group(repos: Any) -> dict[str, dict[str, Any]]:
     """What each group can use.
 
     No grant means the resource stays open to everyone, and that is listed too.
-    A grant narrows the resource to those groups. Private skill packages and
-    unshared knowledge bases are listed as creator-only or owner-only.
+    A grant narrows the resource to those groups. Unshared knowledge bases are
+    listed as owner-only.
     """
     model_labels, usable_models = _model_catalog(repos)
-    package_rows = repos.skill_package_repo.list_all()
     base_rows = repos.knowledge_repo.list_all()
-    packages = {row.id: row.name for row in package_rows if row.shared}
-    private_packages = {row.id: row.name for row in package_rows if not row.shared}
     bases = {row.id: row.name for row in base_rows if row.shared}
     private_bases = {row.id: row.name for row in base_rows if not row.shared}
     grants: dict[tuple[str, str], set[str]] = {}
@@ -372,7 +368,6 @@ def group_access_by_group(repos: Any) -> dict[str, dict[str, Any]]:
         }
 
     model_grants = keys(RESOURCE_MODEL)
-    package_grants = keys(RESOURCE_SKILL_PACKAGE)
     base_grants = keys(RESOURCE_KNOWLEDGE_BASE)
     connector_grants = keys(RESOURCE_CONNECTOR)
     storage_grants = keys(RESOURCE_STORAGE_BACKEND)
@@ -439,14 +434,6 @@ def group_access_by_group(repos: Any) -> dict[str, dict[str, Any]]:
             private_audience="owner",
             known=set(plugin_catalog),
             grants=plugin_grants,
-            group_id=group_id,
-        )
-        summary["skill_packages"] = _resource_items(
-            catalog=packages,
-            private=private_packages,
-            private_audience="creator",
-            known={row.id for row in package_rows},
-            grants=package_grants,
             group_id=group_id,
         )
         summary["knowledge_bases"] = _resource_items(

@@ -61,7 +61,6 @@ class PublishedExpertInstallOptions:
     default_model: str | None = None
     backend: dict[str, Any] | None = None
     workspace_dir: str | None = None
-    skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
     color: str | None = None
@@ -428,14 +427,6 @@ async def install_published_expert(
             )
 
     try:
-        package_ids = (
-            registry.validate_skill_package_ids(options.skill_package_ids)
-            if options.skill_package_ids is not None
-            else None
-        )
-        if package_ids:
-            registry.assert_backend_supports_skill_packages(options.backend)
-
         config_extra: dict[str, Any] = {}
         if options.providers:
             config_extra["providers"] = list(options.providers)
@@ -480,7 +471,6 @@ async def install_published_expert(
                 icon_name=row.icon_name or None,
                 icon_url=options.icon_url,
                 color=options.color or row.color or None,
-                skill_package_ids=package_ids,
                 knowledge_base_ids=options.knowledge_base_ids,
                 mcp_servers=options.mcp_servers,
                 published_expert_id=row.id,

@@ -157,7 +157,6 @@ class FromExpertBody(AgentRuntimeFields):
             "for a scoped root_dir. Omit to use the server default."
         ),
     )
-    skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
     color: str | None = None
@@ -212,7 +211,6 @@ class InstallPublishedExpertBody(AgentRuntimeFields):
             "for a scoped root_dir. Omit to use the server default."
         ),
     )
-    skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
     color: str | None = None
@@ -801,7 +799,6 @@ async def install_published_expert(
             default_model=body.default_model,
             backend=body.backend,
             workspace_dir=body.workspace_dir,
-            skill_package_ids=body.skill_package_ids,
             knowledge_base_ids=kb_ids,
             mcp_servers=servers,
             color=body.color,
@@ -919,13 +916,6 @@ async def install_expert_hub_item(
         body.backend,
         policy_repo=server.services.user_policy_repo,
     )
-    package_ids = (
-        server.app_runtime.agent_registry.validate_skill_package_ids(body.skill_package_ids)
-        if body.skill_package_ids is not None
-        else None
-    )
-    if package_ids:
-        server.app_runtime.agent_registry.assert_backend_supports_skill_packages(body.backend)
     kb_ids, servers = _validated_session_defaults(
         server.app_runtime.agent_registry,
         user.id,
@@ -958,7 +948,6 @@ async def install_expert_hub_item(
                 color=body.color,
                 agent_id=body.agent_id,
                 welcome_message=body.welcome_message,
-                skill_package_ids=package_ids,
                 knowledge_base_ids=kb_ids,
                 mcp_servers=servers,
                 enable_trajectory=body.enable_trajectory,
@@ -1061,13 +1050,6 @@ async def create_agent_from_expert(
         body.backend,
         policy_repo=server.services.user_policy_repo,
     )
-    package_ids = (
-        server.app_runtime.agent_registry.validate_skill_package_ids(body.skill_package_ids)
-        if body.skill_package_ids is not None
-        else None
-    )
-    if package_ids:
-        server.app_runtime.agent_registry.assert_backend_supports_skill_packages(body.backend)
     kb_ids, servers = _validated_session_defaults(
         server.app_runtime.agent_registry,
         user.id,
@@ -1104,7 +1086,6 @@ async def create_agent_from_expert(
         agent_id=body.agent_id,
         color=body.color,
         welcome_message=body.welcome_message,
-        skill_package_ids=package_ids,
         knowledge_base_ids=kb_ids,
         mcp_servers=servers,
     )

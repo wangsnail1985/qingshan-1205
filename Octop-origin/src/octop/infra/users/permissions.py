@@ -139,7 +139,6 @@ PERMISSIONS: dict[str, PermissionDef] = {
     "connector_enabled": _p("connector_enabled", "settings", "已启用连接器", "Enabled connectors"),
     "connector_builtin": _p("connector_builtin", "settings", "内置连接器", "Built-in connectors"),
     "connector_custom": _p("connector_custom", "settings", "自定义连接器", "Custom connectors"),
-    "skill_packages": _p("skill_packages", "settings", "技能包", "Skill Packages"),
     "knowledge_bases": _p("knowledge_bases", "settings", "知识库", "Knowledge Base"),
     "bridge": _p("bridge", "settings", "云端协同", "Cloud collab"),
     # --- control (nav.control) — page/tab labels ---
