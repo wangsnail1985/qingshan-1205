@@ -543,6 +543,13 @@ def validate_permission_keys(keys: list[str]) -> list[str]:
     return expand_permission_grants(keys)
 
 
+#: Permissions that make an account a "manager" rather than a plain member.
+#: Role-template updates must never grant or revoke these on existing members:
+#: a member would be silently promoted to department manager (and vice versa).
+#: They are decided once, when the account is created or explicitly edited.
+USER_MANAGEMENT_PERMISSIONS = frozenset({"users", "user_roles", "user_groups"})
+
+
 def effective_permissions(user: PermissionUser) -> list[str]:
     """Permissions to expose on ``/auth/me`` / login (admin gets the picker catalog)."""
     if user.is_admin:

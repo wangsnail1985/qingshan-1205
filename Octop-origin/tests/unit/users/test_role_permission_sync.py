@@ -93,6 +93,46 @@ async def test_apply_role_permissions_leaves_other_roles_alone(
     assert bob is not None and bob.permissions == ["experts"]
 
 
+async def test_apply_role_permissions_never_moves_management_keys(
+    repos: RepoBundle,
+) -> None:
+    """Template updates must not promote members (or demote managers).
+
+    A role template that carries ``users`` makes every member created from it
+    a department manager only if the grant was explicit. When the template is
+    later updated, business permissions flow to members but the management
+    keys stay exactly as each member holds them.
+    """
+    _role(repos, "jwc", ["experts", "users", "user_groups"])
+    mgr_id = repos.user_repo.create(username="manager", role="jwc")
+    member_id = repos.user_repo.create(username="member", role="jwc")
+    # 创建时即确定管理身份：manager 持有 users，member 没有（邀请/创建流程会剥离）。
+    repos.user_repo.set_permissions(mgr_id, ["experts", "users", "user_groups"])
+    repos.user_repo.set_permissions(member_id, ["experts"])
+    manager = UserManager(_services(repos))
+    await manager.boot()
+
+    changed = await manager.apply_role_permissions(
+        "jwc",
+        ["experts", "knowledge_bases", "users", "user_groups"],
+    )
+
+    assert changed == 2
+    mgr = manager.get_by_id(mgr_id)
+    member = manager.get_by_id(member_id)
+    assert mgr is not None and sorted(mgr.permissions) == [
+        "experts",
+        "knowledge_bases",
+        "user_groups",
+        "users",
+    ]
+    # 成员没有因模板携带 users 而被静默升为部门管理员。
+    assert member is not None and sorted(member.permissions) == [
+        "experts",
+        "knowledge_bases",
+    ]
+
+
 async def test_set_role_rebinds_snapshot_to_target_role(
     repos: RepoBundle,
 ) -> None:

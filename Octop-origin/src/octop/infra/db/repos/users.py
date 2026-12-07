@@ -375,21 +375,6 @@ class UserRepo:
                 (payload, user_id),
             )
 
-    def set_permissions_for_role(self, role: str, permissions: builtins.list[str]) -> int:
-        """Overwrite the permission snapshot of every user holding ``role``.
-
-        User rows carry their own permission copy (written at invite time from
-        the role template), so a role-template update must push back onto its
-        members or they keep serving stale grants.
-        """
-        payload = json.dumps(permissions, ensure_ascii=False)
-        with self._db.transaction() as conn:
-            cur = conn.execute(
-                "UPDATE users SET permissions = ? WHERE role = ?",
-                (payload, role),
-            )
-            return cur.rowcount
-
     def delete(self, user_id: int) -> None:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))

@@ -411,9 +411,9 @@ export default function MinimalAgentSessionNav({
     searchQuery,
   ]);
 
-  /** Cross-expert search ("搜索专家或会话"): one group per expert whose name
-      or any session title matches — owned and shared alike. A name-matched
-      expert shows all of its sessions; otherwise only the matching titles. */
+  /** Cross-expert search: session titles only, across owned and shared
+      experts alike. Results render grouped per expert below the expert
+      picker, which shows 「请选择专家」 while results are up. */
   const searchGroups = useMemo(() => {
     if (!searching) return [];
     const groups: {
@@ -428,13 +428,10 @@ export default function MinimalAgentSessionNav({
           ? activeSessions
           : null;
       const source = live && live.length >= preview.length ? live : preview;
-      const nameMatch = matchesNavQuery(agent.name, searchQuery);
-      const sessions = nameMatch
-        ? source
-        : source.filter((session) =>
-            matchesNavQuery(session.name, searchQuery),
-          );
-      if (!nameMatch && sessions.length === 0) continue;
+      const sessions = source.filter((session) =>
+        matchesNavQuery(session.name, searchQuery),
+      );
+      if (sessions.length === 0) continue;
       groups.push({ agent, shared: !isOwnedExpert(agent), sessions });
     }
     return groups;
@@ -682,7 +679,7 @@ export default function MinimalAgentSessionNav({
         <ChatNavCreateDropdown
           scope={navScope}
           items={scopeItems}
-          value={pickedAgentId}
+          value={searching ? null : pickedAgentId}
           onSelectItem={pickAgent}
           onCreate={() => navCreate.open(navScope)}
         />

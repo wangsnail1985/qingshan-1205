@@ -22,6 +22,7 @@ import {
   Modal,
   Form,
   Input,
+  Radio,
   Space,
   Popconfirm,
   Switch,
@@ -172,6 +173,8 @@ interface CreateValues extends PolicyFormValues {
   directory?: boolean;
   password?: string;
   confirm?: string;
+  /** 管理员创建：admin = 系统管理员，dept = 部门管理员（需选部门）。 */
+  account_type?: "admin" | "dept";
   role: string;
   permissions?: string[];
   role_name?: string | null;
@@ -220,6 +223,7 @@ function UserRoleField({
   diverged,
   snapshotName,
   disabled,
+  departmentsOnly = false,
 }: {
   roles: UserRole[];
   workspaceRootAllowed: boolean;
@@ -229,6 +233,8 @@ function UserRoleField({
   diverged?: boolean;
   snapshotName?: string | null;
   disabled?: boolean;
+  /** 部门下拉：只列自建部门，内置 admin/user 一律不出现。 */
+  departmentsOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const form = Form.useFormInstance();
@@ -241,8 +247,9 @@ function UserRoleField({
     selectedRole?.user_role_name === snapshotName;
   const visibleRoles = roles.filter((role) => {
     // 内置「用户」角色任何人都不能创建/改派（后端 400），下拉一律不出现；
-    // 部门管理员另需排除内置 admin 角色。
+    // 部门下拉（departmentsOnly）只列自建部门；部门管理员另需排除内置 admin。
     if (role.user_role_id === "user") return false;
+    if (departmentsOnly) return role.user_role_id !== "admin";
     return actorIsAdmin === false ? role.system_role !== "admin" : true;
   });
   const committedId = useRef<string | null>(
@@ -2036,6 +2043,7 @@ export default function UsersListPanel() {
     }
   };
 
+  const pendingCreateRef = useRef<Record<string, unknown> | null>(null);
   const openCreate = () => {
     const resetFields = {
       username: undefined,
@@ -2054,34 +2062,50 @@ export default function UsersListPanel() {
       allowed_backend_types: undefined,
       create_default_expert: true,
     };
+    let fields: Record<string, unknown>;
     if (!actorIsAdmin) {
       // 部门管理员：只能创建本部门普通用户，部门锁死、权限由部门模板决定。
       const deptRole = userRoles.find(
         (role) => role.user_role_id === actorRole,
       );
-      form.setFieldsValue({
+      fields = {
         ...resetFields,
+        account_type: "dept",
         role: actorRole,
         permissions: [],
-        role_name: deptRole?.user_role_name,
-      });
+        role_name: deptRole?.user_role_name ?? null,
+      };
     } else {
       // 管理员：创建系统管理员或部门管理员（选部门角色，users 权限由后端注入）。
       const adminRole = userRoles.find((role) => role.user_role_id === "admin");
-      form.setFieldsValue({
+      fields = {
         ...resetFields,
+        account_type: "admin",
         role: adminRole?.user_role_id ?? "admin",
         permissions: [],
-        role_name: adminRole?.user_role_name,
+        role_name: adminRole?.user_role_name ?? null,
         ...(adminRole
           ? policyFieldsFromRole(adminRole, workspaceRootAllowed)
           : {}),
-      });
+      };
     }
+    // Drawer 是 destroyOnHidden：必须在 Form 挂载后再 setFieldsValue，否则
+    // 未连接时设的值会被 initialValues（role: "user"）覆盖/丢弃 — 部门管理员
+    // 曾因此提交出无 role 的请求而被后端 403。
+    pendingCreateRef.current = fields;
     setPendingUserAvatar(null);
     setPendingUserIcon(null);
     setCreateOpen(true);
   };
+
+  useEffect(() => {
+    if (!createOpen) return;
+    const fields = pendingCreateRef.current;
+    if (fields) {
+      form.setFieldsValue(fields);
+      pendingCreateRef.current = null;
+    }
+  }, [createOpen, form]);
 
   const openEdit = (row: UserRow) => {
     setEditTarget(row);
@@ -2847,11 +2871,55 @@ export default function UsersListPanel() {
             </div>
             {actorIsAdmin ? (
               <>
-                <UserRoleField
-                  roles={userRoles}
-                  workspaceRootAllowed={workspaceRootAllowed}
-                  actorIsAdmin={actorIsAdmin}
-                />
+                <Form.Item label={t("adminUsers.formAccountType")} name="account_type">
+                  <Radio.Group
+                    onChange={(e) => {
+                      const next = e.target.value as "admin" | "dept";
+                      if (next === "admin") {
+                        const adminRole = userRoles.find(
+                          (role) => role.user_role_id === "admin",
+                        );
+                        form.setFieldsValue({
+                          role: "admin",
+                          role_name: adminRole?.user_role_name ?? "admin",
+                          permissions: [],
+                        });
+                      } else {
+                        // 切到部门管理员：默认带起第一个自建部门。
+                        const firstDept = userRoles.find(
+                          (role) =>
+                            role.user_role_id !== "admin" &&
+                            role.user_role_id !== "user",
+                        );
+                        form.setFieldsValue({
+                          role: firstDept?.user_role_id,
+                          role_name: firstDept?.user_role_name ?? null,
+                          permissions: firstDept ? [...firstDept.permissions] : [],
+                        });
+                      }
+                    }}
+                  >
+                    <Radio value="admin">{t("adminUsers.accountTypeAdmin")}</Radio>
+                    <Radio value="dept">
+                      {t("adminUsers.accountTypeDeptManager")}
+                    </Radio>
+                  </Radio.Group>
+                </Form.Item>
+                <Form.Item
+                  noStyle
+                  shouldUpdate={(prev, cur) => prev.account_type !== cur.account_type}
+                >
+                  {({ getFieldValue }) =>
+                    getFieldValue("account_type") === "dept" ? (
+                      <UserRoleField
+                        roles={userRoles}
+                        workspaceRootAllowed={workspaceRootAllowed}
+                        actorIsAdmin={actorIsAdmin}
+                        departmentsOnly
+                      />
+                    ) : null
+                  }
+                </Form.Item>
                 <Form.Item
                   noStyle
                   shouldUpdate={(prev, cur) => prev.role !== cur.role}
@@ -2877,13 +2945,18 @@ export default function UsersListPanel() {
               </>
             ) : (
               <>
-                <Form.Item label={t("adminUsers.colRoleName")}>
-                  <Input
-                    value={
-                      userRoles.find((role) => role.user_role_id === actorRole)
-                        ?.user_role_name ?? actorRole
-                    }
+                <Form.Item label={t("adminUsers.colRoleName")} name="role">
+                  <Select
                     disabled
+                    options={[
+                      {
+                        value: actorRole,
+                        label:
+                          userRoles.find(
+                            (role) => role.user_role_id === actorRole,
+                          )?.user_role_name ?? actorRole,
+                      },
+                    ]}
                   />
                 </Form.Item>
                 <div className={styles.permAdminHint}>

@@ -15,6 +15,7 @@ from octop.infra.auth.mfa import MfaService
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import Role, User
 from octop.infra.users.permissions import (
+    USER_MANAGEMENT_PERMISSIONS,
     PERMISSIONS,
     expand_permission_grants,
 )
@@ -282,7 +283,6 @@ def _can_manage_users(row: Any) -> bool:
     return "users" in (getattr(row, "permissions", None) or [])
 
 
-USER_MANAGEMENT_PERMISSIONS = frozenset({"users", "user_roles", "user_groups"})
 
 
 def _is_department_manager(actor: Any) -> bool:
@@ -649,6 +649,10 @@ async def patch_user(
             )
         if user_id == actor.id:
             raise OctopError(ErrorCode.FORBIDDEN, "cannot disable yourself")
+    elif body.disabled is True and user_id == actor.id:
+        # 管理员同样禁止停用自己：boot 只加载 enabled 用户，停用自己后所有
+        # 请求 403，且界面上没有任何管理员能再恢复。
+        raise OctopError(ErrorCode.FORBIDDEN, "cannot disable yourself")
     if body.permissions is not None:
         _assert_can_assign(actor, body.permissions)
         # An administrator account keeps full access. The form stores that as

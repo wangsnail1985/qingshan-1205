@@ -401,13 +401,10 @@ export default function SessionList({
     }[] = [];
     for (const agent of ownedScopeAgents) {
       const source = sessionsFor(agent.agent_id);
-      const nameMatch = matchesNavQuery(agent.name, searchQuery);
-      const sessions = nameMatch
-        ? source
-        : source.filter((session) =>
-            matchesNavQuery(session.name, searchQuery),
-          );
-      if (!nameMatch && sessions.length === 0) continue;
+      const sessions = source.filter((session) =>
+        matchesNavQuery(session.name, searchQuery),
+      );
+      if (sessions.length === 0) continue;
       groups.push({ agent, sessions });
     }
     return groups;
@@ -476,7 +473,7 @@ export default function SessionList({
         <ChatNavCreateDropdown
           scope={navScope}
           items={scopeItems}
-          value={pickedAgentId}
+          value={searching ? null : pickedAgentId}
           onSelectItem={pickAgent}
           onCreate={() => navCreate.open(navScope)}
         />

@@ -105,13 +105,21 @@ describe("classic session list cross-expert search", () => {
     expect(screen.queryByText("other 会话 5")).toBeNull();
   });
 
-  it("shows all sessions of an expert whose name matches", async () => {
+  it("does not match expert names — sessions only", async () => {
     await renderAndType("其他专家");
 
+    // 专家名不参与匹配：搜索框只搜会话标题。
+    expect(await screen.findByText("没有匹配的会话")).toBeTruthy();
+    expect(screen.queryByText("other 会话 3")).toBeNull();
+    expect(screen.queryByText("other 会话 5")).toBeNull();
+  });
+
+  it("flips the expert picker to 请选择专家 while results are up", async () => {
+    await renderAndType("会话 3");
+
+    // 结果显示期间，选择框不再显示已选部门专家，切为「请选择专家」。
     expect(await screen.findByText("other 会话 3")).toBeTruthy();
-    expect(screen.getByText("other 会话 5")).toBeTruthy();
-    expect(screen.queryByText("shared 会话 1")).toBeNull();
-    expect(screen.queryByText("shared 会话 3")).toBeNull();
+    expect(screen.getByText("请选择专家")).toBeTruthy();
   });
 
   it("shows the empty hint when nothing matches", async () => {

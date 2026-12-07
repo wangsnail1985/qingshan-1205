@@ -1,11 +1,10 @@
 /*
  * Cross-expert rail search over owned AND shared experts.
  *
- * The rail search used to filter only the picked expert's session titles, so
- * searching an expert name (or a session living under another expert) always
- * came back empty. These tests pin the grouped result view: one group per
- * expert whose name or any session title matches — including shared experts
- * (which carry the 共享 tag, matching someone else's expert shared to me).
+ * The rail searches SESSION TITLES ONLY, across every visible expert (owned
+ * and shared). Results render grouped per expert below the expert picker,
+ * which flips to 请选择专家 while results are up. Expert-name-only queries
+ * match nothing: picking an expert is done through the picker, not search.
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -117,13 +116,21 @@ describe("minimal expert nav cross-expert search", () => {
     expect(screen.queryByText("shared 会话 5")).toBeNull();
   });
 
-  it("shows all sessions of a shared expert whose name matches", async () => {
+  it("does not match expert names — sessions only", async () => {
     await renderAndType("共享专家");
 
+    // 专家名不再参与匹配：搜索框只搜会话标题。
+    expect(await screen.findByText("没有匹配的会话")).toBeTruthy();
+    expect(screen.queryByText("shared 会话 3")).toBeNull();
+    expect(screen.queryByText("shared 会话 5")).toBeNull();
+  });
+
+  it("flips the expert picker to 请选择专家 while results are up", async () => {
+    await renderAndType("会话 3");
+
+    // 结果显示期间，选择框不再显示已选专家，切为「请选择专家」。
     expect(await screen.findByText("shared 会话 3")).toBeTruthy();
-    expect(screen.getByText("shared 会话 5")).toBeTruthy();
-    // The owned expert is not part of the result set.
-    expect(screen.queryByText("owned 会话 1")).toBeNull();
+    expect(screen.getByText("请选择专家")).toBeTruthy();
   });
 
   it("shows the empty hint when nothing matches", async () => {

@@ -300,3 +300,15 @@ async def test_invite_admin_routes_removed(env):
     # GET 被 /{user_id}(int) 遮蔽为 422。两者都不再返回任何邀请数据。
     assert (await c.post("/api/users/invites", headers=auth, json={"note": "x"})).status_code == 405
     assert (await c.get("/api/users/invites", headers=auth)).status_code == 422
+
+
+async def test_admin_cannot_disable_self(env):
+    """管理员停用自己会让 boot 拒绝加载自己，此后无人能从界面恢复 — 必须拒绝。"""
+    c, _srv, auth = env
+    me = await c.get("/api/auth/me", headers=auth)
+    assert me.status_code == 200, me.text
+    uid = me.json()["id"]
+    r = await c.patch(f"/api/users/{uid}", headers=auth, json={"disabled": True})
+    assert r.status_code == 403
+    me_after = await c.get("/api/auth/me", headers=auth)
+    assert me_after.status_code == 200

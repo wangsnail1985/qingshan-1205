@@ -589,13 +589,32 @@ class UserManager:
         role template), so updating the role alone would leave existing
         members on stale grants. Refreshes the DB rows and the in-memory
         cache; returns the number of users updated.
+
+        Management keys (``users`` / ``user_roles`` / ``user_groups``) never
+        move with the template: a member holding them keeps them (an explicit
+        manager stays one), a member without them never gains them (a template
+        that carries ``users`` must not silently promote every member). They
+        change only when the account is created or explicitly edited.
         """
-        changed = self._services.user_repo.set_permissions_for_role(role_id, permissions)
+        from octop.infra.users.permissions import (  # noqa: PLC0415
+            USER_MANAGEMENT_PERMISSIONS,
+        )
+
+        template_business = [k for k in permissions if k not in USER_MANAGEMENT_PERMISSIONS]
+        repo = self._services.user_repo
         async with self._lock:
             for current in self._users.values():
-                if current.role == role_id:
-                    current.permissions = list(permissions)
-        return changed
+                if current.role != role_id:
+                    continue
+                kept_mgmt = [
+                    k
+                    for k in (current.permissions or [])
+                    if k in USER_MANAGEMENT_PERMISSIONS
+                ]
+                merged = sorted(set(template_business) | set(kept_mgmt))
+                repo.set_permissions(current.id, merged)
+                current.permissions = merged
+        return sum(1 for u in self._users.values() if u.role == role_id)
 
     async def set_resource_policy(
         self,

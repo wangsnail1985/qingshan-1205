@@ -12,6 +12,7 @@ import {
   Form,
   Input,
   Modal,
+  Radio,
   Select,
   Spin,
   Switch,
@@ -289,6 +290,11 @@ function EditAgentDrawerBody({
     { id: string; name: string }[]
   >([]);
   const [skillPackagesLoading, setSkillPackagesLoading] = useState(false);
+  // 与新建抽屉一致的「可选技能 / 可选技能包」切换。编辑态安全性：切换只改变
+  // 表单焦点，不清空已挂载的技能包（新建态的互斥清空在这里等于数据丢失）。
+  const [skillPresetMode, setSkillPresetMode] = useState<
+    "skills" | "packages"
+  >("skills");
   const [colorPalette, setColorPalette] = useState<string>(
     () => parseStoredColor(agent.color) ?? DEFAULT_PALETTE,
   );
@@ -397,6 +403,12 @@ function EditAgentDrawerBody({
             ? ag.skill_package_ids
             : [],
         });
+        // 已挂载技能包的专家默认打开「可选技能包」页签。
+        setSkillPresetMode(
+          Array.isArray(ag.skill_package_ids) && ag.skill_package_ids.length > 0
+            ? "packages"
+            : "skills",
+        );
         const nextVisibility: ResourceVisibilityMode =
           ag.visibility === "groups" && mySyncGroupId != null
             ? (ag.group_ids ?? []).length === 1 &&
@@ -1166,29 +1178,55 @@ function EditAgentDrawerBody({
                   );
                 }}
               />
-              <Form.Item
-                name="skill_package_ids"
-                label={t("experts.skillPackagesLabel")}
-                extra={
-                  agent.kind === "managed"
-                    ? t("experts.managedSkillPackagesHint")
-                    : skillPackagesSupported
-                    ? t("experts.skillPackagesHint")
-                    : t("experts.skillPackagesUnsupportedHint")
-                }
-              >
-                <Select
-                  mode="multiple"
-                  allowClear
-                  disabled={agent.kind !== "managed" && !skillPackagesSupported}
-                  loading={skillPackagesLoading}
-                  options={skillPackages.map((pack) => ({
-                    value: pack.id,
-                    label: pack.name,
-                  }))}
-                  placeholder={t("experts.skillPackagesPlaceholder")}
-                />
+              {/* 与新建抽屉一致：可选技能 / 可选技能包 单选切换。
+                  编辑态差异：切到技能侧不清空已挂载的技能包（保存才生效），
+                  且创建后技能的安装/移除在「个性化 → 技能」中管理。 */}
+              <Form.Item>
+                <Radio.Group
+                  value={skillPresetMode}
+                  onChange={(event) => {
+                    setSkillPresetMode(event.target.value as "skills" | "packages");
+                  }}
+                >
+                  <Radio.Button value="skills">
+                    {t("experts.presetModeSkills")}
+                  </Radio.Button>
+                  <Radio.Button value="packages">
+                    {t("experts.presetModePackages")}
+                  </Radio.Button>
+                </Radio.Group>
               </Form.Item>
+              {skillPresetMode === "skills" ? (
+                <div>
+                  <p style={{ fontSize: 12, lineHeight: 1.5, color: "var(--fn-text-tertiary)", margin: "0 0 8px" }}>
+                    {t("experts.skillsManagedInPersonalization")}
+                  </p>
+                </div>
+              ) : (
+                <Form.Item
+                  name="skill_package_ids"
+                  label={t("experts.skillPackagesLabel")}
+                  extra={
+                    agent.kind === "managed"
+                      ? t("experts.managedSkillPackagesHint")
+                      : skillPackagesSupported
+                      ? t("experts.skillPackagesHint")
+                      : t("experts.skillPackagesUnsupportedHint")
+                  }
+                >
+                  <Select
+                    mode="multiple"
+                    allowClear
+                    disabled={agent.kind !== "managed" && !skillPackagesSupported}
+                    loading={skillPackagesLoading}
+                    options={skillPackages.map((pack) => ({
+                      value: pack.id,
+                      label: pack.name,
+                    }))}
+                    placeholder={t("experts.skillPackagesPlaceholder")}
+                  />
+                </Form.Item>
+              )}
               <ExpertComposerDefaultsFields agentId={agent.agent_id} />
             </Form>
           </div>
