@@ -4,12 +4,14 @@ import { message } from "@/utils/antdMessage";
 
 import {
   Activity,
+  Blocks,
   CheckCircle2,
   ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
   Link2,
+  Plug,
   Plus,
   RefreshCw,
   Sparkles,
@@ -55,6 +57,7 @@ import {
   type ConnectorInstanceDetail,
   type FeishuUserAuthStartResult,
 } from "../../../api/modules/connectors";
+import { ConnectorCard } from "./ConnectorCard";
 import { AgentlyAuth } from "./AgentlyAuth";
 import { ConnectorInstanceCard } from "./ConnectorInstanceCard";
 import { CustomMcpTab } from "./CustomMcpTab";
@@ -2373,10 +2376,11 @@ function ConnectorConfigDrawer({
   );
 }
 
-type ConnectorTab = "enabled" | "custom";
+type ConnectorTab = "enabled" | "builtin" | "custom";
 
 const CONNECTOR_TABS: TabBarItem<ConnectorTab>[] = [
   { key: "enabled", labelKey: "connectors.tabEnabled", icon: Link2 },
+  { key: "builtin", labelKey: "connectors.tabBuiltin", icon: Blocks },
   { key: "custom", labelKey: "connectors.tabCustom", icon: Wrench },
 ];
 
@@ -2419,6 +2423,10 @@ export default function ConnectorsPage() {
     [audience, instances, user],
   );
 
+  const configuredCount = useMemo(() => {
+    return instances.filter((instance) => instance.has_credentials).length;
+  }, [instances]);
+
   const categoryOptions = useMemo(
     () =>
       connectorCategoryOptions(
@@ -2445,6 +2453,13 @@ export default function ConnectorsPage() {
     return byKind;
   }, [catalog]);
 
+  const visibleCatalog = useMemo(
+    () =>
+      catalog.filter((entry) =>
+        matchesConnectorCategory(entry.category, activeCategory),
+      ),
+    [activeCategory, catalog],
+  );
   const categoryInstances = useMemo(
     () =>
       visibleInstances.filter((instance) =>
@@ -2455,6 +2470,13 @@ export default function ConnectorsPage() {
       ),
     [activeCategory, catalogByKind, visibleInstances],
   );
+  const visibleConfiguredCount = useMemo(() => {
+    if (!activeCategory) return configuredCount;
+    const kinds = new Set(visibleCatalog.map((entry) => entry.kind));
+    return instances.filter(
+      (instance) => instance.has_credentials && kinds.has(instance.kind),
+    ).length;
+  }, [activeCategory, configuredCount, instances, visibleCatalog]);
 
   const categoryPills = showCategoryPills ? (
     <PillScroller
@@ -2576,12 +2598,18 @@ export default function ConnectorsPage() {
                     },
                   ]}
                   primaryAction={{
+                    label: t("connectors.emptyGuideBrowseBuiltin"),
+                    onClick: () => setActiveTab("builtin"),
+                    icon: <Plug size={14} />,
+                  }}
+                  secondaryAction={{
                     label: t("connectors.emptyGuideAddCustom"),
                     onClick: () => {
                       setCustomFocusServerName(null);
                       setActiveTab("custom");
                     },
                     icon: <Plus size={14} />,
+                    type: "default",
                   }}
                 />
               </div>
@@ -2648,7 +2676,47 @@ export default function ConnectorsPage() {
             )}
           </>
         )
-      ) : null}
+      ) : (
+        <>
+          <div className={styles.listToolbar}>
+            <span className={styles.listToolbarMeta}>
+              {t("connectors.listSummary", {
+                total: visibleCatalog.length,
+                configured: visibleConfiguredCount,
+                defaultValue:
+                  "当前支持 {{total}} 个连接器，已配置 {{configured}} 个",
+              })}
+            </span>
+            <Button
+              icon={<RefreshCw size={14} />}
+              loading={loading}
+              onClick={() => void refresh()}
+            >
+              {t("common.refresh")}
+            </Button>
+          </div>
+          {categoryPills}
+          {loading ? (
+            <div className={styles.loadingState}>
+              <Spin />
+            </div>
+          ) : activeCategory && visibleCatalog.length === 0 ? (
+            <div className={styles.filterEmpty}>
+              {t("connectors.categoryEmpty")}
+            </div>
+          ) : (
+            <div className={styles.typeGrid}>
+              {visibleCatalog.map((entry) => (
+                <ConnectorCard
+                  key={entry.kind}
+                  entry={entry}
+                  onConfigure={handleConfigure}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
 
       <ConnectorConfigDrawer
         open={drawerEntry !== null}

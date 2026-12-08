@@ -123,15 +123,12 @@ function renderPage() {
 }
 
 describe("ConnectorsPage category pills", () => {
-  it("filters enabled instances; the built-in catalog tab is removed", async () => {
+  it("filters enabled instances and the built-in catalog", async () => {
     const user = userEvent.setup();
     renderPage();
 
     expect(screen.getByText("My Notion")).toBeInTheDocument();
     expect(screen.getByText("My Maps")).toBeInTheDocument();
-
-    // 内置连接器页签已下架：仅剩 已启用 / 自定义 两个页签
-    expect(screen.queryByRole("tab", { name: "connectors.tabBuiltin" })).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: "connectors.category.knowledge" }),
@@ -153,6 +150,20 @@ describe("ConnectorsPage category pills", () => {
     );
     expect(screen.getByText("My Notion")).toBeInTheDocument();
     expect(screen.getByText("My Maps")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("tab", { name: "connectors.tabBuiltin" }),
+    );
+    expect(screen.getByText("Notion")).toBeInTheDocument();
+    expect(screen.getByText("Amap")).toBeInTheDocument();
+    expect(screen.getByText("Docs")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "connectors.category.travel" }),
+    );
+    expect(screen.queryByText("Notion")).not.toBeInTheDocument();
+    expect(screen.queryByText("Docs")).not.toBeInTheDocument();
+    expect(screen.getByText("Amap")).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "connectors.tabCustom" }));
     expect(
