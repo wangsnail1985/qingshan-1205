@@ -72,39 +72,24 @@
   }
 }
 
-// Mascot image shown above the greeting title
+// Mascot banner shown above the greeting title (reference layout: wide
+// illustration as the hero visual, title right beneath it).
 .welcomeMascot {
-  width: 132px;
-  aspect-ratio: 352 / 320;
+  width: 340px;
   height: auto;
   object-fit: contain;
-  margin-bottom: -12px;
-  cursor: pointer;
   background: transparent;
-  transition: transform 0.18s ease;
-
-  &:hover {
-    transform: scale(1.04) translateY(-2px);
-  }
-
-  &:active {
-    transform: scale(0.94);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--fn-color-brand);
-    outline-offset: 4px;
-    border-radius: 12px;
-  }
 
   @media (max-width: 767px) {
-    width: 110px;
-    margin-bottom: -10px;
+    width: 240px;
   }
 
   @media (min-width: 1200px) {
-    width: 172px;
-    margin-bottom: -16px;
+    width: 400px;
+  }
+
+  @media (min-width: 1600px) {
+    width: 440px;
   }
 }
 
