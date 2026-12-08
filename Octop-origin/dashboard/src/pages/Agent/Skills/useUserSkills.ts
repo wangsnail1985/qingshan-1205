@@ -2,23 +2,26 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { App } from "antd";
 
 import { useTranslation } from "react-i18next";
-import { request, requestBlob } from "../../../api/request";
+import { requestBlob } from "../../../api/request";
 import { useAsyncResource } from "../../../hooks/useAsyncResource";
-import { parseApiError } from "../../../utils/apiError";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import { showApiError } from "../../../utils/showApiToast";
-import { useAgent } from "../../../context/AgentContext";
+import { publishedSkillsApi } from "../../../api/modules/publishedSkills";
+import {
+  userSkillsApi,
+  type UserSkillFilePart,
+  type UserSkillSummary,
+} from "../../../api/modules/userSkills";
+import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import type { SkillDetail, SkillSpec } from "./useSkills";
 
 /**
  * User-level skills library for the「我的技能」tab.
  *
- * Octop stores skills inside each agent's workspace, but the library view is
- * a *user* asset: the list is the merge of every owned agent's workspace
- * skills (deduped by slug) and never changes when the picked expert changes.
- * Mutating operations are user-scoped too — create / import / install write
- * one copy per owned agent, and edit / delete / enable / disable apply to
- * every copy, so the library stays identical across experts.
+ * The library is a *user asset* stored at ``users/<uid>/skills`` — skills
+ * created / imported / installed from the market live there, independent of
+ * any expert. Every expert mounts its owner's library at runtime, so no
+ * per-workspace copies are involved anywhere anymore. The library view does
+ * not change when the picked expert changes.
  */
 
 /** Same list row shape as useSkills, so the tab components stay unchanged. */
@@ -38,7 +41,6 @@ interface ServerSummary {
     | { zh?: string; en?: string; [key: string]: string | undefined };
   display_name?: string;
   corrupt?: boolean;
-  error?: string;
 }
 
 const toSpec = (row: ServerSummary): SkillSpec => ({
@@ -59,72 +61,53 @@ const toSpec = (row: ServerSummary): SkillSpec => ({
   displayName: row.display_name,
 });
 
-/** Remote (bridge) agents own their skills; exclude them from the library. */
-const isLibraryAgent = (agentId: string) => !agentId.startsWith("bridge:");
-
 const SKILL_EXISTS_CODES = new Set(["SKILL_ALREADY_EXISTS"]);
 
 export function useUserSkills(
-  activeAgentId: string | null,
+  _activeAgentId: string | null,
   options?: { enabled?: boolean },
 ) {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
-  const { agents } = useAgent();
   const enabled = options?.enabled !== false;
 
-  /** Owned, local agent ids the library fans out to. */
-  const agentIds = useMemo(
-    () => agents.map((agent) => agent.agent_id).filter(isLibraryAgent),
-    [agents],
-  );
-  /** Order with the active expert first — its copy is canonical for views. */
-  const orderedIds = useMemo(() => {
-    if (!activeAgentId || !agentIds.includes(activeAgentId)) return agentIds;
-    return [activeAgentId, ...agentIds.filter((id) => id !== activeAgentId)];
-  }, [agentIds, activeAgentId]);
+  const toFileParts = (
+    files: Array<{ path: string; contentBase64: string }>,
+  ): UserSkillFilePart[] =>
+    files.map((file) => ({
+      path: file.path,
+      content_base64: file.contentBase64,
+    }));
 
-  const agentsBySlugRef = useRef<Map<string, string[]>>(new Map());
+  /** Plaza rows keyed by source slug — tells us which slugs have a plaza
+      entry (anyone's) and which belong to this user. */
+  const plazaRef = useRef<Map<string, { id: string; mine: boolean }>>(
+    new Map(),
+  );
 
   const fetchAll = useCallback(async (): Promise<SkillSpec[]> => {
-    const bySlug = new Map<string, SkillSpec>();
-    const owners = new Map<string, string[]>();
-    await Promise.all(
-      orderedIds.map(async (agentId) => {
-        let rows: ServerSummary[];
-        try {
-          rows =
-            (await request<ServerSummary[]>(
-              `/agents/${encodeURIComponent(agentId)}/skills`,
-              { cache: "no-store" },
-            )) || [];
-        } catch {
-          return; // one unreachable agent must not blank the library
-        }
-        for (const raw of rows) {
-          if (raw.corrupt) continue;
-          const spec = toSpec(raw);
-          const slug = spec.slug;
-          owners.set(slug, [...(owners.get(slug) ?? []), agentId]);
-          const seen = bySlug.get(slug);
-          if (!seen) {
-            bySlug.set(slug, spec);
-          } else {
-            // Merge: workspace beats builtin for kind; enabled = all copies on.
-            if (seen.kind !== "workspace" && spec.kind === "workspace") {
-              seen.kind = "workspace";
-            }
-            seen.enabled = seen.enabled && spec.enabled;
-            if (!seen.published_skill_id && spec.published_skill_id) {
-              seen.published_skill_id = spec.published_skill_id;
-            }
-          }
-        }
-      }),
-    );
-    agentsBySlugRef.current = owners;
-    return [...bySlug.values()];
-  }, [orderedIds]);
+    const [rows, plaza] = await Promise.all([
+      userSkillsApi.list(),
+      publishedSkillsApi.list().catch(() => []),
+    ]);
+    const plazaMap = new Map<string, { id: string; mine: boolean }>();
+    for (const row of plaza) {
+      plazaMap.set(row.source_skill_slug, {
+        id: row.id,
+        mine: row.created_by_me === true,
+      });
+    }
+    plazaRef.current = plazaMap;
+    return rows.map((raw: UserSkillSummary) => {
+      const spec = toSpec(raw as ServerSummary);
+      const entry = plazaMap.get(spec.slug);
+      if (entry?.mine) spec.published_skill_id = entry.id;
+      // A plaza entry by someone else blocks republishing this slug.
+      spec.publishedByMe = entry?.mine === true;
+      spec.hasPlazaEntry = entry != null;
+      return spec;
+    });
+  }, []);
 
   const {
     data: skills,
@@ -138,50 +121,16 @@ export function useUserSkills(
     logLabel: "UserSkills",
   });
 
-  /** Agents holding one slug (falls back to every owned agent when unknown). */
-  const holdersOf = useCallback(
-    (slug: string): string[] =>
-      agentsBySlugRef.current
-        .get(slug)
-        ?.filter((id) => orderedIds.includes(id)) ?? orderedIds,
-    [orderedIds],
-  );
-
-  /** First known owner of one slug, or null when the library has no copy.
-      Used by callers that copy a library skill into another agent. */
-  const getHolder = useCallback(
-    (slug: string): string | null =>
-      orderedIds.find((id) =>
-        (agentsBySlugRef.current.get(slug) ?? []).includes(id),
-      ) ?? null,
-    [orderedIds],
-  );
-
   const refreshAfter = useCallback(async () => {
     await fetchSkills();
   }, [fetchSkills]);
 
   const getDetail = useCallback(
     async (slug: string): Promise<SkillDetail | null> => {
-      const holder = orderedIds.find((id) =>
-        (agentsBySlugRef.current.get(slug) ?? []).includes(id),
-      );
-      if (!holder) return null;
       try {
-        const row = await request<
-          ServerSummary & {
-            frontmatter: Record<string, unknown>;
-            body: string;
-            raw: string;
-          }
-        >(
-          `/agents/${encodeURIComponent(holder)}/skills/${encodeURIComponent(
-            slug,
-          )}`,
-          { cache: "no-store" },
-        );
+        const row = await userSkillsApi.detail(slug);
         return {
-          ...toSpec(row),
+          ...toSpec(row as ServerSummary),
           frontmatter: row.frontmatter || {},
           body: row.body || "",
           raw: row.raw || "",
@@ -192,37 +141,13 @@ export function useUserSkills(
         return null;
       }
     },
-    [orderedIds, t],
-  );
-
-  /** Write one copy per agent; a pre-existing slug elsewhere is kept as-is.
-      A failure on the primary (active) expert surfaces to the caller. */
-  const createEverywhere = useCallback(
-    async (body: Record<string, unknown>): Promise<void> => {
-      if (orderedIds.length === 0) throw new Error("no agent to write skills");
-      await Promise.all(
-        orderedIds.map(async (agentId, index) => {
-          try {
-            await request(`/agents/${agentId}/skills`, {
-              method: "POST",
-              body: JSON.stringify(body),
-            });
-          } catch (error) {
-            if (index === 0) throw error; // primary failure surfaces
-            if (!SKILL_EXISTS_CODES.has(parseApiError(error)?.code ?? "")) {
-              console.error(`skill fan-out failed on ${agentId}`, error);
-            }
-          }
-        }),
-      );
-    },
-    [orderedIds],
+    [t],
   );
 
   const createSkill = useCallback(
     async (name: string, content: string): Promise<boolean> => {
       try {
-        await createEverywhere({ name, content });
+        await userSkillsApi.create({ name, content });
         message.success(t("skills.createSuccess"));
         await refreshAfter();
         return true;
@@ -232,65 +157,51 @@ export function useUserSkills(
         return false;
       }
     },
-    [createEverywhere, refreshAfter, t],
+    [refreshAfter, t],
   );
 
   const updateSkill = useCallback(
     async (slug: string, content: string): Promise<boolean> => {
-      const holders = holdersOf(slug);
-      const results = await Promise.allSettled(
-        holders.map((agentId) =>
-          request(`/agents/${agentId}/skills/${slug}`, {
-            method: "PUT",
-            body: JSON.stringify({ content }),
-          }),
-        ),
-      );
-      if (results.every((r) => r.status === "rejected")) {
-        showApiError(
-          results[0]?.status === "rejected" ? results[0].reason : undefined,
-          t("skills.updateFailed"),
-          t,
-        );
+      try {
+        await userSkillsApi.update(slug, { content });
+        message.success(t("skills.updateSuccess"));
+        await refreshAfter();
+        return true;
+      } catch (error) {
+        console.error("Failed to update skill", error);
+        showApiError(error, t("skills.updateFailed"), t);
         return false;
       }
-      message.success(t("skills.updateSuccess"));
-      await refreshAfter();
-      return true;
     },
-    [holdersOf, refreshAfter, t],
+    [refreshAfter, t],
   );
 
   const toggleEnabled = useCallback(
     async (skill: SkillSpec): Promise<boolean> => {
-      const action = skill.enabled ? "disable" : "enable";
-      const holders = holdersOf(skill.slug);
-      const results = await Promise.allSettled(
-        holders.map((agentId) =>
-          request(`/agents/${agentId}/skills/${skill.slug}/${action}`, {
-            method: "POST",
-            cache: "no-store",
-          }),
-        ),
-      );
-      const ok = results.some((r) => r.status === "fulfilled");
-      if (!ok) {
-        showApiError(undefined, t("skills.operationFailed"), t);
+      try {
+        if (skill.enabled) {
+          await userSkillsApi.disable(skill.slug);
+        } else {
+          await userSkillsApi.enable(skill.slug);
+        }
+        setSkills((prev) =>
+          prev.map((s) =>
+            s.slug === skill.slug ? { ...s, enabled: !skill.enabled } : s,
+          ),
+        );
+        message.success(
+          skill.enabled
+            ? t("skills.disabledSuccess")
+            : t("skills.enabledSuccess"),
+        );
+        return true;
+      } catch (error) {
+        console.error("Failed to toggle skill", error);
+        showApiError(error, t("skills.operationFailed"), t);
         return false;
       }
-      setSkills((prev) =>
-        prev.map((s) =>
-          s.slug === skill.slug ? { ...s, enabled: !skill.enabled } : s,
-        ),
-      );
-      message.success(
-        skill.enabled
-          ? t("skills.disabledSuccess")
-          : t("skills.enabledSuccess"),
-      );
-      return true;
     },
-    [holdersOf, setSkills, t],
+    [setSkills, t],
   );
 
   const deleteSkill = useCallback(
@@ -307,29 +218,19 @@ export function useUserSkills(
         });
       });
       if (!confirmed) return false;
-      const holders = holdersOf(skill.slug);
-      await Promise.allSettled(
-        holders.map((agentId) =>
-          request(`/agents/${agentId}/skills/${skill.slug}`, {
-            method: "DELETE",
-          }),
-        ),
-      );
+      await userSkillsApi.delete(skill.slug);
       message.success(t("skills.deleteSuccess"));
       await refreshAfter();
       return true;
     },
-    [holdersOf, refreshAfter, t],
+    [refreshAfter, t],
   );
 
   const exportSkills = useCallback(
     async (slugs: string[]): Promise<boolean> => {
       if (slugs.length === 0) return false;
       try {
-        // Account-level export: the server searches every owned expert's
-        // workspace per slug, so the merged library exports regardless of
-        // which expert is currently picked (or holds which copy).
-        const blob = await requestBlob(`/skills/export`, {
+        const blob = await requestBlob(`/users/me/skills/export`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ slugs }),
@@ -356,38 +257,25 @@ export function useUserSkills(
       options?: { overwrite?: boolean },
     ): Promise<boolean> => {
       const trimmed = bundleUrl.trim();
-      if (!trimmed || orderedIds.length === 0) return false;
+      if (!trimmed) return false;
       try {
         setImporting(true);
-        const body = JSON.stringify({
+        await userSkillsApi.importFromUrl({
           bundle_url: trimmed,
           enable: true,
           overwrite: Boolean(options?.overwrite),
         });
-        const results = await Promise.allSettled(
-          orderedIds.map((agentId) =>
-            request(`/agents/${agentId}/skills/import`, {
-              method: "POST",
-              body,
-            }),
-          ),
-        );
-        const ok = results.some((r) => r.status === "fulfilled");
-        if (!ok) {
-          const first = results.find(
-            (r): r is PromiseRejectedResult => r.status === "rejected",
-          );
-          showApiError(first?.reason, t("skills.importFailed"), t);
-          return false;
-        }
         message.success(t("skills.importSuccess"));
         await refreshAfter();
         return true;
+      } catch (error) {
+        showApiError(error, t("skills.importFailed"), t);
+        return false;
       } finally {
         setImporting(false);
       }
     },
-    [orderedIds, refreshAfter, t],
+    [refreshAfter, t],
   );
 
   const importFromZip = useCallback(
@@ -398,7 +286,6 @@ export function useUserSkills(
       }>,
       options?: { overwrite?: boolean },
     ) => {
-      if (orderedIds.length === 0) return false as const;
       const overwrite = Boolean(options?.overwrite);
       let imported = 0;
       let skipped = 0;
@@ -406,35 +293,26 @@ export function useUserSkills(
       setImporting(true);
       try {
         for (const skill of skillsToImport) {
-          const body = JSON.stringify({
-            name: skill.slug,
-            files: skill.files.map((file) => ({
-              path: file.path,
-              content_base64: file.contentBase64,
-            })),
-            overwrite,
-          });
-          const results = await Promise.allSettled(
-            orderedIds.map((agentId) =>
-              request(`/agents/${agentId}/skills`, {
-                method: "POST",
-                body,
-              }),
-            ),
-          );
-          const okCount = results.filter(
-            (r) => r.status === "fulfilled",
-          ).length;
-          const existsEverywhere =
-            !overwrite &&
-            results.every(
-              (r) =>
-                r.status === "rejected" &&
-                SKILL_EXISTS_CODES.has(parseApiError(r.reason)?.code ?? ""),
-            );
-          if (okCount > 0 && !existsEverywhere) imported += 1;
-          else if (existsEverywhere) skipped += 1;
-          else failed += 1;
+          try {
+            await userSkillsApi.create({
+              name: skill.slug,
+              files: toFileParts(skill.files),
+              overwrite,
+            });
+            imported += 1;
+          } catch (error) {
+            if (
+              !overwrite &&
+              SKILL_EXISTS_CODES.has(
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                (error as any)?.payload?.error?.code ?? "",
+              )
+            ) {
+              skipped += 1;
+            } else {
+              failed += 1;
+            }
+          }
         }
         await refreshAfter();
         message.success(
@@ -445,22 +323,55 @@ export function useUserSkills(
         setImporting(false);
       }
     },
-    [orderedIds, refreshAfter, t],
+    [refreshAfter, t],
   );
 
-  return {
-    skills,
-    loading,
-    fetchSkills,
-    getDetail,
-    getHolder,
-    createSkill,
-    updateSkill,
-    importFromUrl,
-    importFromZip,
-    exportSkills,
-    importing,
-    toggleEnabled,
-    deleteSkill,
-  };
+  const handlePublish = useCallback(
+    async (slug: string): Promise<boolean> => {
+      try {
+        await userSkillsApi.publish(slug);
+        message.success(t("skills.publishSuccess"));
+        await refreshAfter();
+        return true;
+      } catch (error) {
+        console.error("Failed to publish skill", error);
+        showApiError(error, t("skills.publishFailed"), t);
+        return false;
+      }
+    },
+    [refreshAfter, t],
+  );
+
+  return useMemo(
+    () => ({
+      skills,
+      loading,
+      fetchSkills,
+      getDetail,
+      createSkill,
+      updateSkill,
+      importFromUrl,
+      importFromZip,
+      exportSkills,
+      importing,
+      toggleEnabled,
+      deleteSkill,
+      handlePublish,
+    }),
+    [
+      skills,
+      loading,
+      fetchSkills,
+      getDetail,
+      createSkill,
+      updateSkill,
+      importFromUrl,
+      importFromZip,
+      exportSkills,
+      importing,
+      toggleEnabled,
+      deleteSkill,
+      handlePublish,
+    ],
+  );
 }

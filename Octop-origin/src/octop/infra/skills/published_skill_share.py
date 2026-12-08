@@ -135,3 +135,63 @@ async def install_published_skill(
         source="published",
     )
     return await commit_skill_install(target, package, overwrite=overwrite, enable=True)
+
+
+async def publish_library_skill(
+    *,
+    repo: PublishedSkillRepo,
+    control_file_repo: ControlFileRepo,
+    files: list[tuple[str, bytes]],
+    library_slug: str,
+    user: Any,
+    name: str | None = None,
+    description: str | None = None,
+    icon_url: str | None = None,
+) -> PublishedSkillRow:
+    """Publish a skill from the user's own library (``users/<uid>/skills``).
+
+    Source is the library, not an agent workspace: the row keeps
+    ``source_agent_id=None`` and the library slug, so refresh re-snapshots
+    from the publisher's library.
+    """
+    from octop.infra.skills.user_library import UserSkillStore  # noqa: PLC0415
+
+    display = (name or library_slug).strip() or library_slug
+    slug = _resolve_published_skill_slug(repo, display)
+    skill_id = new_ulid()
+    control_file_repo.replace_tree(
+        ControlFileRepo.PUBLISHED_SKILL,
+        skill_id,
+        [(relative, content) for relative, content in files],
+    )
+    try:
+        return repo.create(
+            id=skill_id,
+            slug=slug,
+            name=display,
+            description=(description or "").strip(),
+            created_by=str(user.id),
+            source_agent_id=None,
+            source_skill_slug=library_slug,
+            icon_url=(icon_url or "").strip(),
+        )
+    except Exception:
+        control_file_repo.delete_owner(ControlFileRepo.PUBLISHED_SKILL, skill_id)
+        raise
+
+
+async def refresh_library_skill(
+    *,
+    repo: PublishedSkillRepo,
+    control_file_repo: ControlFileRepo,
+    store: UserSkillStore,
+    row: PublishedSkillRow,
+) -> PublishedSkillRow:
+    """Re-snapshot a library-sourced listing from the publisher's library."""
+    files = store.read_files(row.source_skill_slug)
+    control_file_repo.replace_tree(
+        ControlFileRepo.PUBLISHED_SKILL,
+        row.id,
+        [(relative, content) for relative, content in files],
+    )
+    return repo.update_snapshot_meta(row.id)

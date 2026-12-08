@@ -78,7 +78,8 @@ async def test_publish_list_install_unpublish_roundtrip(env: Any) -> None:
     assert [row["id"] for row in plaza.json()] == [skill_id]
     assert plaza.json()[0]["creator_username"] == "admin"
 
-    # Peer installs into their own agent.
+    # Peer installs into their OWN library (users/<uid>/skills) — skills are
+    # a user asset; ``target_agent_id`` is ignored by the endpoint now.
     installed = await client.post(
         f"/api/skills/published/{skill_id}/install",
         headers=peer_auth,
@@ -86,17 +87,20 @@ async def test_publish_list_install_unpublish_roundtrip(env: Any) -> None:
     )
     assert installed.status_code == 200, installed.text
     assert installed.json()["installed"] is True
-    peer_skills = await client.get(f"/api/agents/{peer_agent}/skills", headers=peer_auth)
-    assert any(row["slug"] == "share-me" for row in peer_skills.json())
-    assert all(row.get("published_skill_id") is None for row in peer_skills.json())
+    peer_library = (
+        await client.get("/api/users/me/skills", headers=peer_auth)
+    ).json()
+    assert any(row["slug"] == "share-me" for row in peer_library)
 
     # Unpublish keeps the installed copy but empties the plaza.
     removed = await client.delete(f"/api/skills/published/{skill_id}", headers=auth)
     assert removed.status_code == 204, removed.text
     plaza_after = await client.get("/api/skills/published", headers=peer_auth)
     assert plaza_after.status_code == 200 and plaza_after.json() == []
-    peer_skills = await client.get(f"/api/agents/{peer_agent}/skills", headers=peer_auth)
-    assert any(row["slug"] == "share-me" for row in peer_skills.json())
+    peer_library = (
+        await client.get("/api/users/me/skills", headers=peer_auth)
+    ).json()
+    assert any(row["slug"] == "share-me" for row in peer_library)
 
 
 async def test_republish_same_source_rejected(env: Any) -> None:
@@ -145,7 +149,13 @@ async def test_install_conflict_requires_overwrite(env: Any) -> None:
     assert forced.status_code == 200, forced.text
 
 
-async def test_peer_cannot_install_into_owners_agent(env: Any) -> None:
+async def test_peer_install_lands_in_own_library(env: Any) -> None:
+    """A peer installing a plaza skill never touches the owner's workspace.
+
+    Old behavior installed into ``target_agent_id`` (owner-only). Now the
+    install always lands in the installer's own library, so the owner's
+    agent workspace stays untouched.
+    """
     client, _srv, auth, agent_id = env
     await _skill(client, auth, agent_id)
     published = await client.post(
@@ -154,13 +164,22 @@ async def test_peer_cannot_install_into_owners_agent(env: Any) -> None:
         json={"name": "Share Me"},
     )
     skill_id = published.json()["id"]
-    peer_auth, _peer_agent = await _peer_with_agent(env)
-    forbidden = await client.post(
+    peer_auth, peer_agent = await _peer_with_agent(env)
+    ok = await client.post(
         f"/api/skills/published/{skill_id}/install",
         headers=peer_auth,
         json={"target_agent_id": agent_id},
     )
-    assert forbidden.status_code == 403, forbidden.text
+    assert ok.status_code == 200, ok.text
+
+    peer_library = (
+        await client.get("/api/users/me/skills", headers=peer_auth)
+    ).json()
+    assert any(row["slug"] == "share-me" for row in peer_library)
+    # The owner's agent workspace was NOT written by the peer's install.
+    owner_skills = await client.get(f"/api/agents/{agent_id}/skills", headers=auth)
+    assert any(row["slug"] == "share-me" for row in owner_skills.json())  # source copy
+    assert all(row.get("published_skill_id") is None or row["slug"] == "share-me" for row in owner_skills.json())
 
 
 async def test_only_creator_or_admin_can_manage(env: Any) -> None:

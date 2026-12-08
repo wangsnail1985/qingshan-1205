@@ -45,6 +45,7 @@ def me_payload(user: Any, server: Any) -> dict[str, Any]:
         payload["sso_identities"] = []
         payload["has_password"] = True
         payload["allowed_backend_types"] = None
+        payload["workspace_root_dir"] = None
         return payload
     identities = [{"kind": item.kind} for item in server.user_manager.list_sso_identities(user.id)]
     payload["sso_identities"] = identities
@@ -61,11 +62,16 @@ def me_payload(user: Any, server: Any) -> dict[str, Any]:
     )
     from octop.infra.users.resource_policy import (  # noqa: PLC0415
         POLICY_ALLOWED_BACKEND_TYPES,
+        POLICY_WORKSPACE_ROOT_DIR,
         allowed_backend_types_of,
+        workspace_root_dir_of,
     )
 
     payload["allowed_backend_types"] = allowed_backend_types_of(
         server.services.user_policy_repo.get(user.id, POLICY_ALLOWED_BACKEND_TYPES)
+    )
+    payload["workspace_root_dir"] = workspace_root_dir_of(
+        server.services.user_policy_repo.get(user.id, POLICY_WORKSPACE_ROOT_DIR)
     )
     return payload
 

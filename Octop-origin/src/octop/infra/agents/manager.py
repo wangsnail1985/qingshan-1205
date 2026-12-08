@@ -441,6 +441,30 @@ def validate_custom_agent_id(agent_id: str) -> str:
 _RESERVED_AGENT_IDS = frozenset({"api", "admin", "agents", "experts"})
 
 
+class _TeamManifestHostWorkspace:
+    """Minimal host-FS workspace surface for team manifest I/O.
+
+    Implements only the ``read_text`` / ``write_text`` contract used by
+    :class:`~octop.infra.agents.teams.service.TeamService` for
+    ``.octop/manifest.json``. Paths are resolved against the agent's resolved
+    host workspace directory, bypassing backend/virtual-FS anchoring entirely.
+    """
+
+    def __init__(self, workspace_dir: Path) -> None:
+        self._workspace_dir = workspace_dir
+
+    def read_text(self, filename: str) -> str | None:
+        try:
+            return (self._workspace_dir / filename).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def write_text(self, filename: str, content: str, *, force: bool = False) -> None:
+        target = self._workspace_dir / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+
 @dataclass
 class AgentCreateSpec:
     """Input for :meth:`AgentManager.create`."""
@@ -576,7 +600,7 @@ class AgentManager:
         self._teams = TeamService(
             repos,
             self._team_jobs,
-            workspace_for=self.workspace_for_agent,
+            workspace_for=self._team_manifest_workspace,
         )
         self._harness_manager: HarnessAgentManager | None = None
         self.memory_slim = MemorySlimCoordinator(self)
@@ -1558,6 +1582,25 @@ class AgentManager:
             except KeyError:
                 pass
         return self._backend_workspace_for_row(row)
+
+    def _team_manifest_workspace(self, agent_id: str) -> Any | None:
+        """Host-anchored workspace for team manifest I/O only.
+
+        Neither anchor works through the backend chain for policy-rooted
+        teams: the *live* harness workspace carries the virtual
+        ``workspace_dir`` that cannot materialize host paths, and a rebuilt
+        virtual local-shell backend resolves ``.octop/manifest.json`` onto the
+        seeded *template* manifest (not the roster). The manifest is plain
+        JSON on the host disk, so read and write it directly.
+        """
+        row = self.get_row(agent_id)
+        if row is None:
+            return None
+        try:
+            host_dir = self.resolve_workspace_dir(agent_id)
+        except (OSError, TypeError, ValueError):
+            return None
+        return _TeamManifestHostWorkspace(host_dir)
 
     async def save_manual_memory_document(self, agent_id: str, filename: str, content: str) -> None:
         """Serialize owner edits with document review and lifecycle changes."""
@@ -3192,6 +3235,12 @@ class AgentManager:
         self._schedule_reload(agent_id)
         return row
 
+    @property
+    def plugin_manager(self) -> Any:
+        """Installed-plugin manager (public: user-library migration needs the
+        plugin skill names to exclude plugin-owned copies)."""
+        return self._plugin_manager
+
     async def persist_skills_disabled(self, agent_id: str, disabled: set[str]) -> None:
         """Persist ``skills_disabled`` and hot-sync the running agent (no rebuild).
 
@@ -3402,6 +3451,65 @@ class AgentManager:
             skill_dirs = [runner_dir, *package_dirs] if runner_dir else list(package_dirs)
         else:
             skill_dirs = configured + package_dirs
+        config = getattr(agent, "config", None)
+        if config is None:
+            config = getattr(agent, "_config", None)
+        if config is not None and hasattr(config, "skills_dir"):
+            config.skills_dir = skill_dirs or None
+        reload = getattr(agent, "reload_subagents", None)
+        if callable(reload):
+            reload()
+        else:
+            init_graph = getattr(agent, "_init_graph", None)
+            if callable(init_graph):
+                init_graph()
+
+    def sync_user_library_dirs(self, agent_id: str) -> None:
+        """Hot-update ``skills_dir`` to include the owner's user library.
+
+        Called after user-library writes (create / update / delete / import /
+        install) so a running expert immediately sees the new library state
+        without a full agent restart.
+        """
+        try:
+            agent = self.get_agent(agent_id)
+        except OctopError:
+            return
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None:
+            return
+        cfg = self.get_config(agent_id)
+        backend = self._backend_spec_for_row(row)
+        workspace_dir = self.resolve_workspace_dir(agent_id)
+        supports_host = self._backend_supports_host_skill_packages(
+            backend,
+            workspace_dir=workspace_dir,
+        )
+        configured = self._normalize_skills_dir_config(cfg.get("skills"))
+        package_dirs = self._resolve_skill_package_dirs(agent_id) if supports_host else []
+        from octop.infra.skills.user_library import (  # noqa: PLC0415
+            library_skill_dir_for,
+        )
+
+        user_dir = (
+            library_skill_dir_for(self._paths.root, row.user_id)
+            if supports_host
+            else None
+        )
+        if getattr(row, "kind", None) == "managed":
+            from octop.infra.agents.managed import managed_skill_dir  # noqa: PLC0415
+
+            runner = cfg.get("managed_runner")
+            runner_dir = (
+                managed_skill_dir(runner.strip())
+                if isinstance(runner, str) and runner.strip()
+                else ""
+            )
+            skill_dirs = [runner_dir, *package_dirs] if runner_dir else list(package_dirs)
+        else:
+            skill_dirs = configured + package_dirs + (
+                [str(user_dir)] if user_dir is not None else []
+            )
         config = getattr(agent, "config", None)
         if config is None:
             config = getattr(agent, "_config", None)
@@ -4800,6 +4908,7 @@ class AgentManager:
 
         skill_dirs: list[str] = []
         plugin_skills_disabled: set[str] = set()
+        user_library_disabled: set[str] = set()
         if not team_host:
             configured_skill_dirs = self._normalize_skills_dir_config(cfg.get("skills"))
             package_skill_dirs = (
@@ -4811,6 +4920,24 @@ class AgentManager:
                 else []
             )
             skill_dirs = configured_skill_dirs + package_skill_dirs
+            # Owner's personal skill library rides along as one extra source
+            # root (same pattern as package mounts): every expert of a user
+            # automatically offers the whole user library, last-one-wins over
+            # legacy per-workspace copies.
+            from octop.infra.skills.user_library import (  # noqa: PLC0415
+                library_skill_dir_for,
+                read_library_disabled,
+            )
+
+            user_library_dir = library_skill_dir_for(self._paths.root, row.user_id)
+            if user_library_dir is not None and self._backend_supports_host_skill_packages(
+                backend,
+                workspace_dir=workspace_dir,
+            ):
+                skill_dirs = skill_dirs + [str(user_library_dir)]
+                user_library_disabled = read_library_disabled(
+                    self._paths.root, row.user_id
+                )
             if self._plugin_manager is not None:
                 for plugin_item in self._plugin_manager.list_installed():
                     plugin_id = str(plugin_item.get("id") or "")
@@ -4889,7 +5016,11 @@ class AgentManager:
             bootstrap_enabled=not team_host,
             acp_runners=acp_config.runners,
             acp_delegate_enabled=bool(acp_raw.get("tool_enabled", False)),
-            skills_disabled=frozenset(skills_disabled_set(cfg) | plugin_skills_disabled),
+            skills_disabled=frozenset(
+                skills_disabled_set(cfg)
+                | plugin_skills_disabled
+                | user_library_disabled
+            ),
             skills_dir=skill_dirs or None,
             default_timezone=self._config.default_timezone,
             media_generation=self._media_generation.harness_config(),

@@ -80,6 +80,11 @@ export interface OctopUser {
    * ``null`` or omitted means unrestricted.
    */
   allowed_backend_types?: string[] | null;
+  /**
+   * Storage root this account's experts are confined to.
+   * ``null`` or omitted means unrestricted.
+   */
+  workspace_root_dir?: string | null;
 }
 
 export interface LoginResponse {

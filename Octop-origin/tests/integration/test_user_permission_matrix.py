@@ -9,9 +9,13 @@
 
 from __future__ import annotations
 
+import tempfile
+
+from octop.infra.utils.host_dirs import host_path_text
 from tests.support.auth import (
     TEST_PASSWORD,
     _department_manager_auth,
+    auth_header,
     ensure_department_role,
 )
 
@@ -300,6 +304,49 @@ async def test_invite_admin_routes_removed(env):
     # GET 被 /{user_id}(int) 遮蔽为 422。两者都不再返回任何邀请数据。
     assert (await c.post("/api/users/invites", headers=auth, json={"note": "x"})).status_code == 405
     assert (await c.get("/api/users/invites", headers=auth)).status_code == 422
+
+
+async def test_manager_passes_own_resource_policies_to_member(env):
+    """成员继承创建者（部门管理员）的资源使用策略。
+
+    管理员在创建部门管理员时指定的资源策略管住整个部门：部门管理员建成员
+    时，成员直接沿用创建者的策略，不会经更宽松的部门角色模板放大。
+    """
+    c, _srv, auth = env
+    # workspace_root_dir 校验要求目录真实存在。
+    dept_root = tempfile.mkdtemp(prefix="octop-dept-root-")
+    role_id = await ensure_department_role(c, auth, name="矩阵庚", permissions=["browser"])
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "mgr-policy",
+            "password": TEST_PASSWORD,
+            "role": role_id,
+            "workspace_root_dir": dept_root,
+            "allowed_backend_types": ["filesystem"],
+            "token_quota": 1_000_000,
+            "max_agents": 5,
+        },
+    )
+    assert r.status_code == 201, r.text
+    manager = r.json()
+    assert manager["workspace_root_dir"] == host_path_text(dept_root)
+    assert manager["allowed_backend_types"] == ["filesystem"]
+    manager_auth = await auth_header(
+        c, username="mgr-policy", password=TEST_PASSWORD
+    )
+    r = await c.post(
+        "/api/users",
+        headers=manager_auth,
+        json={"username": "member-g", "password": TEST_PASSWORD, "role": role_id},
+    )
+    assert r.status_code == 201, r.text
+    member = r.json()
+    assert member["workspace_root_dir"] == host_path_text(dept_root)
+    assert member["allowed_backend_types"] == ["filesystem"]
+    assert member["token_quota"] == 1_000_000
+    assert member["max_agents"] == 5
 
 
 async def test_admin_cannot_disable_self(env):

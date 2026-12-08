@@ -28,7 +28,10 @@ import SessionWorkStatusIcon from "./SessionWorkStatusIcon";
 import { isOwnedExpert } from "../../../utils/sharedExpert";
 import { useExpertSessionCatalog } from "../hooks/useExpertSessionCatalog";
 import { useSessionWorkIds } from "../hooks/useSessionWorkIds";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import {
+  octopThreadsApi,
+  type ThreadContentHit,
+} from "../../../api/modules/octopThreads";
 import { formatThreadTitle } from "../utils/threadTitle";
 import { matchesNavQuery } from "../utils/navSessionSearch";
 import {
@@ -61,6 +64,8 @@ interface SessionItemProps {
   shareable: boolean;
   forkDisabled?: boolean;
   forkDisabledHint?: string;
+  /** Content-search hit fragment shown under the title (sidebar search). */
+  snippet?: string;
 }
 
 const SessionItem = memo(function SessionItem({
@@ -76,6 +81,7 @@ const SessionItem = memo(function SessionItem({
   shareable,
   forkDisabled,
   forkDisabledHint,
+  snippet,
 }: SessionItemProps) {
   const { t } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
@@ -224,6 +230,11 @@ const SessionItem = memo(function SessionItem({
               contributed={session.contributed}
               owned={session.owned}
             />
+            {snippet ? (
+              <span className={styles.sessionRowSnippet} title={snippet}>
+                {snippet}
+              </span>
+            ) : null}
           </span>
           {session.pinned ? (
             <span
@@ -347,6 +358,7 @@ export default function SessionList({
       Persisted so the last pick is restored after a reload. */
   const [pickedByScope, setPickedByScope] = usePickedByScope();
   const pickedAgentId = pickedByScope[navScope] ?? null;
+
   const pickAgent = useCallback(
     (id: string | null) => {
       setPickedByScope((prev) => ({ ...prev, [navScope]: id }));
@@ -364,10 +376,62 @@ export default function SessionList({
   );
 
   const searching = searchQuery.trim().length > 0;
+
+  /** Conversation-content hits for the picked expert only. Title matches stay
+      instant and cross-expert; content matching needs a backend round-trip,
+      so it is debounced and merged into the picked expert's group once back. */
+  const [contentMatches, setContentMatches] = useState<{
+    query: string;
+    agentId: string;
+    hits: ThreadContentHit[];
+  } | null>(null);
+  const contentSearchSeqRef = useRef(0);
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!searching || !pickedAgentId || !q) {
+      setContentMatches(null);
+      return;
+    }
+    const seq = ++contentSearchSeqRef.current;
+    const timer = window.setTimeout(() => {
+      octopThreadsApi
+        .contentSearch(pickedAgentId, q)
+        .then((hits) => {
+          if (contentSearchSeqRef.current !== seq) return;
+          setContentMatches({ query: q, agentId: pickedAgentId, hits });
+        })
+        .catch(() => {
+          if (contentSearchSeqRef.current !== seq) return;
+          setContentMatches({ query: q, agentId: pickedAgentId, hits: [] });
+        });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, searching, pickedAgentId]);
+
+  const contentHits = useMemo(() => {
+    const q = searchQuery.trim();
+    if (
+      !searching ||
+      !pickedAgentId ||
+      !contentMatches ||
+      contentMatches.query !== q ||
+      contentMatches.agentId !== pickedAgentId
+    ) {
+      return [] as ThreadContentHit[];
+    }
+    return contentMatches.hits;
+  }, [searching, pickedAgentId, contentMatches, searchQuery]);
+
+  const snippetByThreadId = useMemo(
+    () => new Map(contentHits.map((hit) => [hit.thread_id, hit.snippet])),
+    [contentHits],
+  );
   // Cross-expert search needs every in-scope expert's session titles, and the
   // picked-expert preview relies on the catalog too (the live store only
   // covers the expert open in the chat pane), so keep it always enabled.
-  const catalog = useExpertSessionCatalog(ownedScopeAgents, true);
+  // Shared experts are included — picking one in the dropdown must show its
+  // sessions, and content search targets whatever expert is picked.
+  const catalog = useExpertSessionCatalog(scopeAgents, true);
   const sessionsFor = useCallback(
     (agentId: string): Session[] => {
       const catalogList = catalog.byAgent[agentId] ?? [];
@@ -390,25 +454,52 @@ export default function SessionList({
     return list.filter((session) => matchesNavQuery(session.name, searchQuery));
   }, [pickedAgent, sessionsFor, searching, searchQuery]);
 
-  /** Cross-expert search ("搜索专家或会话"): one group per expert whose name
-      or any session title matches. A name-matched expert shows all of its
-      sessions; otherwise only the matching titles. */
+  /** Cross-expert search: one group per in-scope expert (owned and shared
+      alike) whose session titles match, plus content hits for the picked
+      expert. A title-matched expert shows all of its sessions; otherwise
+      only the matching titles. */
   const searchGroups = useMemo(() => {
     if (!searching) return [];
     const groups: {
-      agent: (typeof ownedScopeAgents)[number];
+      agent: (typeof scopeAgents)[number];
+      shared: boolean;
       sessions: Session[];
     }[] = [];
-    for (const agent of ownedScopeAgents) {
+    for (const agent of [...ownedScopeAgents, ...sharedScopeAgents]) {
       const source = sessionsFor(agent.agent_id);
       const sessions = source.filter((session) =>
         matchesNavQuery(session.name, searchQuery),
       );
+      if (agent.agent_id === pickedAgentId) {
+        // Content hits join the picked expert's group; a session whose title
+        // also matched keeps its row and just gains the snippet line.
+        const present = new Set(sessions.map((session) => session.id));
+        for (const hit of contentHits) {
+          if (present.has(hit.thread_id)) continue;
+          present.add(hit.thread_id);
+          sessions.push({
+            id: hit.thread_id,
+            name: hit.title?.trim() || t("chat.unnamedSession", "未命名会话"),
+            threadId: hit.thread_id,
+            updatedAt: null,
+            channelType: "dashboard",
+          });
+        }
+      }
       if (sessions.length === 0) continue;
-      groups.push({ agent, sessions });
+      groups.push({ agent, shared: !isOwnedExpert(agent), sessions });
     }
     return groups;
-  }, [ownedScopeAgents, sessionsFor, searching, searchQuery]);
+  }, [
+    ownedScopeAgents,
+    sharedScopeAgents,
+    sessionsFor,
+    searching,
+    searchQuery,
+    pickedAgentId,
+    contentHits,
+    t,
+  ]);
 
   const deleteOther = useCallback(
     async (agentId: string, id: string, compact: boolean) => {
@@ -518,6 +609,7 @@ export default function SessionList({
                         session,
                         liveWorkingIds,
                       )}
+                      snippet={snippetByThreadId.get(session.id)}
                       onSelect={(id) => onSelect(id, group.agent.agent_id)}
                       onDelete={
                         isActiveAgent

@@ -2,11 +2,48 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, now_ts
+
+
+def _message_body_text(message_json: str) -> str:
+    """Human-visible text of one projected LangChain message, '' when none."""
+    try:
+        payload = json.loads(message_json)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return ""
+    content = data.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and isinstance(block.get("text"), str):
+                parts.append(block["text"])
+        return "\n".join(parts)
+    return ""
+
+
+def _snippet_around(text: str, hit: int, needle: str, *, width: int = 60) -> str:
+    """One-line fragment around the first match, ellipsised on both sides."""
+    start = max(0, hit - width)
+    end = min(len(text), hit + len(needle) + width)
+    fragment = text[start:end].replace("\n", " ").strip()
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(text) else ""
+    return f"{prefix}{fragment}{suffix}"
 
 
 @dataclass(frozen=True)
@@ -85,6 +122,61 @@ class ThreadMessageRepo:
                 tuple(ids),
             ).fetchall()
         return {str(row[0]) for row in rows}
+
+    def search_content(
+        self,
+        thread_ids: Sequence[str],
+        query: str,
+        *,
+        limit: int = 30,
+        scan_cap: int = 5000,
+    ) -> list[dict[str, Any]]:
+        """Full-text-ish search over projected message bodies.
+
+        Returns at most *limit* entries, one per thread, each with the latest
+        matching snippet. Only ``human`` / ``ai`` message bodies are searched —
+        tool payloads and LangChain envelope fields (``additional_kwargs``,
+        ``response_metadata``) are noise for a conversation search. Rows are
+        scanned newest-first so the snippet reflects the most recent hit, and
+        the scan stops after *scan_cap* rows to bound cost on large stores.
+        """
+        needle = query.strip().casefold()
+        if not needle or not thread_ids:
+            return []
+        ids = [tid for tid in thread_ids if tid]
+        if not ids:
+            return []
+        placeholders = ",".join("?" for _ in ids)
+        sql = (
+            "SELECT thread_id, seq, role, message_json FROM thread_messages "
+            f"WHERE thread_id IN ({placeholders}) "  # noqa: S608 - placeholders only
+            "ORDER BY created_at DESC, seq DESC, rowid DESC"
+        )
+        found: dict[str, dict[str, Any]] = {}
+        scanned = 0
+        with self._db.connect() as conn:
+            cursor = conn.execute(sql, tuple(ids))
+            for row in cursor:
+                if len(found) >= limit or scanned >= scan_cap:
+                    break
+                scanned += 1
+                if str(row["role"]) not in ("human", "ai"):
+                    continue
+                text = _message_body_text(str(row["message_json"]))
+                if not text:
+                    continue
+                hit = text.casefold().find(needle)
+                if hit < 0:
+                    continue
+                tid = str(row["thread_id"])
+                if tid in found:
+                    continue
+                found[tid] = {
+                    "thread_id": tid,
+                    "seq": int(row["seq"]),
+                    "snippet": _snippet_around(text, hit, needle),
+                }
+        return list(found.values())
 
     def range_rows(self, thread_id: str, start: int, end: int) -> list[ThreadMessageRow]:
         """Read an immutable legacy interval without triggering projection backfill."""

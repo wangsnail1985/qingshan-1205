@@ -12,7 +12,6 @@ import {
   Form,
   Input,
   Modal,
-  Radio,
   Select,
   Spin,
   Switch,
@@ -39,7 +38,6 @@ import ExpertColorPicker from "../../../components/ExpertColorPicker";
 import AgentTrajectoryField from "./AgentTrajectoryField";
 import MoreConfigCollapse from "./MoreConfigCollapse";
 import { workspaceApi } from "../../../api/modules/workspace";
-import { skillPackagesApi } from "../../../api/modules/skillPackages";
 import { apiErrorMessage, isNotFoundApiError } from "../../../utils/apiError";
 import { isAgentChatReady } from "../../../utils/agentError";
 import { useAgentFormResources } from "../../../hooks/useAgentFormResources";
@@ -52,11 +50,7 @@ import {
 } from "../../Chat/utils/conversationMode";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
 import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
-import {
-  buildModelSelectOptions,
-  defaultModelFromForm,
-  defaultModelToForm,
-} from "../../../utils/modelOptions";
+import { defaultModelFromForm } from "../../../utils/modelOptions";
 import {
   expertPaletteColor,
   parseStoredColor,
@@ -97,7 +91,6 @@ import {
   probeRootDir,
   rootDirProbeMessage,
   shouldProbeRootDir,
-  supportsHostSkillPackages,
   validatePathMappings,
   type PathMapping,
 } from "./agentBackendForm";
@@ -128,7 +121,6 @@ interface AgentDetail extends AgentRuntimeApiFields {
   group_ids?: string[];
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
-  skill_package_ids?: string[];
   config?: Record<string, unknown>;
 }
 
@@ -173,7 +165,6 @@ interface EditFormValues extends AgentRuntimeFormValues {
   enable_trajectory?: boolean;
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
-  skill_package_ids?: string[];
   runner?: string;
   permission_mode?: boolean;
   session_mode?: string;
@@ -280,21 +271,12 @@ function EditAgentDrawerBody({
   const [agentSkills, setAgentSkills] = useState<SkillSummary[]>([]);
   const [agentSubagents, setAgentSubagents] = useState<SubagentSummary[]>([]);
   const remote = Boolean(agent.bridge) || isBridgeAgentId(agent.agent_id);
-  const { models, modelsLoading, backends, backendsLoading } =
+  const { backends, backendsLoading } =
     useAgentFormResources(true, agent.agent_id);
   const [pathMappings, setPathMappings] = useState<PathMapping[]>([]);
   const [agentConfig, setAgentConfig] = useState<Record<string, unknown>>({});
   const [runners, setRunners] = useState<string[]>([]);
   const [runnersReady, setRunnersReady] = useState(false);
-  const [skillPackages, setSkillPackages] = useState<
-    { id: string; name: string }[]
-  >([]);
-  const [skillPackagesLoading, setSkillPackagesLoading] = useState(false);
-  // 与新建抽屉一致的「可选技能 / 可选技能包」切换。编辑态安全性：切换只改变
-  // 表单焦点，不清空已挂载的技能包（新建态的互斥清空在这里等于数据丢失）。
-  const [skillPresetMode, setSkillPresetMode] = useState<
-    "skills" | "packages"
-  >("skills");
   const [colorPalette, setColorPalette] = useState<string>(
     () => parseStoredColor(agent.color) ?? DEFAULT_PALETTE,
   );
@@ -326,16 +308,6 @@ function EditAgentDrawerBody({
 
   const backendChoice =
     Form.useWatch("backend_choice", form) ?? DEFAULT_BACKEND;
-  const watchedRootDir = Form.useWatch("root_dir", form);
-  const workspaceDirFromConfig =
-    typeof agentConfig.workspace_dir === "string"
-      ? agentConfig.workspace_dir
-      : null;
-  const skillPackagesSupported = supportsHostSkillPackages({
-    backendChoice,
-    rootDir: watchedRootDir,
-    workspaceDir: workspaceDirFromConfig,
-  });
   const runnerChoices = useMemo(() => {
     const current =
       typeof agentConfig.managed_runner === "string"
@@ -378,7 +350,6 @@ function EditAgentDrawerBody({
           description: ag.description ?? "",
           welcome_message:
             typeof ag.welcome_message === "string" ? ag.welcome_message : "",
-          default_model: defaultModelToForm(ag.default_model),
           conversation_mode: parseConversationMode(cfg.conversation_mode),
           backend_choice: parsedBackend.backendChoice,
           composite_default: parsedBackend.compositeDefault,
@@ -399,16 +370,7 @@ function EditAgentDrawerBody({
             ? ag.knowledge_base_ids
             : [],
           mcp_servers: Array.isArray(ag.mcp_servers) ? ag.mcp_servers : [],
-          skill_package_ids: Array.isArray(ag.skill_package_ids)
-            ? ag.skill_package_ids
-            : [],
         });
-        // 已挂载技能包的专家默认打开「可选技能包」页签。
-        setSkillPresetMode(
-          Array.isArray(ag.skill_package_ids) && ag.skill_package_ids.length > 0
-            ? "packages"
-            : "skills",
-        );
         const nextVisibility: ResourceVisibilityMode =
           ag.visibility === "groups" && mySyncGroupId != null
             ? (ag.group_ids ?? []).length === 1 &&
@@ -517,25 +479,6 @@ function EditAgentDrawerBody({
       cancelled = true;
     };
   }, [agent.agent_id, agent.kind, message, t]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setSkillPackagesLoading(true);
-    skillPackagesApi
-      .list()
-      .then((packages) => {
-        if (!cancelled) setSkillPackages(packages);
-      })
-      .catch(() => {
-        if (!cancelled) setSkillPackages([]);
-      })
-      .finally(() => {
-        if (!cancelled) setSkillPackagesLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [agent.agent_id]);
 
   const handleSave = useCallback(async () => {
     const values = await form.validateFields();
@@ -655,15 +598,11 @@ function EditAgentDrawerBody({
             ? {
                 knowledge_base_ids: stored.knowledge_base_ids ?? [],
                 mcp_servers: stored.mcp_servers ?? [],
-                skill_package_ids: stored.skill_package_ids ?? [],
               }
             : {
                 default_model: defaultModelFromForm(values.default_model),
                 knowledge_base_ids: stored.knowledge_base_ids ?? [],
                 mcp_servers: stored.mcp_servers ?? [],
-                ...(skillPackagesSupported
-                  ? { skill_package_ids: stored.skill_package_ids ?? [] }
-                  : {}),
                 ...buildAgentRuntimeRequest(values, { clearMissing: true }),
               }),
           color: nextColor,
@@ -671,16 +610,6 @@ function EditAgentDrawerBody({
           welcome_message: stored.welcome_message ?? "",
         }),
       });
-
-      if (!remote && agent.kind !== "managed" && !skillPackagesSupported) {
-        try {
-          await skillPackagesApi.replaceMounted(agent.agent_id, []);
-        } catch (pkgErr) {
-          message.warning(
-            apiErrorMessage(pkgErr, t("experts.skillPackagesClearFailed"), t),
-          );
-        }
-      }
 
       message.success(t("common.saveSuccess"));
       if (bwrapToast?.kind === "success") {
@@ -718,7 +647,6 @@ function EditAgentDrawerBody({
     onClose,
     onSaved,
     pathMappings,
-    skillPackagesSupported,
     t,
   ]);
 
@@ -1144,25 +1072,6 @@ function EditAgentDrawerBody({
                       }))}
                     />
                   </Form.Item>
-                  <Form.Item
-                    name="default_model"
-                    label={t("experts.defaultModelLabel")}
-                  >
-                    <Select
-                      loading={modelsLoading}
-                      placeholder={t("experts.defaultModelPlaceholder")}
-                      options={buildModelSelectOptions(
-                        models,
-                        t("experts.defaultModelAuto"),
-                      )}
-                      showSearch
-                      filterOption={(input, opt) =>
-                        ((opt?.label as string) ?? "")
-                          .toLowerCase()
-                          .includes(input.toLowerCase())
-                      }
-                    />
-                  </Form.Item>
                 </>
               )}
               <ResourceVisibilityFormItem
@@ -1178,55 +1087,15 @@ function EditAgentDrawerBody({
                   );
                 }}
               />
-              {/* 与新建抽屉一致：可选技能 / 可选技能包 单选切换。
-                  编辑态差异：切到技能侧不清空已挂载的技能包（保存才生效），
-                  且创建后技能的安装/移除在「个性化 → 技能」中管理。 */}
-              <Form.Item>
-                <Radio.Group
-                  value={skillPresetMode}
-                  onChange={(event) => {
-                    setSkillPresetMode(event.target.value as "skills" | "packages");
-                  }}
-                >
-                  <Radio.Button value="skills">
-                    {t("experts.presetModeSkills")}
-                  </Radio.Button>
-                  <Radio.Button value="packages">
-                    {t("experts.presetModePackages")}
-                  </Radio.Button>
-                </Radio.Group>
-              </Form.Item>
-              {skillPresetMode === "skills" ? (
-                <div>
-                  <p style={{ fontSize: 12, lineHeight: 1.5, color: "var(--fn-text-tertiary)", margin: "0 0 8px" }}>
-                    {t("experts.skillsManagedInPersonalization")}
-                  </p>
-                </div>
-              ) : (
+              {/* 可选技能样式与「可选知识库」一致（label + 提示）。普通专家创建后，
+                  技能的安装/移除在「个性化 → 技能」中管理；托管专家无个性化技能
+                  安装入口（技能包挂载入口已按产品要求移除）。 */}
+              {agent.kind !== "managed" ? (
                 <Form.Item
-                  name="skill_package_ids"
-                  label={t("experts.skillPackagesLabel")}
-                  extra={
-                    agent.kind === "managed"
-                      ? t("experts.managedSkillPackagesHint")
-                      : skillPackagesSupported
-                      ? t("experts.skillPackagesHint")
-                      : t("experts.skillPackagesUnsupportedHint")
-                  }
-                >
-                  <Select
-                    mode="multiple"
-                    allowClear
-                    disabled={agent.kind !== "managed" && !skillPackagesSupported}
-                    loading={skillPackagesLoading}
-                    options={skillPackages.map((pack) => ({
-                      value: pack.id,
-                      label: pack.name,
-                    }))}
-                    placeholder={t("experts.skillPackagesPlaceholder")}
-                  />
-                </Form.Item>
-              )}
+                  label={t("experts.optionalSkillsLabel")}
+                  extra={t("experts.skillsManagedInPersonalization")}
+                />
+              ) : null}
               <ExpertComposerDefaultsFields agentId={agent.agent_id} />
             </Form>
           </div>

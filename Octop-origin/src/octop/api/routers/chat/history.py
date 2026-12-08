@@ -300,6 +300,45 @@ async def list_threads(
 
 
 @router.get(
+    "/agents/{agent_id}/threads/content-search",
+    summary="Search projected message content across visible threads",
+)
+async def search_thread_content(
+    agent_id: str,
+    q: str = "",
+    limit: int = 30,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    """Search message bodies of the threads this user can see for the agent.
+
+    Sidebar title search runs client-side; this covers conversation content.
+    Visibility mirrors ``list_threads`` (own threads plus contributed/shared
+    ones), so a content hit never surfaces a session the list would hide.
+    """
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    needle = q.strip()
+    if not needle:
+        return []
+    effective_uid = as_user if as_user is not None else user.id
+    thread_registry = server.app_runtime.gateway.thread_registry
+    rows = thread_registry.list_visible_threads(
+        agent_id=agent_id, user_id=effective_uid, limit=200
+    )
+    titles = {r.thread_id: r.title for r in rows}
+    last_active = {r.thread_id: int(r.last_active or 0) for r in rows}
+    hits = server.services.thread_message_repo.search_content(
+        list(titles), needle, limit=max(1, min(limit, 50))
+    )
+    for hit in hits:
+        hit["title"] = titles.get(hit["thread_id"])
+    # Newest conversation first, mirroring the sidebar's session ordering.
+    hits.sort(key=lambda hit: last_active.get(hit["thread_id"], 0), reverse=True)
+    return hits
+
+
+@router.get(
     "/agents/{agent_id}/history-migration/status",
     summary="Legacy history migration status",
 )

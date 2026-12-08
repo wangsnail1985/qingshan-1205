@@ -37,6 +37,12 @@ interface SkillCardProps {
   publishedSkillId?: string | null;
   /** Publish this skill to the skill plaza (custom skills only). */
   onPublish?: (e: React.MouseEvent) => void;
+  /** False hides the publish affordance: the skill has no copy in the
+      user's own experts, or the plaza entry belongs to someone else. */
+  canPublish?: boolean;
+  /** False hides delete: the skill lives only in shared experts the user
+      cannot mutate (disabling is still available). */
+  canDelete?: boolean;
   /** Refresh / unpublish an already-published skill. */
   onPublishedManage?: (action: "refresh" | "unpublish") => void;
 }
@@ -202,6 +208,8 @@ export function SkillCard({
   publishedSkillId,
   onPublish,
   onPublishedManage,
+  canPublish = true,
+  canDelete = true,
 }: SkillCardProps) {
   const { t } = useTranslation();
   const skillDisplayName = useSkillDisplayName();
@@ -305,9 +313,10 @@ export function SkillCard({
             {t("common.viewDetail")}
           </button>
 
-          {(isCustomized && onDelete) || showEnableToggle ? (
+          {(isCustomized && onDelete && canDelete !== false) ||
+          showEnableToggle ? (
             <div className={styles.footerActions}>
-              {isCustomized && onPublish ? (
+              {isCustomized && onPublish && canPublish !== false ? (
                 publishedSkillId ? (
                   <Dropdown
                     trigger={["click"]}
@@ -349,7 +358,7 @@ export function SkillCard({
                   </button>
                 )
               ) : null}
-              {isCustomized && onDelete && (
+              {isCustomized && onDelete && canDelete !== false && (
                 <button
                   type="button"
                   className={styles.deleteIconBtn}

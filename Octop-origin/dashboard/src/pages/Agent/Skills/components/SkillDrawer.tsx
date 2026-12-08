@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Drawer, Form, Input, Button, Segmented, Tooltip } from "antd";
 import { message } from "@/utils/antdMessage";
 
-import { ChevronsRight, MinusCircle, Plus, Upload } from "lucide-react";
+import { ChevronsRight, MinusCircle, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
 import cx from "classnames";
@@ -296,8 +296,7 @@ interface SkillDrawerProps {
   workspaceReady?: boolean;
   /** When set, show skill directory file tree for a global skill package. */
   packageId?: string | null;
-  onPushToPackage?: (skill: SkillDetail) => void;
-  /** Hide edit/push actions (e.g. viewing another user's skill package). */
+  /** Hide edit actions (e.g. viewing another user's skill). */
   readOnly?: boolean;
 }
 
@@ -310,7 +309,6 @@ export function SkillDrawer({
   agentId,
   workspaceReady = false,
   packageId,
-  onPushToPackage,
   readOnly = false,
 }: SkillDrawerProps) {
   const { t, i18n } = useTranslation();
@@ -1073,14 +1071,6 @@ export function SkillDrawer({
               <Button onClick={onClose}>{t("common.close")}</Button>
               {canEditSkill && viewingSkillMd ? (
                 <>
-                  {onPushToPackage && editingSkill.kind === "workspace" ? (
-                    <Button
-                      icon={<Upload size={14} />}
-                      onClick={() => onPushToPackage(editingSkill)}
-                    >
-                      {t("skills.pushToSkillPackage")}
-                    </Button>
-                  ) : null}
                   <Button
                     type="primary"
                     onClick={() => {

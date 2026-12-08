@@ -314,6 +314,21 @@
 }
 
 /* Cross-expert search result groups ("搜索专家或会话"). */
+/* Conversation-content search hit: one dim snippet line under the title. */
+.sessionRowTitleGroup:has(.sessionRowSnippet) {
+  flex-wrap: wrap;
+}
+
+.sessionRowSnippet {
+  flex: 0 0 100%;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--fn-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .minimalAgentSearchGroup {
   display: flex;
   flex-direction: column;

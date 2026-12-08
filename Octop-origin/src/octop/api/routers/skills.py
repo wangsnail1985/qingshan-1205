@@ -33,6 +33,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, cast
@@ -87,6 +88,8 @@ from octop.infra.utils.frontmatter import parse_frontmatter
 from octop.infra.utils.locale import Locale, resolve_request_locale
 
 router = APIRouter()
+
+logger = logging.getLogger(__name__)
 
 _BUILTIN_ROOT = "_builtin_skills"
 _SKILLS_ROOT = "skills"
@@ -1226,7 +1229,9 @@ async def hub_search_skills(
     The agent_id param is accepted for auth/routing symmetry with
     the install endpoint but is not used for the search itself.
     """
-    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
+    # The market is a global read-only catalog; any user who can see the
+    # agent may browse it. Install keeps the owner check — it writes.
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     return await _hub_search(q=q, limit=limit)
 
 
@@ -1247,7 +1252,9 @@ async def hub_rankings(
     SkillHub host is contacted. The agent_id is accepted for auth/routing
     symmetry with search/install; rankings are global.
     """
-    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
+    # Global read-only data: any user who can see the agent may browse it
+    # (shared-expert members otherwise get a spurious 403 on this tab).
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     return await _hub_rankings(type)
 
 
@@ -1450,7 +1457,10 @@ async def list_published_skills(
 ) -> list[dict[str, Any]]:
     """List user-published skill snapshots available for private installation."""
     return [
-        _published_skill_summary(row, server)
+        {
+            **_published_skill_summary(row, server),
+            "created_by_me": str(user.id) == row.created_by,
+        }
         for row in server.services.published_skill_repo.list_all()
     ]
 
@@ -1475,13 +1485,15 @@ async def install_published_skill_endpoint(
     row = repo.get(published_skill_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "published skill not found", status=404)
-    ctx = await _ctx(body.target_agent_id, user=user, as_user=None, server=server)
-    target = _AgentWorkspaceInstallTarget(
-        workspace=ctx.workspace,
-        config=ctx.config,
-        server=server,
-        agent_id=body.target_agent_id,
+    # Plaza installs land in the requester's OWN library (users/<uid>/skills) —
+    # skills are a user asset, not an expert asset. ``target_agent_id`` is
+    # accepted for compatibility but ignored.
+    from octop.infra.skills.user_library import (  # noqa: PLC0415
+        UserLibraryInstallTarget,
     )
+
+    store = await _ensure_user_library(user, server)
+    target = UserLibraryInstallTarget(store)
     try:
         package = await install_published_skill_snapshot(
             repo=repo,
@@ -1496,6 +1508,7 @@ async def install_published_skill_endpoint(
             locale,
             name=exc.slug,
         ) from exc
+    _sync_user_library_reload(server, int(user.id))
     return {"installed": True, "name": package.slug, "enabled": True}
 
 
@@ -1514,7 +1527,30 @@ async def refresh_published_skill_endpoint(
         raise OctopError(ErrorCode.NOT_FOUND, "published skill not found", status=404)
     assert_can_mutate_published_skill(row, user)
     if not row.source_agent_id:
-        raise OctopError(ErrorCode.NOT_FOUND, "published skill has no source agent", status=404)
+        # Library-sourced listing: re-snapshot from the publisher's library.
+        from octop.infra.skills.published_skill_share import (  # noqa: PLC0415
+            refresh_library_skill,
+        )
+        from octop.infra.skills.user_library import (  # noqa: PLC0415
+            UserSkillStore,
+            user_skills_dir,
+        )
+
+        owner_id = int(row.created_by)
+        store = UserSkillStore(
+            user_skills_dir(owner_id, root=server.services.paths.root)
+        )
+        if not store.skill_exists(row.source_skill_slug):
+            raise OctopError(
+                ErrorCode.NOT_FOUND, "source skill missing from owner library", status=404
+            )
+        row = await refresh_library_skill(
+            repo=repo,
+            control_file_repo=server.services.control_file_repo,
+            store=store,
+            row=row,
+        )
+        return _published_skill_summary(row, server)
     ctx = await _ctx(row.source_agent_id, user=user, as_user=None, server=server)
     row = await refresh_published_skill_snapshot(
         repo=repo,
@@ -1546,3 +1582,542 @@ async def unpublish_published_skill_endpoint(
         user=user,
     )
     return Response(status_code=204)
+
+
+# --- user-level skill library ----------------------------------------------
+#
+# Skills live in ``OCTOP_HOME/users/<uid>/skills/`` - independent of any
+# expert. Experts mount their owner's library at runtime (see
+# ``AgentManager._build_harness_config``), so create / import / install write
+# here and every expert of the user offers the whole library.
+
+
+class CreateUserSkillBody(BaseModel):
+    name: str
+    content: str | None = None
+    files: list[SkillFilePart] | None = None
+    overwrite: bool = False
+
+
+class UpdateUserSkillBody(BaseModel):
+    content: str | None = None
+    files: list[SkillFilePart] | None = None
+
+
+class UserLibraryHubInstallBody(BaseModel):
+    skill_name: str
+    enable: bool = True
+    overwrite: bool = False
+    display_name: str | None = None
+    icon_url: str | None = None
+    label: dict[str, str] | None = None
+    summary: dict[str, str] | None = None
+
+
+class PublishUserSkillBody(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    icon_url: str | None = None
+
+
+class ExportUserLibraryBody(BaseModel):
+    slugs: list[str]
+
+
+def _user_skill_store(user: Any, server: Any) -> Any:
+    from octop.infra.skills.user_library import (  # noqa: PLC0415
+        UserSkillStore,
+        user_skills_dir,
+    )
+
+    return UserSkillStore(
+        user_skills_dir(int(user.id), root=server.services.paths.root)
+    )
+
+
+async def _ensure_user_library(user: Any, server: Any) -> Any:
+    """Return the store after migrating this user's legacy workspace copies.
+
+    Idempotent: the first call moves every ``<slug>/`` copy found in the
+    user's own experts into the library (same-slug conflicts keep the
+    library version), then drops a ``.migrated.json`` marker. Workspace
+    copies stay in place - both sources are mounted and the library wins
+    on identical slugs.
+    """
+    store = _user_skill_store(user, server)
+
+    def _migrate() -> None:
+        import json as _json  # noqa: PLC0415
+        import time as _time  # noqa: PLC0415
+
+        marker = store.root / ".migrated.json"
+        if marker.exists():
+            return
+        moved = 0
+        conflicts = 0
+        try:
+            registry = server.app_runtime.agent_registry
+            from octop.infra.skills.user_library import (  # noqa: PLC0415
+                collect_workspace_skill_dirs,
+                import_skill_dir,
+                pick_newest_slug_dirs,
+            )
+
+            # Plugin-injected workspace copies are plugin assets - excluded
+            # from the user library (the plugin sync owns their lifecycle).
+            excluded: set[str] = set()
+            try:
+                pm = registry.plugin_manager
+                if pm is not None:
+                    for item in pm.list_installed():
+                        excluded.update(pm.plugin_skill_names(str(item.get("id") or "")))
+            except Exception:  # noqa: BLE001 - exclusion is best-effort
+                pass
+
+            # Two phases: gather every skill container of every owned expert
+            # first, then import the globally-newest copy per slug. Importing
+            # per agent would let the first agent's copy win over a newer one.
+            all_containers: list[Path] = []
+            for row in registry.list_agents(int(user.id)):
+                if (row.kind or "expert") != "expert":
+                    continue
+                try:
+                    workspace_dir = registry.resolve_workspace_dir(row.agent_id)
+                except Exception:  # noqa: BLE001 - unreachable workspace
+                    continue
+                all_containers.extend(collect_workspace_skill_dirs(workspace_dir))
+            from pathlib import Path as _Path  # noqa: PLC0415
+
+            best = pick_newest_slug_dirs(all_containers)
+            for slug, source_dir in best.items():
+                if slug in excluded:
+                    continue
+                try:
+                    outcome = import_skill_dir(store, slug, source_dir)
+                except Exception:  # noqa: BLE001 - one slug must not stop all
+                    logger.warning(
+                        "user library migrate %s/%s failed",
+                        user.id,
+                        slug,
+                        exc_info=True,
+                    )
+                    continue
+                if outcome == "imported":
+                    moved += 1
+                elif outcome == "conflict":
+                    conflicts += 1
+        finally:
+            store.ensure_dir()
+            marker.write_text(
+                _json.dumps(
+                    {
+                        "migrated_at": _time.time(),
+                        "moved": moved,
+                        "conflicts": conflicts,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            if moved or conflicts:
+                logger.info(
+                    "user skill library migrated for user %s: moved=%d conflicts=%d",
+                    user.id,
+                    moved,
+                    conflicts,
+                )
+
+    await asyncio.to_thread(_migrate)
+    return store
+
+
+def _sync_user_library_reload(server: Any, user_id: int) -> None:
+    """Hot-refresh every running agent of the user after a library write."""
+    registry = server.app_runtime.agent_registry
+    for row in registry.list_agents(user_id):
+        try:
+            registry.sync_user_library_dirs(row.agent_id)
+        except Exception:  # noqa: BLE001 - one stopped agent must not block all
+            continue
+
+
+def _sync_user_library_disabled(
+    server: Any, user_id: int, disabled: set[str]
+) -> None:
+    """Hot-sync agent+library disabled union into the user's running agents."""
+    registry = server.app_runtime.agent_registry
+    for row in registry.list_agents(user_id):
+        try:
+            cfg = registry.get_config(row.agent_id)
+            registry.sync_skills_disabled(
+                row.agent_id, _disabled_set(cfg) | set(disabled)
+            )
+        except Exception:  # noqa: BLE001 - one stopped agent must not block all
+            continue
+
+
+@router.get("/users/me/skills", summary="List the user's own skill library")
+async def list_user_skills(
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    store = await _ensure_user_library(user, server)
+    return await asyncio.to_thread(store.list_skills)
+
+
+@router.get("/users/me/skills/{slug}", summary="User library skill detail")
+async def get_user_skill(
+    slug: str,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(slug)
+
+    def _read() -> dict[str, Any]:
+        meta, body = store.read_manifest(name)
+        raw = (store.skill_root(name) / "SKILL.md").read_text(encoding="utf-8")
+        return {
+            **_summary_dict(
+                name,
+                meta,
+                enabled=name not in set(store.get_disabled()),
+                kind="workspace",
+            ),
+            "frontmatter": meta,
+            "body": body,
+            "raw": raw,
+        }
+
+    try:
+        return await asyncio.to_thread(_read)
+    except (FileNotFoundError, OSError):
+        raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found") from None
+
+
+@router.post("/users/me/skills", status_code=201, summary="Create a library skill")
+async def create_user_skill(
+    body: CreateUserSkillBody,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(body.name)
+    if store.skill_exists(name) and not body.overwrite:
+        raise OctopError.localized(
+            ErrorCode.SKILL_ALREADY_EXISTS,
+            resolve_request_locale(None),
+            name=name,
+        )
+    package = resolve_skill_package(
+        slug=name,
+        files=_files_from_skill_body(content=body.content, files=body.files),
+        source="manual",
+    )
+    await asyncio.to_thread(store.write_files, name, package.files)
+    _sync_user_library_reload(server, int(user.id))
+    skill_md = next(
+        (content for path, content in package.files if path == "SKILL.md"),
+        (body.content or "").encode("utf-8"),
+    )
+    meta, _body = parse_frontmatter(skill_md.decode("utf-8", errors="replace"))
+    return _summary_dict(name, meta, enabled=True, kind="workspace")
+
+
+@router.put("/users/me/skills/{slug}", summary="Update a library skill")
+async def update_user_skill(
+    slug: str,
+    body: UpdateUserSkillBody,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(slug)
+    if not store.skill_exists(name):
+        raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
+    package = resolve_skill_package(
+        slug=name,
+        files=_files_from_skill_body(content=body.content, files=body.files),
+        source="manual",
+    )
+    await asyncio.to_thread(store.write_files, name, package.files)
+    _sync_user_library_reload(server, int(user.id))
+    skill_md = next(
+        (content for path, content in package.files if path == "SKILL.md"),
+        b"",
+    )
+    meta, _body = parse_frontmatter(skill_md.decode("utf-8", errors="replace"))
+    return _summary_dict(
+        name,
+        meta,
+        enabled=name not in set(store.get_disabled()),
+        kind="workspace",
+    )
+
+
+@router.delete("/users/me/skills/{slug}", status_code=204, summary="Delete a library skill")
+async def delete_user_skill(
+    slug: str,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> None:
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(slug)
+    await asyncio.to_thread(store.delete_skill, name)
+    _sync_user_library_reload(server, int(user.id))
+    # Also drop the legacy per-workspace copies this user owns — otherwise the
+    # still-mounted workspace copy would resurrect the deleted skill.
+    registry = server.app_runtime.agent_registry
+    for row in registry.list_agents(int(user.id)):
+        if (row.kind or "expert") != "expert":
+            continue
+        try:
+            workspace = registry.workspace_for_agent(row.agent_id)
+            if workspace is None:
+                continue
+            await workspace.adelete(f"skills/{name}")
+            await workspace.adelete(f".octop/skills/{name}")
+        except Exception:  # noqa: BLE001 - one unreachable workspace must not block
+            continue
+
+
+@router.post("/users/me/skills/{slug}/enable", summary="Enable a library skill")
+async def enable_user_skill(
+    slug: str,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(slug)
+    await asyncio.to_thread(store.enable, name)
+    _sync_user_library_disabled(server, int(user.id), set(store.get_disabled()))
+    return {"slug": name, "enabled": True}
+
+
+@router.post("/users/me/skills/{slug}/disable", summary="Disable a library skill")
+async def disable_user_skill(
+    slug: str,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(slug)
+    await asyncio.to_thread(store.disable, name)
+    _sync_user_library_disabled(server, int(user.id), set(store.get_disabled()))
+    return {"slug": name, "enabled": False}
+
+
+@router.post(
+    "/users/me/skills/import",
+    status_code=201,
+    summary="Import a skill bundle from a URL into the user library",
+)
+async def import_user_skill_from_url(
+    body: ImportSkillBody,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    from urllib.error import HTTPError, URLError  # noqa: PLC0415
+
+    from octop.infra.skills.install import (  # noqa: PLC0415
+        SkillAlreadyExistsError,
+        commit_skill_install,
+        resolve_url_import,
+    )
+    from octop.infra.skills.skills_hub import is_supported_skill_url  # noqa: PLC0415
+    from octop.infra.skills.user_library import UserLibraryInstallTarget  # noqa: PLC0415
+
+    locale = resolve_request_locale(None)
+    bundle_url = body.bundle_url.strip()
+    if not bundle_url:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "bundle_url is required")
+    if not is_supported_skill_url(bundle_url):
+        raise OctopError.localized(ErrorCode.SKILL_IMPORT_UNSUPPORTED_URL, locale)
+
+    store = await _ensure_user_library(user, server)
+    target = UserLibraryInstallTarget(store)
+    try:
+        package = await asyncio.to_thread(
+            resolve_url_import,
+            bundle_url=bundle_url,
+            version=body.version,
+        )
+        await commit_skill_install(
+            target,
+            package,
+            overwrite=body.overwrite,
+            enable=body.enable,
+        )
+    except SkillAlreadyExistsError as exc:
+        raise OctopError.localized(
+            ErrorCode.SKILL_ALREADY_EXISTS,
+            locale,
+            name=exc.slug,
+        ) from exc
+    except (SkillPackageError, ValueError, RuntimeError) as exc:
+        raise OctopError.localized(
+            ErrorCode.SKILL_IMPORT_FAILED,
+            locale,
+            reason=str(exc),
+        ) from exc
+    except (HTTPError, URLError, TimeoutError, OSError) as exc:
+        raise OctopError.localized(
+            ErrorCode.SKILL_IMPORT_FAILED,
+            locale,
+            reason=str(exc),
+        ) from exc
+
+    _sync_user_library_reload(server, int(user.id))
+    skill_md = next(
+        (content for path, content in package.files if path == "SKILL.md"),
+        b"",
+    )
+    meta, _body = parse_frontmatter(skill_md.decode("utf-8", errors="replace"))
+    return _summary_dict(
+        package.slug,
+        meta,
+        enabled=body.enable,
+        kind="workspace",
+    )
+
+
+@router.post(
+    "/users/me/skills/hub/install",
+    status_code=201,
+    summary="Install a bundled-market skill into the user library",
+)
+async def install_market_skill_to_user_library(
+    body: UserLibraryHubInstallBody,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    from octop.infra.skills.install import SkillAlreadyExistsError  # noqa: PLC0415
+    from octop.infra.skills.install import install_skill_from_skillhub  # noqa: PLC0415
+    from octop.infra.skills.user_library import UserLibraryInstallTarget  # noqa: PLC0415
+
+    locale = resolve_request_locale(None)
+    store = await _ensure_user_library(user, server)
+    target = UserLibraryInstallTarget(store)
+    from octop.infra.skills.skillhub_market import download_skillhub_package  # noqa: PLC0415
+
+    try:
+        files = await download_skillhub_package(body.skill_name)
+        package = await install_skill_from_skillhub(
+            target,
+            skill_name=body.skill_name,
+            files=files,
+            display_name=body.display_name or "",
+            icon_url=body.icon_url or "",
+            label=body.label or None,
+            summary=body.summary or None,
+            overwrite=body.overwrite,
+            enable=body.enable,
+        )
+    except SkillAlreadyExistsError as exc:
+        raise OctopError.localized(
+            ErrorCode.SKILL_ALREADY_EXISTS,
+            locale,
+            name=exc.slug,
+        ) from exc
+    except SkillPackageError as exc:
+        raise OctopError.localized(
+            ErrorCode.SKILL_IMPORT_FAILED,
+            locale,
+            reason=str(exc),
+        ) from exc
+
+    _sync_user_library_reload(server, int(user.id))
+    skill_md = next(
+        (content for path, content in package.files if path == "SKILL.md"),
+        b"",
+    )
+    meta, _body = parse_frontmatter(skill_md.decode("utf-8", errors="replace"))
+    return _summary_dict(
+        package.slug,
+        meta,
+        enabled=body.enable,
+        kind="workspace",
+    )
+
+
+@router.post(
+    "/users/me/skills/export",
+    summary="Download selected library skills as one ZIP",
+    response_class=Response,
+    responses={200: {"content": {"application/zip": {}}}},
+)
+async def export_user_library_zip(
+    body: ExportUserLibraryBody,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> Response:
+    store = await _ensure_user_library(user, server)
+
+    def _pack():
+        packed = []
+        missing = []
+        for slug in list(dict.fromkeys(body.slugs)):
+            name = validate_skill_slug(slug)
+            try:
+                packed.append((name, store.read_files(name)))
+            except FileNotFoundError:
+                missing.append(slug)
+        return packed, missing
+
+    packed, missing = await asyncio.to_thread(_pack)
+    if not packed:
+        raise OctopError(
+            ErrorCode.NOT_FOUND, ", ".join(missing) or ", ".join(body.slugs)
+        )
+    headers = {"Content-Disposition": content_disposition("skills.zip")}
+    if missing:
+        from urllib.parse import quote  # noqa: PLC0415
+
+        headers["X-Missing-Skills"] = quote(",".join(missing))
+    payload = await asyncio.to_thread(build_skills_zip, packed)
+    filename = f"{packed[0][0]}.zip" if len(packed) == 1 else "skills.zip"
+    headers["Content-Disposition"] = content_disposition(filename)
+    return Response(content=payload, media_type="application/zip", headers=headers)
+
+
+@router.post(
+    "/users/me/skills/{slug}/publish",
+    status_code=201,
+    summary="Publish a library skill to the user plaza",
+)
+async def publish_user_library_skill(
+    slug: str,
+    body: PublishUserSkillBody | None = None,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    from octop.infra.skills.published_skill_share import (  # noqa: PLC0415
+        publish_library_skill,
+    )
+
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(slug)
+    if not store.skill_exists(name):
+        raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
+    files = await asyncio.to_thread(store.read_files, name)
+    body = body or PublishUserSkillBody()
+    meta, _body = parse_frontmatter(
+        next((c for p, c in files if p == "SKILL.md"), b"").decode(
+            "utf-8", errors="replace"
+        )
+    )
+    row = await publish_library_skill(
+        repo=server.services.published_skill_repo,
+        control_file_repo=server.services.control_file_repo,
+        files=[(rel, data) for rel, data in files],
+        library_slug=name,
+        user=user,
+        name=body.name or str(meta.get("name") or name),
+        description=body.description or str(meta.get("description") or ""),
+        icon_url=body.icon_url,
+    )
+    return {
+        "id": row.id,
+        "slug": row.slug,
+        "name": row.name,
+        "description": row.description,
+    }

@@ -1653,7 +1653,11 @@ def test_bootstrap_pending_detects_unfinished_onboarding(tmp_path: Path) -> None
 
 
 def test_build_harness_config_respects_config_json_backend(manager: AgentManager) -> None:
-    custom = {"type": "filesystem", "root_dir": "/srv/data"}
+    # A concrete root that contains the workspace is an explicit working choice
+    # and must pass through verbatim (the Windows root heal only rewrites roots
+    # that disown the workspace; the workspace parent contains it on any OS).
+    ws = manager.resolve_workspace_dir("AGENT01")
+    custom = {"type": "filesystem", "root_dir": str(ws.parent)}
     cfg = manager._build_harness_config(
         _row(config_json=json.dumps({"backend": custom})),
     )
@@ -1670,6 +1674,26 @@ def test_backend_spec_for_row_neutralizes_host_root_on_windows(
     row = _row(
         config_json=json.dumps(
             {"backend": {"type": "local_shell", "root_dir": "/", "virtual_mode": True}}
+        )
+    )
+    ws = manager.resolve_workspace_dir(row.agent_id)
+    assert manager._backend_spec_for_row(row) == {
+        "type": "local_shell",
+        "root_dir": str(ws.resolve()),
+        "virtual_mode": True,
+    }
+
+
+def test_backend_spec_for_row_heals_root_disowning_workspace_on_windows(
+    manager: AgentManager, monkeypatch: Any
+) -> None:
+    # Older create flows stored an explicit root on another drive than the
+    # workspace (e.g. C:/ before an OCTOP_HOME move to E:); the resolver must
+    # scope the unusable root to the workspace at load time.
+    monkeypatch.setattr(os, "name", "nt")
+    row = _row(
+        config_json=json.dumps(
+            {"backend": {"type": "local_shell", "root_dir": "D:\develop", "virtual_mode": True}}
         )
     )
     ws = manager.resolve_workspace_dir(row.agent_id)

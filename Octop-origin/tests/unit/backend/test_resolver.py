@@ -14,7 +14,7 @@ from octop_harness.backends import resolve_backend
 from octop_harness.backends.workspace import BackendWorkspace
 
 from octop.infra.backend.resolver import (
-    _is_host_root,
+    _workspace_scoped_root,
     backend_spec_supports_execution,
     default_agent_backend_spec,
     windows_neutralize_host_root,
@@ -77,17 +77,23 @@ def test_default_agent_backend_spec_windows_scopes_to_workspace(tmp_path: Path) 
     }
 
 
-def test_is_host_root_matches_explicit_host_roots() -> None:
+def test_workspace_scoped_root_heals_sentinels(tmp_path: Path) -> None:
     for root in ("/", "\\", "", "  /  "):
-        assert _is_host_root(root), root
+        assert _workspace_scoped_root(root, tmp_path) == str(tmp_path.resolve()), root
 
 
-def test_is_host_root_ignores_drive_root_and_missing() -> None:
-    # An explicit drive root is a deliberate user choice, not the dashboard sentinel.
-    assert not _is_host_root("D:\\")
-    assert not _is_host_root("C:/")
+def test_workspace_scoped_root_heals_root_disowning_workspace(tmp_path: Path) -> None:
+    # Production failure mode: a root from an older create flow (C:/) while the
+    # workspace sits on another drive — every turn fails with path-outside-root.
+    other = tmp_path / "other-location"
+    ws = tmp_path / "agents" / "AGT1"
+    assert _workspace_scoped_root(str(other), ws) == str(ws.resolve())
+
+
+def test_workspace_scoped_root_keeps_root_containing_workspace(tmp_path: Path) -> None:
+    assert _workspace_scoped_root(str(tmp_path), tmp_path / "agents" / "AGT1") is None
     # harness falls back to workspace_dir on its own; do not rewrite absent config.
-    assert not _is_host_root(None)
+    assert _workspace_scoped_root(None, tmp_path) is None
 
 
 def test_windows_neutralize_is_passthrough_on_posix(tmp_path: Path) -> None:
@@ -132,11 +138,50 @@ def test_windows_neutralize_filesystem_empty_root_scopes_to_workspace(
     }
 
 
-def test_windows_neutralize_keeps_explicit_drive_root(tmp_path: Path) -> None:
+def test_windows_neutralize_heals_explicit_root_disowning_workspace(
+    tmp_path: Path,
+) -> None:
+    # An explicit root is only honored when it actually contains the workspace;
+    # a disjoint root (older create flow storing C:/ for an E: workspace) fails
+    # every turn, so scope it to the workspace instead of keeping it broken.
     spec = {"type": "local_shell", "root_dir": "D:\\develop", "virtual_mode": True}
     with patch("octop.infra.backend.resolver.os", SimpleNamespace(name="nt")):
         out = windows_neutralize_host_root(spec, workspace_dir=tmp_path)
+    assert out == {
+        "type": "local_shell",
+        "root_dir": str(tmp_path.resolve()),
+        "virtual_mode": True,
+    }
+
+
+def test_windows_neutralize_keeps_explicit_root_containing_workspace(
+    tmp_path: Path,
+) -> None:
+    ws = tmp_path / "agents" / "AGT001"
+    ws.mkdir(parents=True)
+    spec = {"type": "local_shell", "root_dir": str(tmp_path), "virtual_mode": True}
+    with patch("octop.infra.backend.resolver.os", SimpleNamespace(name="nt")):
+        out = windows_neutralize_host_root(spec, workspace_dir=ws)
     assert out == spec
+
+
+def test_windows_neutralize_heals_wrong_drive_root(tmp_path: Path) -> None:
+    """Production shape: stored root (C:/) while the workspace lives elsewhere.
+
+    Exercised with a concrete disjoint root because pytest's tmp_path may sit
+    on the same drive as ``C:/`` — the code path (root disowns workspace) is
+    identical.
+    """
+    ws = tmp_path / "agents" / "AGT001"
+    ws.mkdir(parents=True)
+    spec = {"type": "local_shell", "root_dir": "D:\\develop", "virtual_mode": True}
+    with patch("octop.infra.backend.resolver.os", SimpleNamespace(name="nt")):
+        out = windows_neutralize_host_root(spec, workspace_dir=ws)
+    assert out == {
+        "type": "local_shell",
+        "root_dir": str(ws.resolve()),
+        "virtual_mode": True,
+    }
 
 
 def test_windows_neutralize_keeps_missing_root_dir(tmp_path: Path) -> None:
@@ -179,3 +224,28 @@ def test_windows_neutralize_composite_healthy_default_kept(tmp_path: Path) -> No
     with patch("octop.infra.backend.resolver.os", SimpleNamespace(name="nt")):
         out = windows_neutralize_host_root(spec, workspace_dir=tmp_path)
     assert out == spec
+
+
+def test_windows_neutralize_composite_disowning_default_scoped(tmp_path: Path) -> None:
+    ws = tmp_path / "agents" / "AGT001"
+    ws.mkdir(parents=True)
+    spec: dict[str, Any] = {
+        "type": "composite",
+        "default": {"type": "local_shell", "root_dir": "D:\\develop", "virtual_mode": True},
+        "routes": {
+            "/project/": {
+                "type": "local_shell",
+                "root_dir": "D:\\develop",
+                "virtual_mode": True,
+            }
+        },
+    }
+    with patch("octop.infra.backend.resolver.os", SimpleNamespace(name="nt")):
+        out = windows_neutralize_host_root(spec, workspace_dir=ws)
+    assert out["default"] == {
+        "type": "local_shell",
+        "root_dir": str(ws.resolve()),
+        "virtual_mode": True,
+    }
+    # Route sub-backends are user-pinned and left untouched.
+    assert out["routes"] == spec["routes"]

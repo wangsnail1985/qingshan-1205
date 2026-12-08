@@ -13,6 +13,9 @@ interface SkillsTableProps {
   onView: (skill: SkillSpec) => void;
   onToggleEnabled: (skill: SkillSpec) => void;
   onDelete?: (skill: SkillSpec) => void;
+  /** Row predicate: hide the delete action for skills the user cannot
+      mutate (copies held only by shared experts). */
+  canDeleteRow?: (skill: SkillSpec) => boolean;
   selectedSlugs?: ReadonlySet<string>;
   onSelectedSlugsChange?: (slugs: string[]) => void;
 }
@@ -23,6 +26,7 @@ export default function SkillsTable({
   onView,
   onToggleEnabled,
   onDelete,
+  canDeleteRow,
   selectedSlugs,
   onSelectedSlugsChange,
 }: SkillsTableProps) {
@@ -93,7 +97,7 @@ export default function SkillsTable({
               <Eye size={13} />
             </button>
           </Tooltip>
-          {kind === "custom" && onDelete ? (
+          {kind === "custom" && onDelete && (!canDeleteRow || canDeleteRow(row)) ? (
             <Popconfirm
               title={t("skills.deleteConfirmContent", { slug: row.slug })}
               okText={t("common.delete")}

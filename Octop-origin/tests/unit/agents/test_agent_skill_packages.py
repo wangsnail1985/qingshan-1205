@@ -70,14 +70,21 @@ async def test_persist_skill_package_ids_hot_syncs_without_reload(
 @pytest.mark.asyncio
 async def test_persist_skill_package_ids_rejects_non_host_root_backend(
     manager: AgentManager,
+    monkeypatch: Any,
 ) -> None:
+    # The workspace parent is neither host root nor the workspace root, so the
+    # check rejects it — while containing the workspace, so the Windows root
+    # heal (nt-only) leaves it untouched. Deterministic on every OS.
     agent_id = "AGENT01"
     package_id = "PACK01"
+    root_dir = str(manager.resolve_workspace_dir(agent_id).parent)
     manager._repos.agent_repo.create(
         agent_id=agent_id,
         user_id=None,
         name="agent",
-        config_json='{"backend":{"type":"local_shell","root_dir":"/tmp/octop","virtual_mode":true}}',
+        config_json=json.dumps(
+            {"backend": {"type": "local_shell", "root_dir": root_dir, "virtual_mode": True}}
+        ),
     )
     manager._repos.skill_package_repo.create(id=package_id, name="Package", created_by="1")
 

@@ -241,6 +241,82 @@ async def test_list_threads_derives_has_messages_from_db() -> None:
 
 
 @pytest.mark.asyncio
+async def test_search_thread_content_merges_titles_and_scopes() -> None:
+    rows = [
+        ThreadRow(
+            id=1,
+            thread_id="thr_old",
+            agent_id="agt_1",
+            user_id=1,
+            channel_type="dashboard",
+            session_key="sk1",
+            title="月度汇报",
+            last_active=100,
+            created_at=1,
+        ),
+        ThreadRow(
+            id=2,
+            thread_id="thr_new",
+            agent_id="agt_1",
+            user_id=1,
+            channel_type="dashboard",
+            session_key="sk2",
+            title="周报整理",
+            last_active=900,
+            created_at=1,
+        ),
+    ]
+    thread_registry = MagicMock()
+    thread_registry.list_visible_threads.return_value = rows
+    message_repo = MagicMock()
+    message_repo.search_content.return_value = [
+        {"thread_id": "thr_old", "seq": 2, "snippet": "…旧会话也提过预算…"},
+        {"thread_id": "thr_new", "seq": 3, "snippet": "…预算超支…"},
+    ]
+    server = MagicMock()
+    server.app_runtime.agent_registry.get_row.return_value = MagicMock(user_id=1)
+    server.app_runtime.gateway.thread_registry = thread_registry
+    server.services.thread_message_repo = message_repo
+    user = MagicMock(id=1, is_admin=False)
+
+    out = await history_mod.search_thread_content(
+        "agt_1", q="预算", limit=999, user=user, server=server
+    )
+
+    # Newest conversation first (last_active desc), titles merged.
+    assert out == [
+        {"thread_id": "thr_new", "seq": 3, "snippet": "…预算超支…", "title": "周报整理"},
+        {
+            "thread_id": "thr_old",
+            "seq": 2,
+            "snippet": "…旧会话也提过预算…",
+            "title": "月度汇报",
+        },
+    ]
+    # Limit is clamped to the endpoint ceiling.
+    assert message_repo.search_content.call_args.kwargs["limit"] == 50
+
+
+@pytest.mark.asyncio
+async def test_search_thread_content_blank_query_skips_repo() -> None:
+    thread_registry = MagicMock()
+    message_repo = MagicMock()
+    server = MagicMock()
+    server.app_runtime.agent_registry.get_row.return_value = MagicMock(user_id=1)
+    server.app_runtime.gateway.thread_registry = thread_registry
+    server.services.thread_message_repo = message_repo
+    user = MagicMock(id=1, is_admin=False)
+
+    out = await history_mod.search_thread_content(
+        "agt_1", q="   ", user=user, server=server
+    )
+
+    assert out == []
+    thread_registry.list_visible_threads.assert_not_called()
+    message_repo.search_content.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_get_thread_history_returns_has_more(monkeypatch: pytest.MonkeyPatch) -> None:
     server = MagicMock()
     row = MagicMock(agent_id="agt_1", user_id=1, artifacts=())

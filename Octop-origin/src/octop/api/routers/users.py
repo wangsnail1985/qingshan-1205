@@ -430,11 +430,26 @@ async def create_user(
             )
         permissions = _strip_user_management(template_perms)
         _assert_can_assign(actor, permissions)
-    # Template is a full replace; admin may overlay request body fields on top,
-    # department managers always inherit the role template's policies.
+    # Template is a full replace; admin may overlay request body fields on top.
+    # Department managers pass their own resource policies down to members:
+    # the limits the admin set when creating the manager govern the whole
+    # department, so a member never widens them via a looser role template.
     policy_kwargs = _policy_kwargs_replace_from_pairs(template_policies)
     if actor.is_admin:
         policy_kwargs.update(_policy_kwargs_from_body(body))
+    else:
+        creator_kwargs = _policy_kwargs_replace_from_pairs(
+            [
+                (row.name, row.value)
+                for row in server.services.user_policy_repo.list_for_user(
+                    actor.id
+                )
+                if row.enabled
+            ]
+        )
+        for key, value in creator_kwargs.items():
+            if value is not None:
+                policy_kwargs[key] = value
     if "workspace_root_dir" in policy_kwargs:
         normalize_workspace_root_dir(policy_kwargs["workspace_root_dir"])
     if "token_quota" in policy_kwargs:

@@ -14,7 +14,10 @@ import {
 } from "lucide-react";
 import cx from "classnames";
 import type { OctopAgent } from "../../../context/AgentContext";
-import { octopThreadsApi } from "../../../api/modules/octopThreads";
+import {
+  octopThreadsApi,
+  type ThreadContentHit,
+} from "../../../api/modules/octopThreads";
 import {
   confirmDeleteConversation,
   deleteConversation,
@@ -100,10 +103,13 @@ const PreviewSessionRow = memo(function PreviewSessionRow({
   shareable,
   forkDisabled,
   forkDisabledHint,
+  snippet,
 }: {
   session: Session;
   isActive: boolean;
   workStatus: SessionWorkStatus;
+  /** Content-search hit fragment shown under the title (rail search). */
+  snippet?: string;
   onSelect: (id: string) => void;
   onDelete: (
     id: string,
@@ -257,6 +263,11 @@ const PreviewSessionRow = memo(function PreviewSessionRow({
               contributed={session.contributed}
               owned={session.owned}
             />
+            {snippet ? (
+              <span className={styles.sessionRowSnippet} title={snippet}>
+                {snippet}
+              </span>
+            ) : null}
           </span>
           {session.pinned ? (
             <span
@@ -390,6 +401,56 @@ export default function MinimalAgentSessionNav({
         : null,
     [scopeAgents, pickedAgentId],
   );
+  /** Conversation-content hits for the picked expert only. Title matches stay
+      instant and cross-expert; content matching needs a backend round-trip,
+      so it is debounced and merged into the picked expert's group once back. */
+  const [contentMatches, setContentMatches] = useState<{
+    query: string;
+    agentId: string;
+    hits: ThreadContentHit[];
+  } | null>(null);
+  const contentSearchSeqRef = useRef(0);
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!searching || !pickedAgentId || !q) {
+      setContentMatches(null);
+      return;
+    }
+    const seq = ++contentSearchSeqRef.current;
+    const timer = window.setTimeout(() => {
+      octopThreadsApi
+        .contentSearch(pickedAgentId, q)
+        .then((hits) => {
+          if (contentSearchSeqRef.current !== seq) return;
+          setContentMatches({ query: q, agentId: pickedAgentId, hits });
+        })
+        .catch(() => {
+          if (contentSearchSeqRef.current !== seq) return;
+          setContentMatches({ query: q, agentId: pickedAgentId, hits: [] });
+        });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, searching, pickedAgentId]);
+
+  const contentHits = useMemo(() => {
+    const q = searchQuery.trim();
+    if (
+      !searching ||
+      !pickedAgentId ||
+      !contentMatches ||
+      contentMatches.query !== q ||
+      contentMatches.agentId !== pickedAgentId
+    ) {
+      return [] as ThreadContentHit[];
+    }
+    return contentMatches.hits;
+  }, [searching, pickedAgentId, contentMatches, searchQuery]);
+
+  const snippetByThreadId = useMemo(
+    () => new Map(contentHits.map((hit) => [hit.thread_id, hit.snippet])),
+    [contentHits],
+  );
+
   const pickedSessions = useMemo(() => {
     if (!pickedAgent) return [];
     const preview = byAgent[pickedAgent.agent_id] ?? [];
@@ -431,6 +492,22 @@ export default function MinimalAgentSessionNav({
       const sessions = source.filter((session) =>
         matchesNavQuery(session.name, searchQuery),
       );
+      if (agent.agent_id === pickedAgentId) {
+        // Content hits join the picked expert's group; a session whose title
+        // also matched keeps its row and just gains the snippet line.
+        const present = new Set(sessions.map((session) => session.id));
+        for (const hit of contentHits) {
+          if (present.has(hit.thread_id)) continue;
+          present.add(hit.thread_id);
+          sessions.push({
+            id: hit.thread_id,
+            name: hit.title?.trim() || t("chat.unnamedSession", "未命名会话"),
+            threadId: hit.thread_id,
+            updatedAt: null,
+            channelType: "dashboard",
+          });
+        }
+      }
       if (sessions.length === 0) continue;
       groups.push({ agent, shared: !isOwnedExpert(agent), sessions });
     }
@@ -443,6 +520,9 @@ export default function MinimalAgentSessionNav({
     activeAgentId,
     activeSessions,
     searchQuery,
+    pickedAgentId,
+    contentHits,
+    t,
   ]);
 
   const applyPreview = useCallback(
@@ -723,6 +803,7 @@ export default function MinimalAgentSessionNav({
                     session={session}
                     isActive={session.id === activeId}
                     workStatus={resolveSessionWorkStatus(session, liveWorkingIds)}
+                    snippet={snippetByThreadId.get(session.id)}
                     onSelect={(id) => onSelect(id, group.agent.agent_id)}
                     onDelete={(id, compact) =>
                       handleDelete(group.agent.agent_id, id, compact)

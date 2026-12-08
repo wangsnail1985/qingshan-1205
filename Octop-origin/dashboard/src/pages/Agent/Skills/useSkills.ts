@@ -35,6 +35,15 @@ export interface SkillSpec {
   iconUrl?: string;
   /** Set when this workspace skill is published to the skill plaza. */
   published_skill_id?: string | null;
+  /** True when at least one of the user's OWN experts holds a copy. Shared
+      experts holding the slug do not count — the user cannot mutate those. */
+  owned?: boolean;
+  /** True when the plaza entry for this slug was published by the user
+      (its source expert is one of the user's own experts). */
+  publishedByMe?: boolean;
+  /** True when ANY user has a plaza entry for this slug — republishing it
+      would collide, so the publish affordance is hidden. */
+  hasPlazaEntry?: boolean;
   /** ``metadata.octop.label`` when the API keeps the localized map. */
   label?:
     | string

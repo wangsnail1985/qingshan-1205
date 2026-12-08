@@ -1,9 +1,10 @@
 /*
  * Cross-expert search in the classic session list ("搜索专家或会话").
  *
- * Mirrors MinimalAgentSessionNav.search.test.tsx: the list searches every
- * in-scope expert (names and session titles), grouped per expert, instead of
- * only filtering the picked expert's session titles.
+ * Mirrors MinimalAgentSessionNav.search.test.tsx: the list searches session
+ * titles across every in-scope expert, grouped per expert, plus the picked
+ * expert's conversation content (backend content-search merged into that
+ * expert's group with a snippet line).
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -28,7 +29,7 @@ import type { OctopAgent } from "../../../context/AgentContext";
 import SessionList from "./SessionList";
 
 function agent(
-  partial: Pick<OctopAgent, "id" | "agent_id" | "name">,
+  partial: Pick<OctopAgent, "id" | "agent_id" | "name"> & Partial<OctopAgent>,
 ): OctopAgent {
   return {
     description: null,
@@ -48,8 +49,15 @@ function agent(
 }
 
 const agents = [
-  agent({ id: 1, agent_id: "shared", name: "共享专家" }),
-  agent({ id: 2, agent_id: "other", name: "其他专家" }),
+  agent({
+    id: 1,
+    agent_id: "shared",
+    name: "共享专家",
+    user_id: 3,
+    is_shared: true,
+    is_owner: false,
+  }),
+  agent({ id: 2, agent_id: "other", name: "其他专家", user_id: 9 }),
 ];
 
 describe("classic session list cross-expert search", () => {
@@ -70,6 +78,7 @@ describe("classic session list cross-expert search", () => {
             { thread_id: "other-5", title: "other 会话 5" },
           ],
     );
+    vi.spyOn(octopThreadsApi, "contentSearch").mockResolvedValue([]);
   });
 
   async function renderAndType(query: string) {
@@ -120,6 +129,53 @@ describe("classic session list cross-expert search", () => {
     // 结果显示期间，选择框不再显示已选部门专家，切为「请选择专家」。
     expect(await screen.findByText("other 会话 3")).toBeTruthy();
     expect(screen.getByText("请选择专家")).toBeTruthy();
+  });
+
+  it("includes content hits from the picked expert with a snippet line", async () => {
+    const contentSearch = vi
+      .spyOn(octopThreadsApi, "contentSearch")
+      .mockImplementation(async (agentId: string, q: string) =>
+        agentId === "shared" && q.includes("预算")
+          ? [
+              {
+                thread_id: "shared-9",
+                title: "nine",
+                snippet: "…讨论了预算超支…",
+              },
+            ]
+          : [],
+      );
+
+    await renderAndType("预算");
+
+    // The title never matches; the row appears via the content hit.
+    expect(await screen.findByText("nine")).toBeTruthy();
+    expect(screen.getByText("…讨论了预算超支…")).toBeTruthy();
+    // Content search is scoped to the picked expert only.
+    expect(contentSearch).toHaveBeenCalledWith("shared", "预算");
+    expect(screen.queryByText("other 会话 3")).toBeNull();
+  });
+
+  it("shows content hits for a really shared picked expert", async () => {
+    // The picked expert belongs to someone else (is_owner: false); its group
+    // must still appear with the content-hit row, not 没有匹配的会话.
+    vi.spyOn(octopThreadsApi, "contentSearch").mockImplementation(
+      async (agentId: string, q: string) =>
+        agentId === "shared" && q.includes("琥珀")
+          ? [
+              {
+                thread_id: "shared-7",
+                title: "要求记住暗号并随便回复",
+                snippet: "…暗号「琥珀蓝鲸七三」已记住…",
+              },
+            ]
+          : [],
+    );
+
+    await renderAndType("琥珀");
+
+    expect(await screen.findByText("要求记住暗号并随便回复")).toBeTruthy();
+    expect(screen.getByText("…暗号「琥珀蓝鲸七三」已记住…")).toBeTruthy();
   });
 
   it("shows the empty hint when nothing matches", async () => {

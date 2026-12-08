@@ -11,39 +11,34 @@
 
 import { useMemo, useState } from "react";
 import { Empty } from "antd";
-import { Blocks, Package, Sparkles, Store } from "lucide-react";
+import { Blocks, Sparkles, Store } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import TabBar, {
   type TabBarItem,
 } from "../../../../components/TabLabel/TabBar";
 import InstalledSkillsTab from "./InstalledSkillsTab";
-import SkillPackagesTab from "./SkillPackagesTab";
 import SkillHubTab from "./SkillHubTab";
 import { useUserSkills } from "../useUserSkills";
 import styles from "../index.module.less";
 import { useCurrentUser } from "../../../../hooks/useCurrentUser";
-import { userCan, userCanAny, PERM } from "../../../../utils/permissions";
+import { userCan } from "../../../../utils/permissions";
 
-export type SkillsTab = "custom" | "builtin" | "skillhub" | "packages";
+export type SkillsTab = "custom" | "builtin" | "skillhub";
 
 const SKILL_TABS: TabBarItem<SkillsTab>[] = [
   { key: "custom", labelKey: "skills.customizedSkills", icon: Sparkles },
   { key: "builtin", labelKey: "skills.builtinSkills", icon: Blocks },
   { key: "skillhub", labelKey: "skills.tencentSkillHub", icon: Store },
-  { key: "packages", labelKey: "skills.skillPackages", icon: Package },
 ];
 
 /** Permission-filtered tab list, shared with the agent-bar nav on the skills page. */
 export function buildSkillsTabs(
   currentUser: ReturnType<typeof useCurrentUser>,
-  remoteAgent: boolean,
 ): TabBarItem<SkillsTab>[] {
-  const canSkillPackages = userCanAny(currentUser, PERM.skillPackages);
   return SKILL_TABS.filter((tab) => {
     if (tab.key === "custom") return userCan(currentUser, "skills");
     if (tab.key === "builtin") return userCan(currentUser, "skill_builtin");
-    if (tab.key === "skillhub") return userCan(currentUser, "skill_market");
-    return canSkillPackages && !remoteAgent;
+    return userCan(currentUser, "skill_market");
   });
 }
 
@@ -68,10 +63,9 @@ export default function SkillsTabs({
 }: SkillsTabsProps) {
   const { t } = useTranslation();
   const currentUser = useCurrentUser();
-  const remoteAgent = Boolean(agentId?.startsWith("bridge:"));
   const derivedTabs = useMemo(
-    () => buildSkillsTabs(currentUser, remoteAgent),
-    [currentUser, remoteAgent],
+    () => buildSkillsTabs(currentUser),
+    [currentUser],
   );
   const tabs = controlledTabs ?? derivedTabs;
   const [uncontrolledTab, setUncontrolledTab] = useState<SkillsTab>("custom");
@@ -80,10 +74,7 @@ export default function SkillsTabs({
   const resolvedTab = tabs.some((tab) => tab.key === activeTab)
     ? activeTab
     : tabs[0]?.key ?? "custom";
-  const onInstalledTab =
-    resolvedTab === "custom" ||
-    resolvedTab === "builtin" ||
-    resolvedTab === "packages";
+  const onInstalledTab = resolvedTab === "custom" || resolvedTab === "builtin";
   // 用户级技能库：列表合并所有专家的技能，不随所选专家变化（见 useUserSkills）。
   const installedSkills = useUserSkills(agentId, { enabled: onInstalledTab });
 
@@ -117,13 +108,6 @@ export default function SkillsTabs({
           )
         ) : resolvedTab === "skillhub" && agentId ? (
           <SkillHubTab key={agentId} target={{ type: "agent", agentId }} />
-        ) : resolvedTab === "packages" && agentId ? (
-          <SkillPackagesTab
-            agentId={agentId}
-            skills={installedSkills.skills}
-            fetchSkills={installedSkills.fetchSkills}
-            toggleEnabled={installedSkills.toggleEnabled}
-          />
         ) : (
           noAgent
         )}

@@ -6,6 +6,7 @@ export interface PublishedSkill {
   name: string;
   description: string;
   created_by: string;
+  created_by_me?: boolean;
   creator_username: string | null;
   source_agent_id: string | null;
   source_skill_slug: string;

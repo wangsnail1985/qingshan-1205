@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
 from octop.infra.backend.adapter import row_to_backend_spec
+
+logger = logging.getLogger(__name__)
 
 
 def default_agent_backend_spec(workspace_dir: Path) -> dict[str, Any]:
@@ -32,37 +35,84 @@ def default_agent_backend_spec(workspace_dir: Path) -> dict[str, Any]:
 
 
 def windows_neutralize_host_root(spec: Any, *, workspace_dir: Path) -> Any:
-    """Windows: rewrite local backends rooted at ``/`` to the agent workspace.
+    """Windows: rewrite local backend roots that disown the agent workspace.
 
-    ``root_dir: "/"`` is the dashboard's default for local backends. On Windows
-    it resolves to the *current drive root* (often a different drive than the
-    agent workspace), so deepagents virtual-path checks reject every workspace
-    path with ``Path ... outside root directory``. Only ``root_dir`` is rewritten
-    so ``type`` / ``virtual_mode`` and other fields stay intact.
+    Two stored-config failure modes end up with a ``root_dir`` the workspace
+    does not live under, after which deepagents path checks reject every
+    workspace path with ``Path ... outside root directory`` and the agent fails
+    every turn:
+
+    - ``root_dir: "/"`` (the dashboard's historic default) resolves to the
+      *current drive root*, often a different drive than the workspace;
+    - an explicit drive-path root from an older create flow (e.g. ``C:/``)
+      whose workspace sits on another drive (data migrated, backup restored
+      on a machine with a different OCTOP_HOME drive).
+
+    Both are healed here — at spec-resolution time, i.e. on every agent load
+    including startup — by scoping ``root_dir`` to the workspace itself. Only
+    ``root_dir`` is rewritten so ``type`` / ``virtual_mode`` and other fields
+    stay intact.
 
     Applies to top-level ``local_shell`` / ``filesystem`` specs and to the
     ``default`` of composite specs (the default is what anchors the agent
-    workspace). Route sub-backends are user-pinned and left untouched — a route
-    root of ``/`` is the caller's explicit choice and harmless to loading.
+    workspace). A concrete root that *contains* the workspace is an explicit
+    working choice and is kept; missing ``root_dir`` is left alone (harness
+    already falls back to the workspace). Route sub-backends are user-pinned
+    and left untouched — a route root elsewhere is the caller's explicit
+    choice and harmless to loading.
     """
     if os.name != "nt":
         return spec
     if not isinstance(spec, dict):
         return spec
     kind = spec.get("type")
-    if kind in ("local_shell", "filesystem") and _is_host_root(spec.get("root_dir")):
-        return {**spec, "root_dir": str(workspace_dir.resolve())}
-    if (
-        kind == "composite"
-        and isinstance(spec.get("default"), dict)
-        and _is_host_root(spec["default"].get("root_dir"))
-    ):
+    if kind in ("local_shell", "filesystem"):
+        healed = _workspace_scoped_root(spec.get("root_dir"), workspace_dir)
+        if healed is not None:
+            logger.warning(
+                "Windows local backend root_dir %s does not contain workspace %s; "
+                "rewriting root_dir to the workspace",
+                spec.get("root_dir"),
+                workspace_dir,
+            )
+            return {**spec, "root_dir": healed}
+        return spec
+    if kind == "composite" and isinstance(spec.get("default"), dict):
         default = spec["default"]
-        return {
-            **spec,
-            "default": {**default, "root_dir": str(workspace_dir.resolve())},
-        }
+        healed = _workspace_scoped_root(default.get("root_dir"), workspace_dir)
+        if healed is not None:
+            logger.warning(
+                "Windows composite default root_dir %s does not contain workspace %s; "
+                "rewriting root_dir to the workspace",
+                default.get("root_dir"),
+                workspace_dir,
+            )
+            return {**spec, "default": {**default, "root_dir": healed}}
     return spec
+
+
+def _workspace_scoped_root(root: Any, workspace_dir: Path) -> str | None:
+    """Workspace path when *root* would jail out the workspace, else ``None``.
+
+    Sentinel host roots (``/``, ``\\``, empty string) always heal: they are the
+    dashboard default and resolve to the process drive, not the workspace's.
+    A concrete path heals only when the workspace does not live under it;
+    otherwise it is an explicit, working choice and is left alone. A missing
+    ``root_dir`` returns ``None`` (harness falls back to the workspace).
+    """
+    if root is None:
+        return None
+    text = str(root).strip()
+    if text and text not in ("/", "\\"):
+        # Concrete path: keep it when it already contains the workspace.
+        try:
+            root_path = Path(text).expanduser().resolve()
+            ws_path = workspace_dir.expanduser().resolve()
+        except OSError:
+            return None
+        if ws_path.is_relative_to(root_path):
+            return None
+    return str(workspace_dir.resolve())
 
 
 def _is_host_root(root: Any) -> bool:

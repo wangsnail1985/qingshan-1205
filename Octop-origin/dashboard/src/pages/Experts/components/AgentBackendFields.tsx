@@ -63,12 +63,19 @@ export default function AgentBackendFields({
 }: AgentBackendFieldsProps) {
   const { t, i18n } = useTranslation();
   const form = Form.useFormInstance();
-  const allowedBackendTypes = useCurrentUser()?.allowed_backend_types;
+  const currentUser = useCurrentUser();
+  const allowedBackendTypes = currentUser?.allowed_backend_types;
   const allowedSet = useMemo(
     () => restrictedBackendTypes(allowedBackendTypes),
     [allowedBackendTypes],
   );
   const createDefaultChoice = defaultCreateBackendChoice(allowedBackendTypes);
+  // 资源策略用户（可用后端类型 / 允许的存储根目录任一生效）：存储后端、
+  // 存储根目录、工作区目录三字段整体隐藏，值仍按策略默认注入（表单注册
+  // 保留，提交不受影响）；无策略用户（管理员）保持可见可改。
+  const storagePolicyLocked =
+    (allowedBackendTypes?.length ?? 0) > 0 ||
+    Boolean(currentUser?.workspace_root_dir);
   const backendTouched = useRef(false);
   const [fsDefaults, setFsDefaults] = useState<FilesystemDefaults | null>(null);
   const watchedRootDir = Form.useWatch("root_dir", form) as string | undefined;
@@ -297,6 +304,7 @@ export default function AgentBackendFields({
       <Form.Item
         name="backend_choice"
         label={t("experts.backendLabel")}
+        hidden={storagePolicyLocked}
         initialValue={
           rootDirMode === "create" ? createDefaultChoice : DEFAULT_BACKEND
         }
@@ -333,7 +341,7 @@ export default function AgentBackendFields({
         </p>
       ) : null}
 
-      {desc ? (
+      {desc && !storagePolicyLocked ? (
         <div style={{ margin: "-8px 0 12px" }}>
           <p
             style={{
@@ -357,6 +365,7 @@ export default function AgentBackendFields({
           <Form.Item
             name="root_dir"
             label={t("experts.backendRootDir")}
+            hidden={storagePolicyLocked}
             initialValue={
               rootDirMode === "create"
                 ? fsDefaults?.default_root_dir
@@ -365,7 +374,10 @@ export default function AgentBackendFields({
           >
             <RootDirSelect treeRoots={treeRoots} disabled={pathLocked} />
           </Form.Item>
-          <div style={{ margin: "-8px 0 12px" }}>
+          <div
+            style={{ margin: "-8px 0 12px" }}
+            hidden={storagePolicyLocked}
+          >
             {rootDirMode === "edit" ? (
               <p
                 style={{
@@ -408,10 +420,17 @@ export default function AgentBackendFields({
           </div>
           {isHostRootDir(watchedRootDir) ? (
             <>
-              <Form.Item name="workspace_dir" label={t("experts.workspaceDir")}>
+              <Form.Item
+                name="workspace_dir"
+                label={t("experts.workspaceDir")}
+                hidden={storagePolicyLocked}
+              >
                 <RootDirSelect treeRoots={treeRoots} disabled={pathLocked} />
               </Form.Item>
-              <div style={{ margin: "-8px 0 12px" }}>
+              <div
+                style={{ margin: "-8px 0 12px" }}
+                hidden={storagePolicyLocked}
+              >
                 <p
                   style={{
                     fontSize: 12,
@@ -426,7 +445,7 @@ export default function AgentBackendFields({
                 </p>
               </div>
             </>
-          ) : rootDirMode === "create" ? (
+          ) : rootDirMode === "create" && !storagePolicyLocked ? (
             /* Scoped root jails the agent: the workspace is created inside it,
                so spell the auto path out instead of offering a free picker. */
             <p
@@ -454,6 +473,7 @@ export default function AgentBackendFields({
           <Form.Item
             name="composite_default"
             label={t("experts.backendModes.compositeDefault")}
+            hidden={storagePolicyLocked}
             initialValue={
               rootDirMode === "create" &&
               createDefaultChoice !== DEFAULT_BACKEND
@@ -475,7 +495,7 @@ export default function AgentBackendFields({
             />
           </Form.Item>
 
-          <div style={{ marginBottom: 16 }}>
+          <div style={{ marginBottom: 16 }} hidden={storagePolicyLocked}>
             <div style={{ fontSize: 13, fontWeight: 500, marginBottom: 4 }}>
               {t("experts.backendPathMappings")}
             </div>

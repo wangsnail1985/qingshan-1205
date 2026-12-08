@@ -1,0 +1,253 @@
+"""tests/integration/test_user_skills_api.py — user-level skill library.
+
+「我的技能」real storage: ``users/<uid>/skills``. Covers lazy migration from
+legacy owned-expert workspace copies, CRUD + enable/disable, publishing to
+the plaza from the library, plaza install back into the library, and market
+install into the library.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+
+SKILL_A = """---
+name: lib-skill-a
+description: Library skill A
+---
+# A
+"""
+
+SKILL_B = """---
+name: lib-skill-b
+description: Library skill B
+---
+# B
+"""
+
+
+async def _create_agent(client: Any, auth: dict[str, str], name: str) -> str:
+    r = await client.post(
+        "/api/agents",
+        headers=auth,
+        json={"name": name, "visibility": "owner", "config": {"providers": ["openai"]}},
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["agent_id"]
+
+
+async def _seed_workspace_skill(
+    srv: Any, agent_id: str, slug: str, content: str
+) -> None:
+    """Write a legacy per-workspace skill copy (pre-migration shape)."""
+    agent = srv.app_runtime.agent_registry.get_agent(agent_id)
+    await agent.workspace.aupload_many(
+        [(f"skills/{slug}/SKILL.md", content.encode("utf-8"))]
+    )
+
+
+@pytest.fixture
+async def env_user_agents(
+    env_with_provider: Any,
+) -> AsyncIterator[tuple[Any, Any, dict[str, str], list[str]]]:
+    """env plus two owned agents seeded with legacy workspace skills.
+
+    agent 1 holds lib-skill-a (older mtime); agent 2 holds lib-skill-a again
+    (newer) plus lib-skill-b — migration must keep ONE lib-skill-a (the
+    newest) and lib-skill-b.
+    """
+    client, srv, auth = env_with_provider
+    aid1 = await _create_agent(client, auth, "migrate-src-1")
+    aid2 = await _create_agent(client, auth, "migrate-src-2")
+    await _seed_workspace_skill(srv, aid1, "lib-skill-a", SKILL_A)
+    import asyncio as _asyncio
+
+    await _asyncio.sleep(0.02)  # make the second copy visibly newer
+    await _seed_workspace_skill(srv, aid2, "lib-skill-a", SKILL_A.replace("A", "A v2"))
+    await _seed_workspace_skill(srv, aid2, "lib-skill-b", SKILL_B)
+    yield client, srv, auth, [aid1, aid2]
+
+
+async def test_first_list_migrates_legacy_copies(env_user_agents: Any) -> None:
+    client, srv, auth, aids = env_user_agents
+
+    r = await client.get("/api/users/me/skills", headers=auth)
+    assert r.status_code == 200, r.text
+    slugs = {row["slug"] for row in r.json()}
+    # The default expert template also seeds stock-info / octop-assistant —
+    # template-preinstalled skills are migrated along with user copies.
+    assert {"lib-skill-a", "lib-skill-b"} <= slugs
+
+    # Library keeps the NEWEST lib-skill-a copy (v2 body).
+    detail = (
+        await client.get("/api/users/me/skills/lib-skill-a", headers=auth)
+    ).json()
+    assert "A v2" in detail["raw"]
+
+    # Marker dropped; the second call does not re-migrate (idempotent).
+    from octop.infra.skills.user_library import UserSkillStore, user_skills_dir
+
+    uid = 1  # bootstrap admin id in the integration env
+    store = UserSkillStore(user_skills_dir(uid, root=srv.services.paths.root))
+    assert (store.root / ".migrated.json").exists()
+    before = store.read_files("lib-skill-b")
+    await client.get("/api/users/me/skills", headers=auth)
+    assert store.read_files("lib-skill-b") == before
+
+
+async def test_user_library_crud_roundtrip(env: Any) -> None:
+    client, srv, auth = env
+
+    # create
+    r = await client.post(
+        "/api/users/me/skills",
+        headers=auth,
+        json={"name": "crud-skill", "content": SKILL_A, "overwrite": False},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["slug"] == "lib-skill-a" or r.json()["slug"] == "crud-skill"
+
+    slug = r.json()["slug"]
+
+    # duplicate without overwrite → 409-class error
+    r2 = await client.post(
+        "/api/users/me/skills",
+        headers=auth,
+        json={"name": "crud-skill", "content": SKILL_A},
+    )
+    assert r2.status_code == 409 or r2.status_code == 400
+
+    # detail
+    d = (await client.get(f"/api/users/me/skills/{slug}", headers=auth)).json()
+    assert d["slug"] == slug
+    assert "frontmatter" in d and "raw" in d
+
+    # update
+    u = await client.put(
+        f"/api/users/me/skills/{slug}",
+        headers=auth,
+        json={"content": SKILL_B},
+    )
+    assert u.status_code == 200
+    d2 = (await client.get(f"/api/users/me/skills/{slug}", headers=auth)).json()
+    assert "Library skill B" in d2["raw"]
+
+    # disable / enable (user library disabled set)
+    dis = await client.post(
+        f"/api/users/me/skills/{slug}/disable", headers=auth
+    )
+    assert dis.status_code == 200 and dis.json()["enabled"] is False
+    listed = (await client.get("/api/users/me/skills", headers=auth)).json()
+    row = next(row for row in listed if row["slug"] == slug)
+    assert row["enabled"] is False
+    en = await client.post(f"/api/users/me/skills/{slug}/enable", headers=auth)
+    assert en.status_code == 200 and en.json()["enabled"] is True
+
+    # delete
+    dl = await client.delete(f"/api/users/me/skills/{slug}", headers=auth)
+    assert dl.status_code == 204
+    listed2 = (await client.get("/api/users/me/skills", headers=auth)).json()
+    assert all(row["slug"] != slug for row in listed2)
+
+
+async def test_publish_and_install_from_library(env_with_provider: Any) -> None:
+    client, srv, auth = env_with_provider
+    # seed library via create
+    r = await client.post(
+        "/api/users/me/skills",
+        headers=auth,
+        json={"name": "plaza-skill", "content": SKILL_A},
+    )
+    assert r.status_code == 201
+    slug = r.json()["slug"]
+
+    # publish from the library
+    p = await client.post(
+        f"/api/users/me/skills/{slug}/publish",
+        headers=auth,
+        json={"description": "from my library"},
+    )
+    assert p.status_code == 201, p.text
+    pub = p.json()
+    listing_id = pub["id"]
+
+    # plaza listing marks it as mine
+    plaza = (await client.get("/api/skills/published", headers=auth)).json()
+    mine = next(row for row in plaza if row["slug"] == pub["slug"])
+    assert mine["created_by_me"] is True
+    # library-sourced row has no source agent
+    assert not mine.get("source_agent_id")
+
+    # refresh (library-sourced row → re-snapshot from the publisher library)
+    rf = await client.post(
+        f"/api/skills/published/{listing_id}/refresh",
+        headers=auth,
+    )
+    assert rf.status_code == 200, rf.text
+
+    # another user installs it → lands in THEIR library, not any workspace
+    from tests.support.auth import ensure_users
+
+    users = await ensure_users(client, auth, "boblib")
+    r = await client.post(
+        f"/api/skills/published/{listing_id}/install",
+        headers=users["boblib"],
+        json={"target_agent_id": "whatever", "overwrite": False},
+    )
+    assert r.status_code == 200, r.text
+    bob_list = (await client.get("/api/users/me/skills", headers=users["boblib"])).json()
+    assert any(row["slug"] == slug for row in bob_list)
+
+    # bob cannot refresh/unpublish someone else's listing
+    rf2 = await client.post(
+        f"/api/skills/published/{listing_id}/refresh",
+        headers=users["boblib"],
+    )
+    assert rf2.status_code == 403
+
+
+async def test_market_install_into_library(
+    env_with_provider: Any, monkeypatch: Any
+) -> None:
+    client, srv, auth = env_with_provider
+    from octop.infra.skills import skillhub_market
+
+    async def fake_download(slug: str):
+        return [
+            (
+                "SKILL.md",
+                (
+                    "---\nname: market-skill\ndescription: From bundled market\n---\n"
+                    "# Market\n"
+                ).encode("utf-8"),
+            )
+        ]
+
+    monkeypatch.setattr(skillhub_market, "download_skillhub_package", fake_download)
+
+    r = await client.post(
+        "/api/users/me/skills/hub/install",
+        headers=auth,
+        json={"skill_name": "market-skill", "enable": True},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["slug"] == "market-skill"
+
+    listed = (await client.get("/api/users/me/skills", headers=auth)).json()
+    assert any(row["slug"] == "market-skill" for row in listed)
+
+
+async def test_mount_includes_owner_library(env_user_agents: Any) -> None:
+    """_build_harness_config mounts the owner library into skills_dir."""
+    client, srv, auth, aids = env_user_agents
+    await client.get("/api/users/me/skills", headers=auth)  # trigger migration
+    registry = srv.app_runtime.agent_registry
+    cfg = registry.get_config(aids[0])
+    built = registry._build_harness_config(registry.get_row(aids[0]))
+    from octop.infra.skills.user_library import user_skills_dir
+
+    expected = str(user_skills_dir(1, root=srv.services.paths.root))
+    assert expected in (built.skills_dir or [])

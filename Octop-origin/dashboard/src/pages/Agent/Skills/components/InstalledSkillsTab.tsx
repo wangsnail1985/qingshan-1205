@@ -21,7 +21,6 @@ import { publishedSkillsApi } from "../../../../api/modules/publishedSkills";
 import { apiErrorMessage } from "../../../../utils/apiError";
 import { SkillDrawer, type SkillFormValues } from "./SkillDrawer";
 import { SkillImportModal } from "./SkillImportModal";
-import { PushSkillToPackageModal } from "./PushSkillToPackageModal";
 import SkillsTable from "./SkillsTable";
 import type { SkillDetail, SkillSpec } from "../useSkills";
 import styles from "../index.module.less";
@@ -57,6 +56,8 @@ interface InstalledSkillsTabProps {
   toggleEnabled: (skill: SkillSpec) => Promise<boolean>;
   deleteSkill: (skill: SkillSpec) => Promise<boolean>;
   exportSkills: (slugs: string[]) => Promise<boolean>;
+  /** Publish a library skill to the plaza (user-library source). */
+  handlePublish: (slug: string) => Promise<boolean>;
 }
 
 export default function InstalledSkillsTab({
@@ -74,6 +75,7 @@ export default function InstalledSkillsTab({
   toggleEnabled,
   deleteSkill,
   exportSkills,
+  handlePublish,
 }: InstalledSkillsTabProps) {
   const { t } = useTranslation();
   const { agents } = useAgent();
@@ -90,7 +92,6 @@ export default function InstalledSkillsTab({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [editingSkill, setEditingSkill] = useState<SkillDetail | null>(null);
-  const [pushSkill, setPushSkill] = useState<SkillDetail | null>(null);
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [form] = Form.useForm<SkillFormValues>();
   const [selectedSlugs, setSelectedSlugs] = useState<Set<string>>(
@@ -198,18 +199,8 @@ export default function InstalledSkillsTab({
     await deleteSkill(skill);
   };
 
-  const handlePublish = async (skill: SkillSpec) => {
-    try {
-      await publishedSkillsApi.publish(agentId, skill.slug, {
-        name: skill.name,
-        description: skill.description || undefined,
-        icon_url: skill.iconUrl || undefined,
-      });
-      message.success(t("skills.publishSuccess"));
-      await fetchSkills();
-    } catch (err) {
-      message.error(apiErrorMessage(err, t("skills.publishFailed"), t));
-    }
+  const handlePublishSkill = async (skill: SkillSpec) => {
+    await handlePublish(skill.slug);
   };
 
   const handlePublishedManage = async (
@@ -331,8 +322,16 @@ export default function InstalledSkillsTab({
               kind === "custom" ? () => toggleSelected(skill.slug) : undefined
             }
             publishedSkillId={skill.published_skill_id}
+            canPublish={
+              kind === "custom" &&
+              skill.owned !== false &&
+              (!skill.published_skill_id || skill.publishedByMe === true)
+            }
+            canDelete={kind === "custom" && skill.owned !== false}
             onPublish={
-              kind === "custom" ? () => void handlePublish(skill) : undefined
+              kind === "custom"
+                ? () => void handlePublishSkill(skill)
+                : undefined
             }
             onPublishedManage={
               kind === "custom"
@@ -350,6 +349,9 @@ export default function InstalledSkillsTab({
         onToggleEnabled={(skill) => void handleToggleEnabled(skill)}
         onDelete={
           kind === "custom" ? (skill) => void handleDelete(skill) : undefined
+        }
+        canDeleteRow={
+          kind === "custom" ? (skill) => skill.owned !== false : undefined
         }
         selectedSlugs={kind === "custom" ? selectedSlugs : undefined}
         onSelectedSlugsChange={
@@ -455,18 +457,7 @@ export default function InstalledSkillsTab({
         workspaceReady={workspaceReady}
         onClose={handleDrawerClose}
         onSubmit={handleSubmit}
-        onPushToPackage={
-          kind === "custom" ? (skill) => setPushSkill(skill) : undefined
-        }
       />
-      {kind === "custom" ? (
-        <PushSkillToPackageModal
-          open={pushSkill != null}
-          agentId={agentId}
-          skill={pushSkill}
-          onClose={() => setPushSkill(null)}
-        />
-      ) : null}
     </>
   );
 }

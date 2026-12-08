@@ -21,7 +21,6 @@ import {
   permissionForSessionMode,
 } from "../../../api/modules/acp";
 import { useAcpSessionModes } from "../../../hooks/useAcpSessionModes";
-import { skillPackagesApi } from "../../../api/modules/skillPackages";
 import {
   managedAgentsApi,
   managedWorkspaceDir,
@@ -73,7 +72,6 @@ interface FormValues {
   welcome_message?: string;
   agent_id?: string;
   enable_trajectory?: boolean;
-  skill_package_ids?: string[];
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
   permission_mode?: boolean;
@@ -120,10 +118,6 @@ export default function ManagedDrawer({
   const { t, i18n } = useTranslation();
   const [form] = Form.useForm<FormValues>();
   const [runners, setRunners] = useState<string[]>([]);
-  const [skillPackages, setSkillPackages] = useState<
-    { id: string; name: string }[]
-  >([]);
-  const [skillPackagesLoading, setSkillPackagesLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [colorPalette, setColorPalette] = useState<string>(DEFAULT_PALETTE);
   const [visibility, setVisibility] = useState<ResourceVisibilityMode>("owner");
@@ -216,18 +210,6 @@ export default function ManagedDrawer({
           );
         }
       });
-    setSkillPackagesLoading(true);
-    skillPackagesApi
-      .list()
-      .then((packages) => {
-        if (!cancelled) setSkillPackages(packages);
-      })
-      .catch(() => {
-        if (!cancelled) setSkillPackages([]);
-      })
-      .finally(() => {
-        if (!cancelled) setSkillPackagesLoading(false);
-      });
     return () => {
       cancelled = true;
     };
@@ -287,7 +269,6 @@ export default function ManagedDrawer({
         ...(sessionModes.length > 0 && values.session_mode
           ? { session_mode: values.session_mode }
           : {}),
-        skill_package_ids: values.skill_package_ids ?? [],
         knowledge_base_ids: values.knowledge_base_ids ?? [],
         mcp_servers: values.mcp_servers ?? [],
         visibility,
@@ -492,22 +473,6 @@ export default function ManagedDrawer({
             setGroupIds(next.visibility === "groups" ? next.groupIds : []);
           }}
         />
-        <Form.Item
-          name="skill_package_ids"
-          label={t("experts.skillPackagesLabel")}
-          extra={t("experts.managedSkillPackagesHint")}
-        >
-          <Select
-            mode="multiple"
-            allowClear
-            loading={skillPackagesLoading}
-            options={skillPackages.map((pack) => ({
-              value: pack.id,
-              label: pack.name,
-            }))}
-            placeholder={t("experts.skillPackagesPlaceholder")}
-          />
-        </Form.Item>
         <ExpertComposerDefaultsFields />
         <MoreConfigCollapse>
           <Form.Item

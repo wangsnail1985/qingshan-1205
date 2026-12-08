@@ -1,8 +1,10 @@
 /*
  * Cross-expert rail search over owned AND shared experts.
  *
- * The rail searches SESSION TITLES ONLY, across every visible expert (owned
- * and shared). Results render grouped per expert below the expert picker,
+ * The rail searches SESSION TITLES across every visible expert (owned and
+ * shared), plus the CONVERSATION CONTENT of the picked expert's threads
+ * (backend content-search, merged into the picked expert's group with a
+ * snippet line). Results render grouped per expert below the expert picker,
  * which flips to 请选择专家 while results are up. Expert-name-only queries
  * match nothing: picking an expert is done through the picker, not search.
  */
@@ -81,6 +83,7 @@ describe("minimal expert nav cross-expert search", () => {
             { thread_id: "shared-5", title: "shared 会话 5" },
           ],
     );
+    vi.spyOn(octopThreadsApi, "contentSearch").mockResolvedValue([]);
   });
 
   async function renderAndType(query: string) {
@@ -139,5 +142,46 @@ describe("minimal expert nav cross-expert search", () => {
     expect(await screen.findByText("没有匹配的会话")).toBeTruthy();
     expect(screen.queryByText("owned 会话 1")).toBeNull();
     expect(screen.queryByText("shared 会话 3")).toBeNull();
+  });
+
+  it("includes content hits from the picked expert with a snippet line", async () => {
+    const contentSearch = vi
+      .spyOn(octopThreadsApi, "contentSearch")
+      .mockImplementation(async (agentId: string, q: string) =>
+        agentId === "owned" && q.includes("预算")
+          ? [
+              {
+                thread_id: "owned-9",
+                title: "nine",
+                snippet: "…讨论了预算超支…",
+              },
+            ]
+          : [],
+      );
+
+    await renderAndType("预算");
+
+    // The title never matches; the row appears via the content hit.
+    expect(await screen.findByText("nine")).toBeTruthy();
+    expect(screen.getByText("…讨论了预算超支…")).toBeTruthy();
+    // Content search is scoped to the picked expert only.
+    expect(contentSearch).toHaveBeenCalledWith("owned", "预算");
+    expect(screen.queryByText("shared 会话 3")).toBeNull();
+  });
+
+  it("does not duplicate a session whose title also matched", async () => {
+    vi.spyOn(octopThreadsApi, "contentSearch").mockImplementation(
+      async (agentId: string, q: string) =>
+        agentId === "owned" && q.includes("会话 3")
+          ? [{ thread_id: "owned-3", title: "owned 会话 3", snippet: "…正文…"
+            }]
+          : [],
+    );
+
+    await renderAndType("会话 3");
+
+    // Wait for the debounced content response to land, then assert no dup.
+    expect(await screen.findByText("…正文…")).toBeTruthy();
+    expect(screen.getAllByText("owned 会话 3")).toHaveLength(1);
   });
 });

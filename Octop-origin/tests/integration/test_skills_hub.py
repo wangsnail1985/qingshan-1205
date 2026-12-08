@@ -280,3 +280,67 @@ async def test_hub_install_reports_package_validation_failure(
 
     assert r.status_code == 502
     assert r.json()["detail"] == "unsafe zip path entry"
+
+
+# --- shared-expert member browse (regression: spurious 403) -------------------
+
+
+async def test_hub_browse_allows_shared_expert_member(
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A non-owner member browsing a shared expert's market gets 200, not 403.
+
+    The market catalog is global read-only data; only install requires the
+    owner. Regression for the SkillHub tab 403 shown to shared-expert members.
+    """
+    from tests.support.auth import ensure_users
+
+    client, srv, admin_auth, aid = env
+    users = await ensure_users(client, admin_auth, "alice", "bob")
+    # alice owns an expert shared to everyone.
+    r = await client.post(
+        "/api/agents",
+        headers=users["alice"],
+        json={
+            "name": "alice-shared-skillhub",
+            "visibility": "all",
+            "config": {"providers": ["openai"]},
+        },
+    )
+    assert r.status_code == 201, r.text
+    shared_aid = r.json()["agent_id"]
+
+    async def fake_fetch_rankings(
+        ranking_type: str,
+        *,
+        host: str | None = None,
+        timeout: float = 10.0,
+    ) -> dict[str, Any]:
+        return {"section": "hot", "skills": [], "total": 0}
+
+    monkeypatch.setattr(
+        "octop.infra.skills.skillhub_market.fetch_skillhub_rankings",
+        fake_fetch_rankings,
+    )
+
+    # bob (neither owner nor admin) browses rankings and search → 200.
+    r = await client.get(
+        f"/api/agents/{shared_aid}/skills/hub/rankings",
+        headers=users["bob"],
+    )
+    assert r.status_code == 200, r.text
+    r = await client.get(
+        f"/api/agents/{shared_aid}/skills/hub/search",
+        headers=users["bob"],
+        params={"q": ""},
+    )
+    assert r.status_code == 200, r.text
+
+    # Install still requires the owner.
+    r = await client.post(
+        f"/api/agents/{shared_aid}/skills/hub/install",
+        headers=users["bob"],
+        json={"skill_name": "file-reader", "enable": True},
+    )
+    assert r.status_code == 403, r.text

@@ -4,7 +4,6 @@ const ROUTE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   "/experts": () => import("../pages/Experts"),
   "/tasks": () => import("../pages/Control/CronJobs"),
   "/connectors": () => import("../pages/Agent/Connectors"),
-  "/skill-packages": () => import("../pages/SkillPackages"),
   "/knowledge-bases": () => import("../pages/KnowledgeBases"),
   "/skills": () => import("../pages/Agent/Personalization"),
   "/token-usage": () => import("../pages/Control/TokenUsage"),

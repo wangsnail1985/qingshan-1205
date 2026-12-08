@@ -168,10 +168,24 @@ export interface HistoryMigrationStatus {
 
 export const CHAT_HISTORY_PAGE_SIZE = 25;
 
+/** One conversation-content hit for the sidebar content search. */
+export interface ThreadContentHit {
+  thread_id: string;
+  title: string | null;
+  snippet: string;
+}
+
 export const octopThreadsApi = {
   list: (agentId: string, limit = 50) =>
     request<OctopThread[]>(
       `/agents/${encodeURIComponent(agentId)}/threads?limit=${limit}`,
+    ),
+
+  /** Search projected message bodies of the agent's threads visible to the
+      current user. Complements the client-side title search. */
+  contentSearch: (agentId: string, q: string, limit = 30) =>
+    request<ThreadContentHit[]>(
+      `/agents/${encodeURIComponent(agentId)}/threads/content-search?q=${encodeURIComponent(q)}&limit=${limit}`,
     ),
 
   create: (agentId: string, options?: { rebind?: boolean }) =>
