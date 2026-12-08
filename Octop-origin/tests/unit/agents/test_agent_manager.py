@@ -1693,7 +1693,7 @@ def test_backend_spec_for_row_heals_root_disowning_workspace_on_windows(
     monkeypatch.setattr(os, "name", "nt")
     row = _row(
         config_json=json.dumps(
-            {"backend": {"type": "local_shell", "root_dir": "D:\develop", "virtual_mode": True}}
+            {"backend": {"type": "local_shell", "root_dir": r"D:\develop", "virtual_mode": True}}
         )
     )
     ws = manager.resolve_workspace_dir(row.agent_id)

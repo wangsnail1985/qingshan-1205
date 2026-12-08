@@ -8,11 +8,10 @@ install into the library.
 
 from __future__ import annotations
 
-import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
-
 
 SKILL_A = """---
 name: lib-skill-a
@@ -106,6 +105,48 @@ async def test_legacy_unmarked_market_skill_backfilled(env_with_provider: Any) -
     row = next(r for r in listed if r["slug"] == "nano-pdf")
     assert row["source"] == "market"  # backfilled from the bundled catalog
     assert store.get_source("nano-pdf") == "market"
+
+
+async def test_user_authored_skill_not_relabelled_by_backfill(
+    env_with_provider: Any,
+) -> None:
+    """A skill the user authored keeps ``source="user"`` even when its slug
+    matches the bundled market catalog.
+
+    Regression guard for the source backfill: it used to test "already
+    tracked" with ``get_source(slug) != "user"``, but ``get_source`` returns
+    ``"user"`` both for slugs that were never recorded AND for slugs the user
+    explicitly authored (creation writes an explicit ``user`` record). Every
+    list call therefore re-examined the user's own skills, and one whose slug
+    happened to collide with a catalog entry (``smart-charts`` and friends are
+    generic enough to collide) was relabelled ``market`` — which makes
+    publishing it to the plaza fail with 403 from then on.
+    """
+    client, srv, auth = env_with_provider
+    from octop.infra.skills.user_library import (
+        UserSkillStore,
+        user_skills_dir,
+    )
+
+    store = UserSkillStore(user_skills_dir(1, root=srv.services.paths.root))
+    # A catalog slug the user "wrote themselves" — explicit source record.
+    store.write_files(
+        "smart-charts",
+        [("SKILL.md", b"---\nname: smart-charts\n---\n# Mine\n")],
+    )
+    store.set_source("smart-charts", "user")
+    assert store.has_source_record("smart-charts")
+
+    listed = (await client.get("/api/users/me/skills", headers=auth)).json()
+    row = next(r for r in listed if r["slug"] == "smart-charts")
+    assert row["source"] == "user"  # NOT relabelled as market
+    assert store.get_source("smart-charts") == "user"
+
+    # And it stays publishable — the whole point of keeping the origin "user".
+    pub = await client.post(
+        "/api/users/me/skills/smart-charts/publish", headers=auth, json={}
+    )
+    assert pub.status_code != 403, pub.text
 
 
 @pytest.fixture
@@ -279,9 +320,9 @@ async def test_market_install_into_library(
             (
                 "SKILL.md",
                 (
-                    "---\nname: market-skill\ndescription: From bundled market\n---\n"
-                    "# Market\n"
-                ).encode("utf-8"),
+                    b"---\nname: market-skill\ndescription: From bundled market\n---\n"
+                    b"# Market\n"
+                ),
             )
         ]
 
@@ -304,7 +345,6 @@ async def test_mount_includes_owner_library(env_user_agents: Any) -> None:
     client, srv, auth, aids = env_user_agents
     await client.get("/api/users/me/skills", headers=auth)  # trigger migration
     registry = srv.app_runtime.agent_registry
-    cfg = registry.get_config(aids[0])
     built = registry._build_harness_config(registry.get_row(aids[0]))
     from octop.infra.skills.user_library import user_skills_dir
 

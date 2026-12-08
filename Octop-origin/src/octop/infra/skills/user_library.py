@@ -96,6 +96,19 @@ class UserSkillStore:
         """Origin of one library skill (default ``user`` for legacy copies)."""
         return self._read_sources().get(slug, SOURCE_USER)
 
+    def has_source_record(self, slug: str) -> bool:
+        """Whether *slug* carries an explicit origin record.
+
+        ``get_source`` cannot answer this: it falls back to ``SOURCE_USER`` for
+        slugs that were never recorded, so a caller checking "is this already
+        tracked?" via ``get_source(slug) != SOURCE_USER`` also re-examines
+        explicitly ``user``-marked skills. Backfills that infer an origin from
+        the market catalog must use this instead, otherwise a user's own skill
+        whose slug happens to match a catalog entry gets relabelled as
+        ``market`` and can never be published to the plaza again.
+        """
+        return slug in self._read_sources()
+
     def set_source(self, slug: str, source: str) -> None:
         sources = self._read_sources()
         sources[slug] = source
@@ -286,12 +299,8 @@ def import_skill_dir(
     in place for manual resolution.
     """
     if store.skill_exists(slug):
-        existing = {
-            rel: data for rel, data in store.read_files(slug)
-        }
-        incoming = {
-            rel: data for rel, data in _read_dir_files(source_dir)
-        }
+        existing = dict(store.read_files(slug))
+        incoming = dict(_read_dir_files(source_dir))
         if existing == incoming:
             return "identical"
         return "conflict"

@@ -1678,7 +1678,9 @@ async def _ensure_user_library(user: Any, server: Any) -> Any:
             # Two phases: gather every skill container of every owned expert
             # first, then import the globally-newest copy per slug. Importing
             # per agent would let the first agent's copy win over a newer one.
-            all_containers: list[Path] = []
+            from pathlib import Path as _Path  # noqa: PLC0415
+
+            all_containers: list[_Path] = []
             for row in registry.list_agents(int(user.id)):
                 if (row.kind or "expert") != "expert":
                     continue
@@ -1687,7 +1689,6 @@ async def _ensure_user_library(user: Any, server: Any) -> Any:
                 except Exception:  # noqa: BLE001 - unreachable workspace
                     continue
                 all_containers.extend(collect_workspace_skill_dirs(workspace_dir))
-            from pathlib import Path as _Path  # noqa: PLC0415
 
             best = pick_newest_slug_dirs(all_containers)
             for slug, source_dir in best.items():
@@ -1735,10 +1736,19 @@ async def _ensure_user_library(user: Any, server: Any) -> Any:
 def _backfill_sources(user: Any, server: Any, store: Any) -> None:
     """Mark legacy library skills whose install predates source tracking.
 
-    Idempotent: only slugs WITHOUT a recorded origin are examined. A slug
-    matching the bundled market catalog is ``market``; one with a plaza row
-    published by someone else is ``published``; everything else stays
+    Idempotent: only slugs WITHOUT an explicit origin record are examined. A
+    slug matching the bundled market catalog is ``market``; one with a plaza
+    row published by someone else is ``published``; everything else stays
     ``user`` (user-authored or template-preinstalled).
+
+    The "already tracked" test is ``store.has_source_record(slug)``, NOT
+    ``store.get_source(slug) != "user"``: ``get_source`` returns ``"user"``
+    both for slugs that were never recorded and for slugs explicitly marked
+    ``user`` at creation time. Using it here re-examined the user's own
+    skills on every list call, so a self-authored skill whose slug happened to
+    match a market catalog entry (``smart-charts``, ``multi-search-engine``
+    and friends are generic enough to collide) was relabelled ``market`` —
+    which then made publishing it to the plaza fail with 403 forever.
     """
     try:
         from octop.infra.skills.skillhub_market import _catalog  # noqa: PLC0415
@@ -1753,8 +1763,8 @@ def _backfill_sources(user: Any, server: Any, store: Any) -> None:
         marked = False
         for spec in store.list_skills():
             slug = spec["slug"]
-            if store.get_source(slug) != "user":
-                continue  # already tracked
+            if store.has_source_record(slug):
+                continue  # already tracked — never overwrite a recorded origin
             if slug in market_slugs:
                 store.set_source(slug, "market")
                 marked = True
@@ -2036,8 +2046,10 @@ async def install_market_skill_to_user_library(
     user: Any = Depends(require_permission("skills")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    from octop.infra.skills.install import SkillAlreadyExistsError  # noqa: PLC0415
-    from octop.infra.skills.install import install_skill_from_skillhub  # noqa: PLC0415
+    from octop.infra.skills.install import (
+        SkillAlreadyExistsError,  # noqa: PLC0415
+        install_skill_from_skillhub,  # noqa: PLC0415
+    )
     from octop.infra.skills.user_library import UserLibraryInstallTarget  # noqa: PLC0415
 
     locale = resolve_request_locale(None)

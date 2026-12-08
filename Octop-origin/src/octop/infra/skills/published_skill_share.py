@@ -20,6 +20,7 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.skills.install import commit_skill_install
 from octop.infra.skills.skill_packages import ResolvedSkillPackage
 from octop.infra.skills.skill_transfer import read_workspace_skill_files
+from octop.infra.skills.user_library import UserSkillStore
 from octop.infra.utils.ulid import new_ulid
 
 _MUTATE_FORBIDDEN = "only the creator or an admin can manage a published skill"
@@ -154,8 +155,6 @@ async def publish_library_skill(
     ``source_agent_id=None`` and the library slug, so refresh re-snapshots
     from the publisher's library.
     """
-    from octop.infra.skills.user_library import UserSkillStore  # noqa: PLC0415
-
     display = (name or library_slug).strip() or library_slug
     slug = _resolve_published_skill_slug(repo, display)
     skill_id = new_ulid()

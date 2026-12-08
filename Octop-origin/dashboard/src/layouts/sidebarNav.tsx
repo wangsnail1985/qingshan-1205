@@ -61,9 +61,17 @@ export interface NavSection {
 
 /**
  * Every nav item key the sidebar can show. Keep in sync with `SIDEBAR_NAV_KEYS`
- * in `octop.infra.users.preferences` — "bridge", "connectors", and "acp" are
- * deliberately dashboard-hidden (nav entries removed) yet kept server-side so
- * legacy stored layouts still validate.
+ * in `octop.infra.users.preferences` — "bridge" and "acp" are deliberately
+ * dashboard-hidden (nav entries removed) yet kept server-side so legacy
+ * stored layouts still validate.
+ *
+ * "connectors" was re-added on 2026-12-08: the connectors page and its
+ * backend were always live and only the sidebar entry had been hidden by a
+ * product decision, so the entry was restored. The server-side key list in
+ * `octop.infra.users.preferences` already carried it; this frontend catalog
+ * missed it, which left `sidebarNav.test.ts` failing ("covers every catalog
+ * key from the admin nav") because the built nav had one key more than the
+ * catalog. Keep both lists identical when adding or removing an entry.
  */
 export const SIDEBAR_NAV_KEYS = [
   "chat",
@@ -72,6 +80,7 @@ export const SIDEBAR_NAV_KEYS = [
   "token-usage",
   "personalization",
   "channels",
+  "connectors",
   "knowledge-bases",
   "workbench",
   "remote-desktop",
