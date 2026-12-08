@@ -18,7 +18,15 @@ from typing import Any
 from octop.infra.utils.frontmatter import parse_frontmatter
 
 DISABLED_FILENAME = ".disabled.json"
+SOURCES_FILENAME = ".sources.json"
 MANIFEST_FILENAME = "SKILL.md"
+
+# Skill origins that may be published to the user plaza. Market/published
+# installs are consumed content - republishing them would bypass the
+# channel they came from, so only user-authored slugs are publishable.
+SOURCE_USER = "user"
+SOURCE_MARKET = "market"
+SOURCE_PUBLISHED = "published"
 
 
 def user_skills_dir(user_id: int, *, root: Path) -> Path:
@@ -71,6 +79,40 @@ class UserSkillStore:
     def disabled_path(self) -> Path:
         return self._root / DISABLED_FILENAME
 
+    @property
+    def sources_path(self) -> Path:
+        return self._root / SOURCES_FILENAME
+
+    # --- origins ----------------------------------------------------------
+
+    def _read_sources(self) -> dict[str, str]:
+        try:
+            data = json.loads(self.sources_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def get_source(self, slug: str) -> str:
+        """Origin of one library skill (default ``user`` for legacy copies)."""
+        return self._read_sources().get(slug, SOURCE_USER)
+
+    def set_source(self, slug: str, source: str) -> None:
+        sources = self._read_sources()
+        sources[slug] = source
+        self.ensure_dir()
+        self.sources_path.write_text(
+            json.dumps(sources, sort_keys=True), encoding="utf-8"
+        )
+
+    def forget_source(self, slug: str) -> None:
+        sources = self._read_sources()
+        if slug in sources:
+            sources.pop(slug)
+            self.ensure_dir()
+            self.sources_path.write_text(
+                json.dumps(sources, sort_keys=True), encoding="utf-8"
+            )
+
     # --- listing ----------------------------------------------------------
 
     def list_skills(self) -> list[dict[str, Any]]:
@@ -109,6 +151,7 @@ class UserSkillStore:
                     "description": str(meta.get("description") or ""),
                     "enabled": entry.name not in disabled,
                     "kind": "workspace",
+                    "source": self.get_source(entry.name),
                 }
             )
         return out
@@ -158,6 +201,7 @@ class UserSkillStore:
         disabled = self.get_disabled()
         if slug in disabled:
             self.set_disabled([s for s in disabled if s != slug])
+        self.forget_source(slug)
 
     # --- enable / disable -------------------------------------------------
 

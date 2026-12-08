@@ -15,6 +15,8 @@ export interface UserSkillSummary {
   emoji?: string;
   icon_url?: string;
   corrupt?: boolean;
+  /** Origin: user-authored, market-installed or installed from the plaza. */
+  source?: "user" | "market" | "published";
 }
 
 export interface UserSkillDetail extends UserSkillSummary {

@@ -49,6 +49,40 @@ async def _seed_workspace_skill(
     )
 
 
+async def test_market_skill_cannot_be_republished(
+    env_with_provider: Any, monkeypatch: Any
+) -> None:
+    """Market-installed library skills must not offer/be allowed to publish."""
+    client, srv, auth = env_with_provider
+    from octop.infra.skills import skillhub_market
+
+    async def fake_download(slug: str):
+        content = (
+            "---\nname: nano-pdf\ndescription: Market skill\n---\n# Nano\n"
+        )
+        return [("SKILL.md", content.encode("utf-8"))]
+
+    monkeypatch.setattr(skillhub_market, "download_skillhub_package", fake_download)
+
+    inst = await client.post(
+        "/api/users/me/skills/hub/install",
+        headers=auth,
+        json={"skill_name": "nano-pdf", "enable": True},
+    )
+    assert inst.status_code == 201, inst.text
+
+    # The list carries the market origin so the UI hides the publish button.
+    listed = (await client.get("/api/users/me/skills", headers=auth)).json()
+    row = next(r for r in listed if r["slug"] == "nano-pdf")
+    assert row["source"] == "market"
+
+    # Server-side: republishing is forbidden, not just hidden.
+    pub = await client.post(
+        "/api/users/me/skills/nano-pdf/publish", headers=auth, json={}
+    )
+    assert pub.status_code == 403, pub.text
+
+
 @pytest.fixture
 async def env_user_agents(
     env_with_provider: Any,

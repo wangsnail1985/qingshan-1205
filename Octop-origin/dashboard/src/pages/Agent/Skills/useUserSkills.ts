@@ -41,6 +41,7 @@ interface ServerSummary {
     | { zh?: string; en?: string; [key: string]: string | undefined };
   display_name?: string;
   corrupt?: boolean;
+  source?: "user" | "market" | "published";
 }
 
 const toSpec = (row: ServerSummary): SkillSpec => ({
@@ -59,6 +60,7 @@ const toSpec = (row: ServerSummary): SkillSpec => ({
   published_skill_id: row.published_skill_id ?? null,
   label: row.label,
   displayName: row.display_name,
+  source: row.source,
 });
 
 const SKILL_EXISTS_CODES = new Set(["SKILL_ALREADY_EXISTS"]);
@@ -100,9 +102,10 @@ export function useUserSkills(
     plazaRef.current = plazaMap;
     return rows.map((raw: UserSkillSummary) => {
       const spec = toSpec(raw as ServerSummary);
+      // Market / plaza-installed copies are consumed content: no publish.
+      spec.source = raw.source ?? "user";
       const entry = plazaMap.get(spec.slug);
       if (entry?.mine) spec.published_skill_id = entry.id;
-      // A plaza entry by someone else blocks republishing this slug.
       spec.publishedByMe = entry?.mine === true;
       spec.hasPlazaEntry = entry != null;
       return spec;

@@ -44,6 +44,9 @@ export interface SkillSpec {
   /** True when ANY user has a plaza entry for this slug — republishing it
       would collide, so the publish affordance is hidden. */
   hasPlazaEntry?: boolean;
+  /** Where this library copy came from: user-authored, market-installed or
+      installed from someone's plaza share. Only ``user`` is publishable. */
+  source?: "user" | "market" | "published";
   /** ``metadata.octop.label`` when the API keeps the localized map. */
   label?:
     | string

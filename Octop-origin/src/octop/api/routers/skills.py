@@ -1508,6 +1508,7 @@ async def install_published_skill_endpoint(
             locale,
             name=exc.slug,
         ) from exc
+    store.set_source(package.slug, "published")
     _sync_user_library_reload(server, int(user.id))
     return {"installed": True, "name": package.slug, "enabled": True}
 
@@ -1814,6 +1815,7 @@ async def create_user_skill(
         source="manual",
     )
     await asyncio.to_thread(store.write_files, name, package.files)
+    store.set_source(name, "user")
     _sync_user_library_reload(server, int(user.id))
     skill_md = next(
         (content for path, content in package.files if path == "SKILL.md"),
@@ -1966,6 +1968,7 @@ async def import_user_skill_from_url(
             reason=str(exc),
         ) from exc
 
+    store.set_source(package.slug, "user")
     _sync_user_library_reload(server, int(user.id))
     skill_md = next(
         (content for path, content in package.files if path == "SKILL.md"),
@@ -2025,6 +2028,7 @@ async def install_market_skill_to_user_library(
             reason=str(exc),
         ) from exc
 
+    store.set_source(package.slug, "market")
     _sync_user_library_reload(server, int(user.id))
     skill_md = next(
         (content for path, content in package.files if path == "SKILL.md"),
@@ -2098,6 +2102,16 @@ async def publish_user_library_skill(
     name = validate_skill_slug(slug)
     if not store.skill_exists(name):
         raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
+    source = store.get_source(name)
+    if source in ("market", "published"):
+        # Consumed content (bundled market / someone's plaza share) must not
+        # be republished - it would bypass the channel it came from.
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            f"skills installed from the {'market' if source == 'market' else 'skill plaza'}"
+            " cannot be republished",
+            status=403,
+        )
     files = await asyncio.to_thread(store.read_files, name)
     body = body or PublishUserSkillBody()
     meta, _body = parse_frontmatter(

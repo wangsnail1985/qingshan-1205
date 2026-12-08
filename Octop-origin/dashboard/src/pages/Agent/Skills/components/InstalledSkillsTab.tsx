@@ -324,10 +324,10 @@ export default function InstalledSkillsTab({
             publishedSkillId={skill.published_skill_id}
             canPublish={
               kind === "custom" &&
-              skill.owned !== false &&
-              (!skill.published_skill_id || skill.publishedByMe === true)
+              skill.source === "user" &&
+              (!skill.hasPlazaEntry || skill.publishedByMe === true)
             }
-            canDelete={kind === "custom" && skill.owned !== false}
+            canDelete={kind === "custom"}
             onPublish={
               kind === "custom"
                 ? () => void handlePublishSkill(skill)
@@ -350,9 +350,7 @@ export default function InstalledSkillsTab({
         onDelete={
           kind === "custom" ? (skill) => void handleDelete(skill) : undefined
         }
-        canDeleteRow={
-          kind === "custom" ? (skill) => skill.owned !== false : undefined
-        }
+        canDeleteRow={kind === "custom" ? () => true : undefined}
         selectedSlugs={kind === "custom" ? selectedSlugs : undefined}
         onSelectedSlugsChange={
           kind === "custom"
