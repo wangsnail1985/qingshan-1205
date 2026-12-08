@@ -2393,6 +2393,7 @@ const REMOVED_BUILTIN_CONNECTOR_KINDS: ReadonlySet<string> = new Set([
   "ragflow",
   "weknora",
   "dify",
+  "obsidian-cli",
 ]);
 
 export default function ConnectorsPage() {
