@@ -2384,6 +2384,17 @@ const CONNECTOR_TABS: TabBarItem<ConnectorTab>[] = [
   { key: "custom", labelKey: "connectors.tabCustom", icon: Wrench },
 ];
 
+/** 应用户要求下架的内置连接器 kind（2026-12-08）：仅目录展示移除，后端保留可恢复。 */
+const REMOVED_BUILTIN_CONNECTOR_KINDS: ReadonlySet<string> = new Set([
+  "tencent-news",
+  "wechat-reading",
+  "tencent-lexiang",
+  "qq-music",
+  "ragflow",
+  "weknora",
+  "dify",
+]);
+
 export default function ConnectorsPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -2397,7 +2408,17 @@ export default function ConnectorsPage() {
   const [customFocusServerName, setCustomFocusServerName] = useState<
     string | null
   >(null);
-  const { catalog, instances, loading, refresh } = useConnectorInstances();
+  const { catalog: fullCatalog, instances, loading, refresh } =
+    useConnectorInstances();
+  // 应用户要求下架的内置连接器（2026-12-08）：仅从目录展示中移除，
+  // 后端 catalog.json 与网关适配器保留，可随时恢复。
+  const catalog = useMemo(
+    () =>
+      fullCatalog.filter(
+        (entry) => !REMOVED_BUILTIN_CONNECTOR_KINDS.has(entry.kind),
+      ),
+    [fullCatalog],
+  );
   const user = useCurrentUser();
   const visibleConnectorTabs = useMemo(
     () =>

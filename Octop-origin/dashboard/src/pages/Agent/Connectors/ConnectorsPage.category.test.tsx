@@ -46,6 +46,18 @@ const { catalog, instances } = vi.hoisted(() => {
       mcp_mode: "gateway",
       category: "office",
     },
+    {
+      kind: "dify",
+      name: "Dify",
+      description: "",
+      auth_kind: "api_key",
+      doc_url: "",
+      icon: "",
+      color: "#000",
+      phase: "available",
+      mcp_mode: "gateway",
+      category: "office",
+    },
   ];
   const instances: ConnectorInstance[] = [
     {
@@ -157,6 +169,8 @@ describe("ConnectorsPage category pills", () => {
     expect(screen.getByText("Notion")).toBeInTheDocument();
     expect(screen.getByText("Amap")).toBeInTheDocument();
     expect(screen.getByText("Docs")).toBeInTheDocument();
+    // 已下架的内置连接器不出现在目录里
+    expect(screen.queryByText("Dify")).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: "connectors.category.travel" }),
