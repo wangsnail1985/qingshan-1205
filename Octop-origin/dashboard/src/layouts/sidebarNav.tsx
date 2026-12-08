@@ -11,6 +11,7 @@ import {
   Activity,
   Sparkles,
   Puzzle,
+  Cable,
   HardDrive,
   GraduationCap,
   Shield,
@@ -197,8 +198,16 @@ export function buildNavSections(
       labelKey: "nav.channels",
     });
   }
-  // connectors (连接器) nav entry hidden by product request; the customizer
-  // catalog is built from these sections, so it cannot be re-added there.
+  // connectors (连接器) 恢复入口：页面组件与后端一直在线，仅此前按产品
+  // 决定隐藏了侧栏入口；2026-12-08 应用户要求恢复。
+  if (navAllowed(user, "connectors")) {
+    settingsItems.push({
+      key: "connectors",
+      path: "/connectors",
+      icon: <Cable size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.connectors",
+    });
+  }
   if (navAllowed(user, "knowledge-bases")) {
     settingsItems.push({
       key: "knowledge-bases",
