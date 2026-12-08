@@ -1728,7 +1728,50 @@ async def _ensure_user_library(user: Any, server: Any) -> Any:
                 )
 
     await asyncio.to_thread(_migrate)
+    await asyncio.to_thread(_backfill_sources, user, server, store)
     return store
+
+
+def _backfill_sources(user: Any, server: Any, store: Any) -> None:
+    """Mark legacy library skills whose install predates source tracking.
+
+    Idempotent: only slugs WITHOUT a recorded origin are examined. A slug
+    matching the bundled market catalog is ``market``; one with a plaza row
+    published by someone else is ``published``; everything else stays
+    ``user`` (user-authored or template-preinstalled).
+    """
+    try:
+        from octop.infra.skills.skillhub_market import _catalog  # noqa: PLC0415
+
+        market_slugs = {
+            str(item.get("slug") or "")
+            for item in _catalog()
+            if item.get("slug")
+        }
+        plaza = server.services.published_skill_repo.list_all()
+        owner = str(user.id)
+        marked = False
+        for spec in store.list_skills():
+            slug = spec["slug"]
+            if store.get_source(slug) != "user":
+                continue  # already tracked
+            if slug in market_slugs:
+                store.set_source(slug, "market")
+                marked = True
+                continue
+            row = next(
+                (r for r in plaza if r.source_skill_slug == slug and r.created_by != owner),
+                None,
+            )
+            if row is not None:
+                store.set_source(slug, "published")
+                marked = True
+        if marked:
+            logger.info(
+                "user skill library sources backfilled for user %s", user.id
+            )
+    except Exception:  # noqa: BLE001 - backfill is best-effort
+        logger.warning("user library source backfill failed", exc_info=True)
 
 
 def _sync_user_library_reload(server: Any, user_id: int) -> None:

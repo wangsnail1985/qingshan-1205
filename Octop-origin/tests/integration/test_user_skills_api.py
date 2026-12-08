@@ -83,6 +83,31 @@ async def test_market_skill_cannot_be_republished(
     assert pub.status_code == 403, pub.text
 
 
+async def test_legacy_unmarked_market_skill_backfilled(env_with_provider: Any) -> None:
+    """A library copy installed BEFORE source tracking (no .sources.json row)
+    is recognized via the bundled market catalog on the next list call."""
+    client, srv, auth = env_with_provider
+    from octop.infra.skills.user_library import (
+        UserSkillStore,
+        user_skills_dir,
+    )
+
+    store = UserSkillStore(
+        user_skills_dir(1, root=srv.services.paths.root)
+    )
+    # Simulate the legacy shape: files on disk, no source record at all.
+    manifest = (
+        "---\nname: nano-pdf\ndescription: Market skill\n---\n# Nano\n"
+    )
+    store.write_files("nano-pdf", [("SKILL.md", manifest.encode("utf-8"))])
+    assert store.get_source("nano-pdf") == "user"  # unmarked default
+
+    listed = (await client.get("/api/users/me/skills", headers=auth)).json()
+    row = next(r for r in listed if r["slug"] == "nano-pdf")
+    assert row["source"] == "market"  # backfilled from the bundled catalog
+    assert store.get_source("nano-pdf") == "market"
+
+
 @pytest.fixture
 async def env_user_agents(
     env_with_provider: Any,
