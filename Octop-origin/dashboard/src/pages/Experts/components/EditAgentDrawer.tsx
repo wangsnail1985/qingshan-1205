@@ -375,7 +375,11 @@ function EditAgentDrawerBody({
             ? ag.knowledge_base_ids
             : [],
           mcp_servers: Array.isArray(ag.mcp_servers) ? ag.mcp_servers : [],
-          user_skill_slugs: Array.isArray(ag.user_skill_slugs)
+          // 白名单存在 config.user_skill_slugs（接口无顶层字段）——先读
+          // config，回退顶层；读错位置会误判存量并预填全库、保存覆盖白名单。
+          user_skill_slugs: Array.isArray(cfg.user_skill_slugs)
+            ? (cfg.user_skill_slugs as string[])
+            : Array.isArray(ag.user_skill_slugs)
             ? ag.user_skill_slugs
             : undefined,
         });
