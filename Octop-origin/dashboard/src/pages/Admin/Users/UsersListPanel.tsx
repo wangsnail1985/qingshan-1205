@@ -1990,6 +1990,24 @@ export default function UsersListPanel() {
   const onCreate = async (values: CreateValues) => {
     setSubmitting(true);
     try {
+      // 抽屉 destroyOnHidden 下，openCreate 经 setFieldsValue 写入的 role 可能被
+      // initialValues（role: "user"）在挂载时序中覆盖——账号类型 radio 显示正常，
+      // 提交的 role 却还是 "user"，后端按围栏规则 FORBIDDEN 拒绝（toast 误显
+      // "没有权限。"）。用户交互（点 radio）必然发生在挂载后、值可靠；因此提交前
+      // 按账号类型归一 role，保证所见即所交。
+      let role = values.role;
+      if (actorIsAdmin) {
+        if ((values.account_type ?? "admin") === "admin") {
+          role = "admin";
+        }
+        // account_type === "dept" 时 role 由部门选择字段（UserRoleField）提供
+      } else {
+        role = actorRole; // 部门管理员创建成员：部门锁死
+      }
+      const roleName =
+        values.role_name?.trim() ||
+        userRoles.find((item) => item.user_role_id === role)?.user_role_name ||
+        null;
       const created = await request<UserRow>("/users", {
         method: "POST",
         body: JSON.stringify({
@@ -1999,9 +2017,9 @@ export default function UsersListPanel() {
           ...(values.directory
             ? { directory: true }
             : { password: values.password }),
-          role: values.role,
+          role,
           permissions: [],
-          role_name: values.role_name?.trim() || null,
+          role_name: roleName,
           ...policyPayload(values, { workspaceRootAllowed }),
           create_default_expert: Boolean(values.create_default_expert),
           // 模板固定用后端缺省的通用助手（general-assistant）

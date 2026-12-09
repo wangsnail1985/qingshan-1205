@@ -404,11 +404,23 @@ class OctopError(Exception):
 
     def to_envelope(self, *, locale: str | Locale | None = None) -> dict[str, Any]:
         message = self.localized_message(locale) if locale is not None else self.message
+        details = self.details
+        # 本地化会整体替换 message：笼统码文案（如 FORBIDDEN 的「没有权限。」）
+        # 会吞掉具体拒绝原因，前端只显示翻译。把原始英文 detail 塞进 details.reason，
+        # 前端 apiErrorMessage 已支持「翻译：reason」拼接，笼统文案不再遮蔽真因。
+        if (
+            locale is not None
+            and message != self.message
+            and self.message.strip()
+            and isinstance(details, dict)
+            and "reason" not in details
+        ):
+            details = {**details, "reason": self.message.strip()}
         return {
             "error": {
                 "code": self.code.value,
                 "message": message,
-                "details": self.details,
+                "details": details,
             }
         }
 
