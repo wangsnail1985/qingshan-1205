@@ -69,7 +69,8 @@ describe("ChatInputActionsRow plus menu", () => {
       screen.getByLabelText("chat.conversationMode.picker"),
     ).toBeInTheDocument();
     expect(screen.getByTestId("hitl-policy-picker")).toBeInTheDocument();
-    expect(screen.getByLabelText("快捷指令")).toBeInTheDocument();
+    // 2026-12-09 下架：快捷指令入口默认隐藏（SHORTCUT_MENU_ENABLED=false）。
+    expect(screen.queryByLabelText("快捷指令")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Upload")).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Folder" })).toBeNull();
     expect(
@@ -199,7 +200,9 @@ describe("ChatInputActionsRow plus menu", () => {
     expect(screen.queryByLabelText("Model")).not.toBeInTheDocument();
   });
 
-  it("keeps the expert picker for a managed expert", () => {
+  it("hides the expert mention picker while EXPERT_MENTION_PICKER_ENABLED is false", () => {
+    // 2026-12-09 下架：专家从「专家列表」页选，不在对话里 @ 其他专家。
+    // 恢复 ChatInputActionsRow 的 EXPERT_MENTION_PICKER_ENABLED 后改回toBeInTheDocument。
     render(
       <MemoryRouter>
         <ChatInputActionsRow
@@ -219,7 +222,7 @@ describe("ChatInputActionsRow plus menu", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByLabelText("chat.expertPicker")).toBeInTheDocument();
+    expect(screen.queryByLabelText("chat.expertPicker")).not.toBeInTheDocument();
   });
 
   it("folds shortcut, upload, and polish into the plus menu when the composer is narrow", async () => {
@@ -351,7 +354,6 @@ describe("ChatInputActionsRow plus menu", () => {
     );
 
     expect(screen.queryByTestId("hitl-policy-picker")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("快捷指令")).toBeInTheDocument();
   });
 
   it("opens a flyout beside the plus menu instead of a window drawer", async () => {

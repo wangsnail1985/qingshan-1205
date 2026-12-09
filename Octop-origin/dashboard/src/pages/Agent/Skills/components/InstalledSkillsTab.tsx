@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import AgentSelector from "../../../../components/AgentSelector";
 import { useAgent } from "../../../../context/AgentContext";
 import { isAgentChatReady } from "../../../../utils/agentError";
 import { CardSkeleton } from "../../../../components/Skeleton";
@@ -363,19 +364,30 @@ export default function InstalledSkillsTab({
   return (
     <>
       <div className={styles.gridToolbar}>
-        <span className={styles.gridCount}>
-          {kind === "custom" && showCardView && filteredSkills.length > 0 ? (
-            <Checkbox
-              checked={allSelected}
-              indeterminate={selectedSkills.length > 0 && !allSelected}
-              onChange={toggleSelectAll}
-            >
-              {t("skills.totalCount", { count: filteredSkills.length })}
-            </Checkbox>
-          ) : (
-            t("skills.totalCount", { count: filteredSkills.length })
-          )}
-        </span>
+        {kind === "builtin" ? (
+          /* 内置技能按专家配置：左侧放专家下拉（写入全局当前专家），
+             替代原「共 N 个技能」计数。AgentSelector 根节点默认
+             width:100%，此处收窄保证与右侧视图切换同一行。 */
+          <AgentSelector
+            variant="dropdown"
+            showLabel={false}
+            style={{ width: "auto", maxWidth: "60%" }}
+          />
+        ) : (
+          <span className={styles.gridCount}>
+            {kind === "custom" && showCardView && filteredSkills.length > 0 ? (
+              <Checkbox
+                checked={allSelected}
+                indeterminate={selectedSkills.length > 0 && !allSelected}
+                onChange={toggleSelectAll}
+              >
+                {t("skills.totalCount", { count: filteredSkills.length })}
+              </Checkbox>
+            ) : (
+              t("skills.totalCount", { count: filteredSkills.length })
+            )}
+          </span>
+        )}
         <div className={styles.gridToolbarRight}>
           <Segmented
             size="small"
@@ -453,6 +465,9 @@ export default function InstalledSkillsTab({
         form={form}
         agentId={agentId}
         workspaceReady={workspaceReady}
+        /* 我的技能页签存用户库，文件树走 /users/me/skills/{slug}/tree；
+           内置页签的技能文件在专家工作区 _builtin_skills，保持 workspace。 */
+        fileSource={kind === "custom" ? "library" : "workspace"}
         onClose={handleDrawerClose}
         onSubmit={handleSubmit}
       />

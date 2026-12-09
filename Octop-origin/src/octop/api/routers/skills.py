@@ -36,6 +36,7 @@ import contextlib
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path as _FsPath
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Request
@@ -1846,6 +1847,120 @@ async def get_user_skill(
         return await asyncio.to_thread(_read)
     except (FileNotFoundError, OSError):
         raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found") from None
+
+
+def _resolve_user_skill_entry(store: Any, name: str, relative_path: str) -> Any:
+    """Resolve a skill-relative request path under one library skill.
+
+    Mirrors the package store's ``resolve_skill_entry`` contract: tolerates
+    the ``skills/<slug>/`` prefix the dashboard tree uses, rejects traversal
+    and drive-absolute segments, and never escapes the skill directory.
+    """
+    root = _FsPath(store.skill_root(name)).resolve()
+    text = (relative_path or "").strip().replace("\\", "/").lstrip("/")
+    prefix = f"{_SKILLS_ROOT}/{name}/"
+    if text.startswith(prefix):
+        text = text[len(prefix):]
+    elif text == f"{_SKILLS_ROOT}/{name}":
+        text = ""
+    if not text or text in {".", "./"}:
+        return root
+    normalized = _FsPath(text)
+    if (
+        normalized.is_absolute()
+        or ".." in normalized.parts
+        or (normalized.parts and normalized.parts[0].endswith(":"))
+    ):
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, f"unsafe path: {relative_path!r}")
+    target = (root / normalized).resolve()
+    if root != target and root not in target.parents:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, f"unsafe path: {relative_path!r}")
+    return target
+
+
+@router.get(
+    "/users/me/skills/{slug}/tree",
+    summary="List one level of a library skill's files",
+)
+async def list_user_skill_tree(
+    slug: str,
+    path: str = "",
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    """Single-level listing so the drawer file tree can browse subfolders."""
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(slug)
+    if not store.skill_exists(name):
+        raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
+
+    def _list() -> list[dict[str, Any]]:
+        target = _resolve_user_skill_entry(store, name, path)
+        if not target.is_dir() or target.is_symlink():
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot list {path or '.'!r}")
+        root = _FsPath(store.skill_root(name)).resolve()
+        rows: list[dict[str, Any]] = []
+        try:
+            entries = sorted(
+                target.iterdir(),
+                key=lambda p: (not p.is_dir(), p.name.lower()),
+            )
+        except OSError as exc:
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot list {path or '.'!r}") from exc
+        for entry in entries:
+            try:
+                if entry.is_symlink():
+                    continue
+                is_dir = entry.is_dir()
+                rel = entry.resolve().relative_to(root).as_posix()
+                row: dict[str, Any] = {
+                    "path": f"{_SKILLS_ROOT}/{name}/{rel}",
+                    "is_dir": is_dir,
+                }
+                if not is_dir:
+                    row["size"] = entry.stat().st_size
+                rows.append(row)
+            except OSError:
+                continue
+        return rows
+
+    try:
+        return await asyncio.to_thread(_list)
+    except (RuntimeError, ValueError):
+        raise OctopError(ErrorCode.NOT_FOUND, f"cannot list {path!r}") from None
+
+
+@router.get(
+    "/users/me/skills/{slug}/file",
+    summary="Read a UTF-8 text file from a library skill",
+)
+async def read_user_skill_file(
+    slug: str,
+    path: str,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    store = await _ensure_user_library(user, server)
+    name = validate_skill_slug(slug)
+    if not store.skill_exists(name):
+        raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
+
+    def _read() -> str:
+        target = _resolve_user_skill_entry(store, name, path)
+        if not target.is_file() or target.is_symlink():
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
+        try:
+            return target.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise OctopError(
+                ErrorCode.SLASH_BAD_ARGS,
+                f"file is not UTF-8 text: {path!r}",
+            ) from exc
+        except OSError as exc:
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}") from exc
+
+    content = await asyncio.to_thread(_read)
+    return {"path": path, "content": content}
 
 
 @router.post("/users/me/skills", status_code=201, summary="Create a library skill")

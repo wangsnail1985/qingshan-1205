@@ -74,6 +74,20 @@ import {
 } from "../utils/expertMention";
 import styles from "../index.module.less";
 
+/**
+ * 专家提及选择器下架开关（2026-12-09 拍板）：专家从「专家列表」页选择会话，
+ * 不在对话输入区 @ 其他专家。仅隐藏 UI 入口（+ 菜单/紧凑溢出项），后端
+ * mention 语义与既有会话中的提及解析不受影响；恢复入口改回 true 即可。
+ */
+const EXPERT_MENTION_PICKER_ENABLED = false;
+
+/**
+ * 快捷指令按钮下架开关（2026-12-09 拍板）：默认隐藏输入区的「快捷指令」
+ * 入口（桌面 Zap 按钮与窄坞/移动端溢出项）。输入 `/` 唤起的斜杠命令菜单
+ * 不受影响，恢复入口改回 true 即可。
+ */
+const SHORTCUT_MENU_ENABLED = false;
+
 /** Picker opened from the composer plus menu. */
 type CompactPickerKey =
   | "mode"
@@ -389,7 +403,8 @@ export default function ChatInputActionsRow({
     allowWriteTools && availableSkills && onInsertSkillCommand,
   );
   const showExpertPicker = Boolean(
-    allowWriteTools &&
+    EXPERT_MENTION_PICKER_ENABLED &&
+      allowWriteTools &&
       availableExperts &&
       onInsertExpertMention &&
       availableExperts.length > 0,
@@ -953,7 +968,7 @@ export default function ChatInputActionsRow({
           </span>
         </button>
       )}
-      {useCompactControls && !managed && (
+      {SHORTCUT_MENU_ENABLED && useCompactControls && !managed && (
         <button
           type="button"
           className={cx(
@@ -1385,7 +1400,7 @@ export default function ChatInputActionsRow({
         </p>
       ) : null}
       <div className={styles.inputActions}>
-        {!useCompactControls && !managed && (
+        {SHORTCUT_MENU_ENABLED && !useCompactControls && !managed && (
           <Popover
             trigger="click"
             placement="topRight"

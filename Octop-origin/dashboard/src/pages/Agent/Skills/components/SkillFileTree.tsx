@@ -107,6 +107,12 @@ export type SkillFileTreeSource =
       packageId: string;
       slug: string;
       skillRoot: string;
+    }
+  | {
+      /** 用户级技能库（users/<uid>/skills）——走 /users/me/skills/{slug}/tree。 */
+      type: "library";
+      slug: string;
+      skillRoot: string;
     };
 
 interface SkillFileTreeProps {
@@ -133,9 +139,12 @@ export function SkillFileTree({
   const sourceType = source.type;
   const packageId = source.type === "package" ? source.packageId : "";
   const packageSlug = source.type === "package" ? source.slug : "";
+  const librarySlug = source.type === "library" ? source.slug : "";
   const agentId = source.type === "workspace" ? source.agentId : "";
   const treeReady =
-    source.type === "package" ? true : Boolean(source.workspaceReady);
+    source.type === "package" || source.type === "library"
+      ? true
+      : Boolean(source.workspaceReady);
 
   const fetchTree = useCallback(
     async (path: string) => {
@@ -148,13 +157,20 @@ export function SkillFileTree({
           )}/skills/${encodeURIComponent(packageSlug)}/tree${qs}`,
         );
       }
+      if (sourceType === "library") {
+        const relative = packageSkillRelativePath(path, skillRoot);
+        const qs = relative ? `?path=${encodeURIComponent(relative)}` : "";
+        return request<FileInfo[]>(
+          `/users/me/skills/${encodeURIComponent(librarySlug)}/tree${qs}`,
+        );
+      }
       return request<FileInfo[]>(
         withFromWorkspace(
           `/agents/${agentId}/workspace/tree?path=${encodeURIComponent(path)}`,
         ),
       );
     },
-    [agentId, packageId, packageSlug, skillRoot, sourceType],
+    [agentId, librarySlug, packageId, packageSlug, skillRoot, sourceType],
   );
 
   const refreshRoot = useCallback(async () => {

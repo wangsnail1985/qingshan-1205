@@ -296,6 +296,12 @@ interface SkillDrawerProps {
   workspaceReady?: boolean;
   /** When set, show skill directory file tree for a global skill package. */
   packageId?: string | null;
+  /**
+   * Where the file tree reads from. "library" = 用户级技能库
+   * （users/<uid>/skills，走 /users/me/skills/{slug}/tree）；默认
+   * "workspace" = 专家工作区目录。
+   */
+  fileSource?: "workspace" | "library";
   /** Hide edit actions (e.g. viewing another user's skill). */
   readOnly?: boolean;
 }
@@ -309,6 +315,7 @@ export function SkillDrawer({
   agentId,
   workspaceReady = false,
   packageId,
+  fileSource = "workspace",
   readOnly = false,
 }: SkillDrawerProps) {
   const { t, i18n } = useTranslation();
@@ -327,10 +334,12 @@ export function SkillDrawer({
     useListPanelCollapsed(FILE_TREE_COLLAPSED_KEY, { defaultCollapsed: true });
 
   const skillRoot = editingSkill ? skillDirectoryPath(editingSkill) : null;
+  const isLibrarySource = fileSource === "library";
   const showFileTree = Boolean(
-    editingSkill && skillRoot && (agentId || packageId),
+    editingSkill && skillRoot && (agentId || packageId || isLibrarySource),
   );
-  const filesReady = Boolean(packageId) || workspaceReady;
+  const filesReady =
+    Boolean(packageId) || workspaceReady || isLibrarySource;
   const canEditSkill =
     !readOnly &&
     !!editingSkill &&
@@ -415,6 +424,19 @@ export function SkillDrawer({
           setSiblingContent(data.content ?? "");
           return;
         }
+        if (isLibrarySource && editingSkill) {
+          const relative = packageSkillRelativePath(
+            path,
+            skillDirectoryPath(editingSkill),
+          );
+          const data = await request<{ content: string }>(
+            `/users/me/skills/${encodeURIComponent(
+              editingSkill.slug,
+            )}/file?path=${encodeURIComponent(relative)}`,
+          );
+          setSiblingContent(data.content ?? "");
+          return;
+        }
         if (!agentId) return;
         const data = await request<{ content: string }>(
           withFromWorkspace(
@@ -430,14 +452,14 @@ export function SkillDrawer({
         setSiblingLoading(false);
       }
     },
-    [agentId, editingSkill, packageId],
+    [agentId, editingSkill, isLibrarySource, packageId],
   );
 
   useEffect(() => {
     if (!open || !selectedFilePath || viewingSkillMd || !filesReady) {
       return;
     }
-    if (!agentId && !packageId) return;
+    if (!agentId && !packageId && !isLibrarySource) return;
     if (getMediaKind(selectedFilePath) || getDocKind(selectedFilePath)) {
       setSiblingContent("");
       setSiblingLoading(false);
@@ -447,6 +469,7 @@ export function SkillDrawer({
   }, [
     agentId,
     filesReady,
+    isLibrarySource,
     loadSiblingFile,
     open,
     packageId,
@@ -1013,6 +1036,12 @@ export function SkillDrawer({
                   ? {
                       type: "package",
                       packageId,
+                      slug: editingSkill.slug,
+                      skillRoot,
+                    }
+                  : isLibrarySource && editingSkill
+                  ? {
+                      type: "library",
                       slug: editingSkill.slug,
                       skillRoot,
                     }

@@ -341,12 +341,85 @@ async def test_market_install_into_library(
 
 
 async def test_mount_includes_owner_library(env_user_agents: Any) -> None:
-    """_build_harness_config mounts the owner library into skills_dir."""
+    """_build_harness_config mounts the owner library VIEW dir into skills_dir.
+
+    5a32257c 起（白名单挂载）库目录本体不再直接进 skills_dir——库在工作区外，
+    workspace 后端会拒绝读取；改为把选中的技能镜像进工作区内的
+    ``.octop/user-library`` 视图目录后挂载（config.user_skill_slugs 缺省 =
+    全库）。
+    """
     client, srv, auth, aids = env_user_agents
     await client.get("/api/users/me/skills", headers=auth)  # trigger migration
     registry = srv.app_runtime.agent_registry
     built = registry._build_harness_config(registry.get_row(aids[0]))
-    from octop.infra.skills.user_library import user_skills_dir
+    mounted = [str(p).replace("\\", "/") for p in (built.skills_dir or [])]
+    view_dirs = [p for p in mounted if p.endswith(".octop/user-library")]
+    assert view_dirs, f"library view dir not mounted: {mounted}"
 
-    expected = str(user_skills_dir(1, root=srv.services.paths.root))
-    assert expected in (built.skills_dir or [])
+
+async def test_library_skill_tree_and_file_endpoints(env_with_provider: Any) -> None:
+    """技能文件树：上传的库技能（含子目录）可逐层浏览、可读文件、拒绝穿越。
+
+    2026-12-09：drawer 的「技能文件」面板此前只会查专家工作区，库技能必然
+    「暂无文件」；本组端点让树直接读 users/<uid>/skills/<slug>/。
+    """
+    import base64
+
+    client, srv, auth = env_with_provider
+    parts = [
+        ("SKILL.md", "---\nname: tree-skill\ndescription: T\n---\n# T\n"),
+        ("scripts/run.py", "print('hi')\n"),
+        ("references/api.md", "# API\n"),
+    ]
+    r = await client.post(
+        "/api/users/me/skills",
+        headers=auth,
+        json={
+            "name": "tree-skill",
+            "files": [
+                {
+                    "path": p,
+                    "content_base64": base64.b64encode(c.encode()).decode(),
+                }
+                for p, c in parts
+            ],
+        },
+    )
+    assert r.status_code == 201, r.text
+
+    root = (
+        await client.get("/api/users/me/skills/tree-skill/tree", headers=auth)
+    ).json()
+    paths = {row["path"] for row in root}
+    assert "skills/tree-skill/SKILL.md" in paths
+    assert "skills/tree-skill/scripts" in paths
+    assert "skills/tree-skill/references" in paths
+    scripts_row = next(row for row in root if row["path"].endswith("/scripts"))
+    assert scripts_row["is_dir"] is True
+
+    sub = (
+        await client.get(
+            "/api/users/me/skills/tree-skill/tree",
+            headers=auth,
+            params={"path": "skills/tree-skill/scripts"},
+        )
+    ).json()
+    assert [row["path"] for row in sub] == ["skills/tree-skill/scripts/run.py"]
+    assert sub[0]["is_dir"] is False
+    assert sub[0]["size"] > 0
+
+    f = await client.get(
+        "/api/users/me/skills/tree-skill/file",
+        headers=auth,
+        params={"path": "skills/tree-skill/scripts/run.py"},
+    )
+    assert f.status_code == 200, f.text
+    assert f.json()["content"] == "print('hi')\n"
+
+    # Path traversal must be rejected, not resolved outside the skill dir.
+    bad = await client.get(
+        "/api/users/me/skills/tree-skill/file",
+        headers=auth,
+        params={"path": "../secret.txt"},
+    )
+    assert bad.status_code == 400, bad.text

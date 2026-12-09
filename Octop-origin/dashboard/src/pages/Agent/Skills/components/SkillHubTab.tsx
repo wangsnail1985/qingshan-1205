@@ -132,6 +132,10 @@ export default function SkillHubTab({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [installingSlug, setInstallingSlug] = useState<string | null>(null);
   const [installedSlugs, setInstalledSlugs] = useState<Set<string>>(new Set());
+  /** 库内同名技能的来源（user/market/published）：市场覆盖自建技能前需确认。 */
+  const [installedSources, setInstalledSources] = useState<Map<string, string>>(
+    () => new Map(),
+  );
   const [source, setSource] = useState<"hub" | "published">("hub");
   const [publishedSkills, setPublishedSkills] = useState<PublishedSkill[]>([]);
   const [publishedLoading, setPublishedLoading] = useState(false);
@@ -256,14 +260,22 @@ export default function SkillHubTab({
   useEffect(() => {
     if (!installTarget) {
       setInstalledSlugs(new Set());
+      setInstalledSources(new Map());
       return;
     }
-    request<Array<{ name: string; slug?: string }>>(
+    request<Array<{ name: string; slug?: string; source?: string }>>(
       skillListPath(installTarget),
     )
-      .then((rows) =>
-        setInstalledSlugs(new Set((rows ?? []).map((r) => r.slug ?? r.name))),
-      )
+      .then((rows) => {
+        setInstalledSlugs(new Set((rows ?? []).map((r) => r.slug ?? r.name)));
+        setInstalledSources(
+          new Map(
+            (rows ?? [])
+              .filter((r) => typeof r.source === "string")
+              .map((r) => [r.slug ?? r.name, r.source as string]),
+          ),
+        );
+      })
       .catch(() => {
         // non-critical: installed indicators may be stale
       });
@@ -274,18 +286,9 @@ export default function SkillHubTab({
     [installedSlugs, pickedSlugs],
   );
 
-  const handleInstall = useCallback(
+  const runInstall = useCallback(
     async (skill: SkillHubSkill) => {
-      if (onPick) {
-        onPick(skill);
-        setDrawerOpen(false);
-        return;
-      }
-      if (installingSlug) return;
-      if (!installTarget) {
-        message.warning(t("skills.noAgentSelected"));
-        return;
-      }
+      if (!installTarget) return;
       setDrawerOpen(false);
       setInstallingSlug(skill.slug);
       try {
@@ -333,7 +336,41 @@ export default function SkillHubTab({
         setInstallingSlug(null);
       }
     },
-    [agentId, installTarget, installingSlug, onInstalled, onPick, t],
+    [installTarget, onInstalled, t],
+  );
+
+  const handleInstall = useCallback(
+    (skill: SkillHubSkill) => {
+      if (onPick) {
+        onPick(skill);
+        setDrawerOpen(false);
+        return;
+      }
+      if (installingSlug) return;
+      if (!installTarget) {
+        message.warning(t("skills.noAgentSelected"));
+        return;
+      }
+      // 库内同名技能是用户自建的：市场覆盖安装会把自建版本替换掉且来源
+      // 翻转为 market（失去发布权）——先确认，对齐广场安装的覆盖确认。
+      if (
+        installTarget.type === "agent" &&
+        installedSources.get(skill.slug) === "user"
+      ) {
+        Modal.confirm({
+          title: t("skills.marketOverwriteUserTitle"),
+          content: t("skills.marketOverwriteUserContent", {
+            name: skill.name || skill.slug,
+          }),
+          okText: t("skills.reinstall"),
+          cancelText: t("common.cancel"),
+          onOk: () => void runInstall(skill),
+        });
+        return;
+      }
+      void runInstall(skill);
+    },
+    [installedSources, installingSlug, onPick, installTarget, runInstall, t],
   );
 
   const fetchPublished = useCallback(async () => {

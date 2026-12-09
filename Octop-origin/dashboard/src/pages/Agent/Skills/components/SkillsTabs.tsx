@@ -18,6 +18,7 @@ import TabBar, {
 } from "../../../../components/TabLabel/TabBar";
 import InstalledSkillsTab from "./InstalledSkillsTab";
 import SkillHubTab from "./SkillHubTab";
+import { useSkills } from "../useSkills";
 import { useUserSkills } from "../useUserSkills";
 import styles from "../index.module.less";
 import { useCurrentUser } from "../../../../hooks/useCurrentUser";
@@ -75,8 +76,15 @@ export default function SkillsTabs({
     ? activeTab
     : tabs[0]?.key ?? "custom";
   const onInstalledTab = resolvedTab === "custom" || resolvedTab === "builtin";
-  // 用户级技能库：列表合并所有专家的技能，不随所选专家变化（见 useUserSkills）。
-  const installedSkills = useUserSkills(agentId, { enabled: onInstalledTab });
+  // 「我的技能」=用户级技能库：合并用户库全部技能，不随所选专家变化。
+  const userSkills = useUserSkills(agentId, { enabled: onInstalledTab });
+  // 「内置技能」按专家配置：走 /agents/{aid}/skills（启动时同步进工作区的
+  // _builtin_skills + 按专家 skills_disabled 开关），工具栏里的专家下拉切换
+  // 全局当前专家后由 agentId 依赖自动 refetch。
+  const agentSkills = useSkills(agentId, {
+    enabled: resolvedTab === "builtin",
+  });
+  const installedSkills = resolvedTab === "builtin" ? agentSkills : userSkills;
 
   const noAgent = (
     <Empty
@@ -102,6 +110,7 @@ export default function SkillsTabs({
               agentId={agentId}
               kind={resolvedTab === "builtin" ? "builtin" : "custom"}
               {...installedSkills}
+              handlePublish={userSkills.handlePublish}
             />
           ) : (
             noAgent
