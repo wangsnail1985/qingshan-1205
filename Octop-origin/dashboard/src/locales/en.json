@@ -1370,6 +1370,7 @@
     },
     "optionalSkillsLabel": "Optional Skills",
     "optionalSkillsHint": "Pick the library skills this expert uses; unselected skills are not offered to it. Create and import skills under Personalization → Skills.",
+    "optionalSkillsOwnerOnly": "The skill white list is managed by the expert owner; you can only view the skills this expert currently carries.",
     "optionalSkillsPlaceholder": "Select skills"
   },
   "subagents": {

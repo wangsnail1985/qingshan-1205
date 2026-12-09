@@ -1370,6 +1370,7 @@
     },
     "optionalSkillsLabel": "可选技能",
     "optionalSkillsHint": "勾选该专家使用的技能（来自你的技能库）；未勾选的技能不会提供给该专家。技能的创建与导入在「个性化 → 技能」。",
+    "optionalSkillsOwnerOnly": "技能白名单由专家所有者配置，当前仅可查看该专家已携带的技能。",
     "optionalSkillsPlaceholder": "选择技能"
   },
   "subagents": {

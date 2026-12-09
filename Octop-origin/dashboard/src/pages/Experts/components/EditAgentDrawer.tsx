@@ -123,6 +123,9 @@ interface AgentDetail extends AgentRuntimeApiFields {
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
   user_skill_slugs?: string[];
+  /** Owner of the expert (viewer-based ``is_owner`` is authoritative). */
+  user_id?: number | null;
+  is_owner?: boolean;
   config?: Record<string, unknown>;
 }
 
@@ -255,6 +258,31 @@ function EditAgentDrawerBody({
   const { refresh } = useAgent();
   const userSkills = useUserSkills(agent.agent_id, { enabled: true });
   const skillDisplayName = useSkillDisplayName();
+  /** 该专家当前实际挂载的库技能（GET /agents/{id}/skills 的 workspace 行）。 */
+  const [carriedSkillSlugs, setCarriedSkillSlugs] = useState<string[]>([]);
+  /** 存量专家（无显式白名单）——保存时不得固化白名单，除非用户改过。 */
+  const [skillsTouched, setSkillsTouched] = useState(false);
+  /** 白名单仅所有者可改；非所有者只读展示该专家携带的技能。 */
+  const [skillsEditable, setSkillsEditable] = useState(true);
+  // 选项 = 当前用户的库技能 + 该专家已携带但不在本库中的技能（共享专家由
+  // 所有者配置，成员/管理员视角需能看到该专家实际携带的清单）。
+  const skillOptionList = useMemo(() => {
+    const options = userSkills.skills
+      .filter((skill) => skill.kind === "workspace")
+      .map((skill) => ({
+        value: skill.slug,
+        label: `${skill.emoji ? `${skill.emoji} ` : ""}${
+          skill.displayName || skill.name || skill.slug
+        }`,
+      }));
+    const known = new Set(options.map((option) => option.value));
+    for (const slug of carriedSkillSlugs) {
+      if (!known.has(slug)) {
+        options.push({ value: slug, label: slug });
+      }
+    }
+    return options;
+  }, [carriedSkillSlugs, userSkills.skills]);
   const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
   const [form] = Form.useForm<EditFormValues>();
   const watchedRunner = Form.useWatch("runner", form);
@@ -327,6 +355,8 @@ function EditAgentDrawerBody({
     setLoading(true);
     setPathMappings([]);
     setAgentConfig({});
+    setCarriedSkillSlugs([]);
+    setSkillsTouched(false);
 
     const load = async () => {
       try {
@@ -335,6 +365,8 @@ function EditAgentDrawerBody({
 
         const cfg = ag.config ?? {};
         setAgentConfig(cfg);
+        // 白名单仅所有者可改（非所有者=共享专家的成员/管理员）。
+        setSkillsEditable(ag.is_owner === undefined ? true : Boolean(ag.is_owner));
         const colorFromRow =
           typeof ag.color === "string"
             ? ag.color
@@ -383,6 +415,33 @@ function EditAgentDrawerBody({
             ? ag.user_skill_slugs
             : undefined,
         });
+        // 存量专家（无显式白名单）= 显示该专家**实际携带**的库技能；未携带
+        // 则显示为空——不再用「用户库全量」冒充已选（那会把未挂载技能显示
+        // 成已选，保存后还会静默固化全库）。
+        if (!Array.isArray(cfg.user_skill_slugs) && !Array.isArray(ag.user_skill_slugs)) {
+          void (async () => {
+            try {
+              const rows = await request<
+                Array<{ slug?: string; name?: string; kind?: string }>
+              >(`/agents/${agent.agent_id}/skills`);
+              if (cancelled) return;
+              const carried = (Array.isArray(rows) ? rows : [])
+                .filter((row) => row.kind === "workspace")
+                .map((row) => row.slug || row.name || "")
+                .filter((slug) => Boolean(slug));
+              setCarriedSkillSlugs(carried);
+              if (!skillsTouched) {
+                form.setFieldValue("user_skill_slugs", carried);
+              }
+            } catch {
+              if (cancelled) return;
+              setCarriedSkillSlugs([]);
+              if (!skillsTouched) {
+                form.setFieldValue("user_skill_slugs", []);
+              }
+            }
+          })();
+        }
         const nextVisibility: ResourceVisibilityMode =
           ag.visibility === "groups" && mySyncGroupId != null
             ? (ag.group_ids ?? []).length === 1 &&
@@ -492,24 +551,9 @@ function EditAgentDrawerBody({
     };
   }, [agent.agent_id, agent.kind, message, t]);
 
-  // Legacy experts have no ``user_skill_slugs`` key (= whole library). Seed
-  // the field with the current library slugs on first load so a save keeps
-  // the effective set instead of silently emptying it.
-  useEffect(() => {
-    if (
-      agent.kind !== "managed" &&
-      !userSkills.loading &&
-      userSkills.skills.length > 0 &&
-      form.getFieldValue("user_skill_slugs") === undefined
-    ) {
-      form.setFieldValue(
-        "user_skill_slugs",
-        userSkills.skills
-          .filter((s) => s.kind === "workspace")
-          .map((s) => s.slug),
-      );
-    }
-  }, [agent.kind, form, userSkills.loading, userSkills.skills]);
+  // 存量专家（无显式白名单）的回填已在 load() 内按「实际携带的技能」处理
+  // （携带集来自 GET /agents/{id}/skills；未携带则空），这里不再用用户库
+  // 全量预填——那会把未挂载技能显示成已选，保存时还会静默固化全库。
 
   const handleSave = useCallback(async () => {
     const values = await form.validateFields();
@@ -617,12 +661,19 @@ function EditAgentDrawerBody({
       }
 
       const stored = form.getFieldsValue(true) as EditFormValues;
-      // User-library white list: the form always resolves to a concrete list
-      // (stored value, or the whole library for legacy experts before first
-      // save), so saving never flips a legacy expert to "no skills".
-      nextConfig.user_skill_slugs = Array.isArray(stored.user_skill_slugs)
-        ? stored.user_skill_slugs
-        : [];
+      // 用户库白名单：显式白名单（config 已有键）或用户本次改过选择时才写入。
+      // 存量专家（无键=按实际携带展示）若未改动选择则保持无键，避免一次
+      // 无关保存把「挂载全部」固化成显式清单；非所有者一律不写。
+      const hasExplicitWhitelist = Array.isArray(
+        (agentConfig as Record<string, unknown>).user_skill_slugs,
+      );
+      if (skillsEditable && (hasExplicitWhitelist || skillsTouched)) {
+        nextConfig.user_skill_slugs = Array.isArray(stored.user_skill_slugs)
+          ? stored.user_skill_slugs
+          : [];
+      } else {
+        delete nextConfig.user_skill_slugs;
+      }
       await request(`/agents/${agent.agent_id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -1132,20 +1183,19 @@ function EditAgentDrawerBody({
                 <Form.Item
                   name="user_skill_slugs"
                   label={t("experts.optionalSkillsLabel")}
-                  extra={t("experts.optionalSkillsHint")}
+                  extra={
+                    skillsEditable
+                      ? t("experts.optionalSkillsHint")
+                      : t("experts.optionalSkillsOwnerOnly")
+                  }
                 >
                   <Select
                     mode="multiple"
-                    allowClear
+                    allowClear={skillsEditable}
+                    disabled={!skillsEditable}
                     loading={userSkills.loading}
-                    options={userSkills.skills
-                      .filter((skill) => skill.kind === "workspace")
-                      .map((skill) => ({
-                        value: skill.slug,
-                        label: `${skill.emoji ? `${skill.emoji} ` : ""}${
-                          skill.displayName || skill.name || skill.slug
-                        }`,
-                      }))}
+                    onChange={() => setSkillsTouched(true)}
+                    options={skillOptionList}
                     placeholder={t("experts.optionalSkillsPlaceholder")}
                   />
                 </Form.Item>
