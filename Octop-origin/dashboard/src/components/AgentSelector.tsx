@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import cx from "classnames";
 import { useAgent, type OctopAgent } from "../context/AgentContext";
-import { ownedSoloExperts, ownedTeamAgents } from "../utils/sharedExpert";
+import { soloExperts, ownedTeamAgents } from "../utils/sharedExpert";
 import {
   labelSelectorGroups,
   nextPickerSelection,
@@ -191,9 +191,11 @@ export default function AgentSelector({
     if (onChange) onChange(id);
     else setActiveAgent(id);
   };
+  // Owned first, then shared experts: members of a department work with the
+  // department's shared experts and must be able to pick them here.
   const soloSelectable = useMemo(
     () =>
-      ownedSoloExperts(agents).filter(
+      soloExperts(agents).filter(
         (agent) => !hideManaged || agent.kind !== "managed",
       ),
     [agents, hideManaged],

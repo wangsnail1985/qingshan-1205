@@ -96,7 +96,6 @@ function CronJobsPage() {
     useCardTableView("table");
   const navigate = useNavigate();
   const { activeAgentId, activeAgent } = useAgent();
-  const canManageJobs = activeAgent?.is_owner === true;
   const taskExamples = useTaskExamples(activeAgentId);
   const {
     jobs,
@@ -246,9 +245,10 @@ function CronJobsPage() {
     stickyColumns: !isMobile,
   });
 
-  // Shared experts are not a task scope. Non-owners should see the same
-  // "pick an agent" empty as if nothing were selected — no shared-expert copy.
-  if (!activeAgentId || !canManageJobs) {
+  // Cron scope follows agent visibility: a member picking a shared expert
+  // manages their OWN jobs on it (server scopes jobs by creator), so the
+  // old owner-only gate that blanked the picker for members is gone.
+  if (!activeAgentId) {
     return (
       <PageShell
         title={t("pageShell.tasks.title")}

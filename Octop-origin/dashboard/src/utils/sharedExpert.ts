@@ -76,11 +76,27 @@ export function ownedExperts<T extends SharedExpertAccess>(agents: T[]): T[] {
   return agents.filter(isOwnedExpert);
 }
 
-/** Owned solo experts — host pickers must not list team hosts. */
+/** Owned solo experts - host pickers must not list team hosts. */
 export function ownedSoloExperts<
   T extends SharedExpertAccess & { kind?: string },
 >(agents: T[]): T[] {
   return ownedExperts(agents).filter((item) => !isTeamAgent(item));
+}
+
+/**
+ * All solo experts the user can see (owned first, then shared), used by
+ * pickers where a shared expert is a selectable scope: members without any
+ * owned expert must still be able to pick the shared experts they work with
+ * (cron jobs on a shared expert are owned by their creator server-side).
+ */
+export function soloExperts<T extends SharedExpertAccess & { kind?: string }>(
+  agents: T[],
+): T[] {
+  const owned = ownedSoloExperts(agents);
+  const shared = agents.filter(
+    (item) => !isOwnedExpert(item) && !isTeamAgent(item),
+  );
+  return [...owned, ...shared];
 }
 
 /** Owned team hosts — memory / channels pickers. */
