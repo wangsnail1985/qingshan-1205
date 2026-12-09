@@ -358,6 +358,14 @@ export default function SessionList({
       Persisted so the last pick is restored after a reload. */
   const [pickedByScope, setPickedByScope] = usePickedByScope();
   const pickedAgentId = pickedByScope[navScope] ?? null;
+  // Entering a conversation (expert-page 对话 button, external link) points
+  // the chat pane at that expert; the sidebar's picked expert must follow,
+  // otherwise the sidebar keeps listing the previous expert's sessions.
+  useEffect(() => {
+    if (activeAgentId && pickedAgentId !== activeAgentId) {
+      setPickedByScope((prev) => ({ ...prev, [navScope]: activeAgentId }));
+    }
+  }, [activeAgentId, navScope, pickedAgentId, setPickedByScope]);
 
   const pickAgent = useCallback(
     (id: string | null) => {

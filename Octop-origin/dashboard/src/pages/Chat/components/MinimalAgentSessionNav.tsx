@@ -401,6 +401,14 @@ export default function MinimalAgentSessionNav({
         : null,
     [scopeAgents, pickedAgentId],
   );
+  // Entering a conversation (expert-page 对话 button, external link) points
+  // the chat pane at that expert; the rail's picked expert must follow,
+  // otherwise the sidebar keeps listing the previous expert's sessions.
+  useEffect(() => {
+    if (activeAgentId && pickedAgentId !== activeAgentId) {
+      setPickedByScope((prev) => ({ ...prev, [navScope]: activeAgentId }));
+    }
+  }, [activeAgentId, navScope, pickedAgentId, setPickedByScope]);
   /** Conversation-content hits for the picked expert only. Title matches stay
       instant and cross-expert; content matching needs a backend round-trip,
       so it is debounced and merged into the picked expert's group once back. */
