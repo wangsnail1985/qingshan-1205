@@ -222,6 +222,17 @@ export function MediaGenerationSettingsPanel() {
 
   const persist = useCallback(
     async (next: MediaGenerationDraft): Promise<boolean> => {
+      // 生图路由必填（有可用生图厂商时）；生视频路由可不选。
+      if (
+        next.enabled &&
+        next.default_image_provider == null &&
+        next.providers.some(
+          (provider) => provider.enabled && provider.image_enabled,
+        )
+      ) {
+        message.warning(t("mediaGeneration.imageRouteRequired"));
+        return false;
+      }
       setSaving(true);
       try {
         const saved = await mediaGenerationApi.save({

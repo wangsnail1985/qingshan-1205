@@ -3411,7 +3411,8 @@
     "testVideoModel": "提交并取消视频测试任务",
     "imageTestSuccess": "图片模型调用成功",
     "videoTestSuccess": "视频模型已接受测试任务并已请求取消",
-    "modelTestBillingHint": "模型测试会向所选服务商提交真实请求，可能产生少量费用；异步任务被接受后会尽力立即取消。"
+    "modelTestBillingHint": "模型测试会向所选服务商提交真实请求，可能产生少量费用；异步任务被接受后会尽力立即取消。",
+    "imageRouteRequired": "请先选择默认生图路由"
   },
   "toolFeedback": {
     "failed": "调用失败",

@@ -108,4 +108,5 @@ async def test_media_provider_presets_include_all_p0_adapters(
         "qwen-image-2.1-pro",
         "qwen-image-2.0-pro",
     ]
-    assert presets["qwen"]["video_models"] == []
+    # qianwenai gateway added a video model (happywan-prime).
+    assert presets["qwen"]["video_models"] == ["happywan-prime"]

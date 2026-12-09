@@ -521,8 +521,11 @@ class MediaGenerationSettingsStore:
         credentials: dict[str, str],
     ) -> None:
         capable = [item for item in providers if item.enabled and getattr(item, f"{kind}_enabled")]
-        if enabled and capable and route is None:
-            raise _bad_args(f"default_{kind}_provider is required")
+        # Image route is required once media generation is on and a capable
+        # provider exists; the video route is optional (unset just disables
+        # video generation for requests without an explicit route).
+        if kind == "image" and enabled and capable and route is None:
+            raise _bad_args("default_image_provider is required")
         if route is None:
             return
         target = by_id.get(route)

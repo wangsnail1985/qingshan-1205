@@ -3411,7 +3411,8 @@
     "testVideoModel": "Submit and cancel video test",
     "imageTestSuccess": "Image model call succeeded",
     "videoTestSuccess": "The video model accepted the test task and cancellation was requested",
-    "modelTestBillingHint": "Model tests submit real requests to the selected provider and may incur a small charge. Async tasks are cancelled on a best-effort basis after acceptance."
+    "modelTestBillingHint": "Model tests submit real requests to the selected provider and may incur a small charge. Async tasks are cancelled on a best-effort basis after acceptance.",
+    "imageRouteRequired": "Select a default image-generation route first"
   },
   "toolFeedback": {
     "failed": "Failed",
