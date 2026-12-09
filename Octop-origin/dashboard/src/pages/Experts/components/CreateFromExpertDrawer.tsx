@@ -78,6 +78,7 @@ import ExpertAvatarPicker from "./ExpertAvatarPicker";
 import { ResourceVisibilityFormItem } from "../../../components/ResourceVisibilityFields";
 import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
 import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
+import { useUserSkills } from "../../Agent/Skills/useUserSkills";
 import WelcomeConfig, { type WelcomeConfigRef } from "./WelcomeConfig";
 import {
   normalizeQuickPrompts,
@@ -261,6 +262,9 @@ export default function CreateFromExpertDrawer({
   const [pendingCopySkills, setPendingCopySkills] = useState<
     { agent_id: string; slug: string }[]
   >([]);
+  /** 用户库白名单：勾选的库技能挂载给该专家（其余库技能不可见）。 */
+  const [presetSkillSlugs, setPresetSkillSlugs] = useState<string[]>([]);
+  const userSkills = useUserSkills(null, { enabled: open });
   const [skillPickerOpen, setSkillPickerOpen] = useState(false);
   const [subagentPickerOpen, setSubagentPickerOpen] = useState(false);
   const [localEditPath, setLocalEditPath] = useState<string | null>(null);
@@ -331,6 +335,7 @@ export default function CreateFromExpertDrawer({
 
     setPendingHubSkills([]);
     setPendingCopySkills([]);
+    setPresetSkillSlugs([]);
     setLocalEditPath(null);
     setSubagentPickerOpen(false);
     setDetailPrompts(null);
@@ -484,6 +489,9 @@ export default function CreateFromExpertDrawer({
           ? { omit_files: composerPatch.omit_files }
           : {}),
         ...(pendingHubSkills.length ? { hub_skills: pendingHubSkills } : {}),
+        ...(presetSkillSlugs.length
+          ? { user_skill_slugs: presetSkillSlugs }
+          : {}),
         ...(pageConfigPrompts !== undefined
           ? { quick_prompts: pageConfigPrompts }
           : {}),
@@ -805,6 +813,27 @@ export default function CreateFromExpertDrawer({
             );
           }}
         />
+        <Form.Item
+          label={t("experts.optionalSkillsLabel")}
+          extra={t("experts.optionalSkillsHint")}
+        >
+          <Select
+            mode="multiple"
+            allowClear
+            value={presetSkillSlugs}
+            onChange={(next) => setPresetSkillSlugs(next)}
+            loading={userSkills.loading}
+            options={userSkills.skills
+              .filter((skill) => skill.kind === "workspace")
+              .map((skill) => ({
+                value: skill.slug,
+                label: `${skill.emoji ? `${skill.emoji} ` : ""}${
+                  skill.displayName || skill.name || skill.slug
+                }`,
+              }))}
+            placeholder={t("experts.optionalSkillsPlaceholder")}
+          />
+        </Form.Item>
         <ExpertComposerDefaultsFields />
 
         <MoreConfigCollapse>

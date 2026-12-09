@@ -42,6 +42,59 @@ def library_skill_dir_for(root: Path, user_id: int | None) -> Path | None:
     return path if path.is_dir() else None
 
 
+def library_slugs(root: Path, user_id: int | None) -> set[str]:
+    """Slugs currently present in the user's library (dirs with a manifest)."""
+    if not user_id:
+        return set()
+    lib = user_skills_dir(user_id, root=root)
+    if not lib.is_dir():
+        return set()
+    return {
+        p.name
+        for p in lib.iterdir()
+        if p.is_dir() and not p.name.startswith(".") and (p / MANIFEST_FILENAME).is_file()
+    }
+
+
+
+
+def sync_user_library_view(
+    store: "UserSkillStore",
+    selected: Sequence[str] | None,
+    view_dir: Path,
+) -> int:
+    """Mirror the selected library skills into an expert's view directory.
+
+    ``view_dir`` lives inside the expert workspace (``.octop/user-library``)
+    so the workspace-scoped backend can read it; the library itself stays in
+    ``users/<uid>/skills``. ``selected=None`` mirrors the whole library
+    (legacy experts without a white list). Returns the number of skills
+    mirrored.
+    """
+    slugs: set[str]
+    if selected is None:
+        slugs = {
+            p.name
+            for p in store.root.iterdir()
+            if p.is_dir() and not p.name.startswith(".") and (p / MANIFEST_FILENAME).is_file()
+        } if store.root.is_dir() else set()
+    else:
+        slugs = {s for s in selected if store.skill_exists(s)}
+    view_dir.mkdir(parents=True, exist_ok=True)
+    keep = set()
+    for slug in slugs:
+        target = view_dir / slug
+        keep.add(slug)
+        target.mkdir(parents=True, exist_ok=True)
+        for rel, data in store.read_files(slug):
+            target_file = target / rel
+            target_file.parent.mkdir(parents=True, exist_ok=True)
+            target_file.write_bytes(data)
+    for child in view_dir.iterdir():
+        if child.is_dir() and child.name not in keep:
+            shutil.rmtree(child, ignore_errors=True)
+    return len(keep)
+
 def read_library_disabled(root: Path, user_id: int | None) -> set[str]:
     """Slugs the user disabled in their own library."""
     if not user_id:

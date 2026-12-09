@@ -38,6 +38,7 @@ class SkillHubMarketAgentCreateOptions:
     skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
+    user_skill_slugs: list[str] | None = None
     max_iters: int | None = None
     max_input_length: int | None = None
     temperature: float | None = None
@@ -148,6 +149,8 @@ async def create_agent_from_skillhub_skillset(
         config_extra["providers"] = list(options.providers)
     if options.backend:
         config_extra["backend"] = options.backend
+    if options.user_skill_slugs is not None:
+        config_extra["user_skill_slugs"] = list(options.user_skill_slugs)
     from octop.infra.agents.workspace.dir import apply_explicit_workspace_dir  # noqa: PLC0415
 
     apply_explicit_workspace_dir(config_extra, options.workspace_dir)

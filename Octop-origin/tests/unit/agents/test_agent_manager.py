@@ -3345,3 +3345,79 @@ def test_validate_knowledge_base_ids_admin_bypass_and_user_visibility(
     with pytest.raises(OctopError) as exc:
         manager.validate_knowledge_base_ids(plain, [kb.id])
     assert exc.value.code is ErrorCode.KNOWLEDGE_NOT_FOUND
+
+
+def test_build_harness_config_user_library_whitelist(
+    manager: AgentManager, tmp_path: Path
+) -> None:
+    """``user_skill_slugs`` in the agent config narrows the owner library to
+    the selected slugs: the in-workspace view directory mirrors ONLY the
+    selected skills (unselected never reach the expert)."""
+    from octop.infra.skills.user_library import UserSkillStore
+
+    uid = 1
+    store = UserSkillStore(
+        manager._paths.root / "users" / str(uid) / "skills"
+    )
+    for slug in ("alpha", "beta", "gamma"):
+        manifest = (
+            "---\nname: " + slug + "\ndescription: d\n---\n"
+        )
+        store.write_files(
+            slug,
+            [("SKILL.md", manifest.encode("utf-8"))],
+        )
+
+    ws_dir = manager.resolve_workspace_dir("01AGENT")
+    row = _row(
+        config_json=json.dumps(
+            {
+                "user_skill_slugs": ["alpha"],
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": str(ws_dir),
+                    "virtual_mode": True,
+                },
+            }
+        )
+    )
+    built = manager._build_harness_config(row)
+
+    # skills_dir gains the in-workspace view directory
+    view_dir = ws_dir / ".octop" / "user-library"
+    assert any(str(view_dir) == entry for entry in built.skills_dir)
+    # view mirrors ONLY the selected skill
+    assert (view_dir / "alpha" / "SKILL.md").is_file()
+    assert not (view_dir / "beta").exists()
+    assert not (view_dir / "gamma").exists()
+
+
+def test_build_harness_config_without_whitelist_keeps_library(
+    manager: AgentManager, tmp_path: Path
+) -> None:
+    """No ``user_skill_slugs`` key = whole library (legacy experts unaffected)."""
+    from octop.infra.skills.user_library import UserSkillStore
+
+    uid = 1
+    store = UserSkillStore(
+        manager._paths.root / "users" / str(uid) / "skills"
+    )
+    store.write_files(
+        "alpha",
+        [("SKILL.md", b"---\nname: alpha\ndescription: d\n---\n")],
+    )
+
+    ws_dir = str(manager.resolve_workspace_dir("01AGENT"))
+    row = _row(
+        config_json=json.dumps(
+            {
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": ws_dir,
+                    "virtual_mode": True,
+                }
+            }
+        )
+    )
+    built = manager._build_harness_config(row)
+    assert "alpha" not in set(built.skills_disabled)

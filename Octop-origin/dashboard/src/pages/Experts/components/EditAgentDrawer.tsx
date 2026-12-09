@@ -41,6 +41,7 @@ import { workspaceApi } from "../../../api/modules/workspace";
 import { apiErrorMessage, isNotFoundApiError } from "../../../utils/apiError";
 import { isAgentChatReady } from "../../../utils/agentError";
 import { useAgentFormResources } from "../../../hooks/useAgentFormResources";
+import { useUserSkills } from "../../Agent/Skills/useUserSkills";
 import { octopAgentsApi } from "../../../api/modules/octopAgents";
 import { useAgent, type OctopAgent } from "../../../context/AgentContext";
 import {
@@ -121,6 +122,7 @@ interface AgentDetail extends AgentRuntimeApiFields {
   group_ids?: string[];
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
+  user_skill_slugs?: string[];
   config?: Record<string, unknown>;
 }
 
@@ -165,6 +167,8 @@ interface EditFormValues extends AgentRuntimeFormValues {
   enable_trajectory?: boolean;
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
+  /** User-library white list: slugs this expert uses. */
+  user_skill_slugs?: string[];
   runner?: string;
   permission_mode?: boolean;
   session_mode?: string;
@@ -249,6 +253,7 @@ function EditAgentDrawerBody({
   const mySyncGroupId = useMySyncGroupId();
   const { modal, message } = App.useApp();
   const { refresh } = useAgent();
+  const userSkills = useUserSkills(agent.agent_id, { enabled: true });
   const skillDisplayName = useSkillDisplayName();
   const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
   const [form] = Form.useForm<EditFormValues>();
@@ -370,6 +375,9 @@ function EditAgentDrawerBody({
             ? ag.knowledge_base_ids
             : [],
           mcp_servers: Array.isArray(ag.mcp_servers) ? ag.mcp_servers : [],
+          user_skill_slugs: Array.isArray(ag.user_skill_slugs)
+            ? ag.user_skill_slugs
+            : undefined,
         });
         const nextVisibility: ResourceVisibilityMode =
           ag.visibility === "groups" && mySyncGroupId != null
@@ -480,6 +488,25 @@ function EditAgentDrawerBody({
     };
   }, [agent.agent_id, agent.kind, message, t]);
 
+  // Legacy experts have no ``user_skill_slugs`` key (= whole library). Seed
+  // the field with the current library slugs on first load so a save keeps
+  // the effective set instead of silently emptying it.
+  useEffect(() => {
+    if (
+      agent.kind !== "managed" &&
+      !userSkills.loading &&
+      userSkills.skills.length > 0 &&
+      form.getFieldValue("user_skill_slugs") === undefined
+    ) {
+      form.setFieldValue(
+        "user_skill_slugs",
+        userSkills.skills
+          .filter((s) => s.kind === "workspace")
+          .map((s) => s.slug),
+      );
+    }
+  }, [agent.kind, form, userSkills.loading, userSkills.skills]);
+
   const handleSave = useCallback(async () => {
     const values = await form.validateFields();
     if (values.backend_choice === "composite") {
@@ -586,6 +613,12 @@ function EditAgentDrawerBody({
       }
 
       const stored = form.getFieldsValue(true) as EditFormValues;
+      // User-library white list: the form always resolves to a concrete list
+      // (stored value, or the whole library for legacy experts before first
+      // save), so saving never flips a legacy expert to "no skills".
+      nextConfig.user_skill_slugs = Array.isArray(stored.user_skill_slugs)
+        ? stored.user_skill_slugs
+        : [];
       await request(`/agents/${agent.agent_id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -1087,14 +1120,31 @@ function EditAgentDrawerBody({
                   );
                 }}
               />
-              {/* 可选技能样式与「可选知识库」一致（label + 提示）。普通专家创建后，
-                  技能的安装/移除在「个性化 → 技能」中管理；托管专家无个性化技能
-                  安装入口（技能包挂载入口已按产品要求移除）。 */}
+              {/* 用户库白名单：勾选的库技能挂载给该专家，未勾选的库技能不
+                  提供给该专家（技能本身仍在用户库，其他专家不受影响）。
+                  技能的创建/导入/管理入口仍在「个性化 → 技能」。托管专家
+                  无用户库（沿用其既有的技能来源）。 */}
               {agent.kind !== "managed" ? (
                 <Form.Item
+                  name="user_skill_slugs"
                   label={t("experts.optionalSkillsLabel")}
-                  extra={t("experts.skillsManagedInPersonalization")}
-                />
+                  extra={t("experts.optionalSkillsHint")}
+                >
+                  <Select
+                    mode="multiple"
+                    allowClear
+                    loading={userSkills.loading}
+                    options={userSkills.skills
+                      .filter((skill) => skill.kind === "workspace")
+                      .map((skill) => ({
+                        value: skill.slug,
+                        label: `${skill.emoji ? `${skill.emoji} ` : ""}${
+                          skill.displayName || skill.name || skill.slug
+                        }`,
+                      }))}
+                    placeholder={t("experts.optionalSkillsPlaceholder")}
+                  />
+                </Form.Item>
               ) : null}
               <ExpertComposerDefaultsFields agentId={agent.agent_id} />
             </Form>

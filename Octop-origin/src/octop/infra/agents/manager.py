@@ -4925,19 +4925,46 @@ class AgentManager:
             # automatically offers the whole user library, last-one-wins over
             # legacy per-workspace copies.
             from octop.infra.skills.user_library import (  # noqa: PLC0415
-                library_skill_dir_for,
+                UserSkillStore,
                 read_library_disabled,
+                sync_user_library_view,
+                user_skills_dir,
             )
 
-            user_library_dir = library_skill_dir_for(self._paths.root, row.user_id)
-            if user_library_dir is not None and self._backend_supports_host_skill_packages(
-                backend,
-                workspace_dir=workspace_dir,
-            ):
-                skill_dirs = skill_dirs + [str(user_library_dir)]
-                user_library_disabled = read_library_disabled(
-                    self._paths.root, row.user_id
+            # Owner's personal skill library is mirrored into a view directory
+            # INSIDE the expert workspace (``.octop/user-library``): mounting
+            # the library directory itself would put it outside the
+            # workspace-scoped backend, which rejects every read. The view
+            # mirrors the whole library, or only the slugs selected via
+            # ``user_skill_slugs`` in the agent config (per-expert white
+            # list; absent key = whole library).
+            if row.user_id and not team_host:
+                user_library_dir = user_skills_dir(
+                    row.user_id, root=self._paths.root
                 )
+                if user_library_dir.is_dir():
+                    selected = cfg.get("user_skill_slugs")
+                    view_dir = (
+                        workspace_dir
+                        / (system_files_path_from_config(cfg) or ".octop")
+                        / "user-library"
+                    )
+                    try:
+                        mirrored = sync_user_library_view(
+                            UserSkillStore(user_library_dir),
+                            selected if isinstance(selected, list) else None,
+                            view_dir,
+                        )
+                        skill_dirs = skill_dirs + [str(view_dir)]
+                        user_library_disabled = read_library_disabled(
+                            self._paths.root, row.user_id
+                        )
+                    except Exception:  # noqa: BLE001
+                        logger.warning(
+                            "user library view sync failed for %s",
+                            row.agent_id,
+                            exc_info=True,
+                        )
             if self._plugin_manager is not None:
                 for plugin_item in self._plugin_manager.list_installed():
                     plugin_id = str(plugin_item.get("id") or "")

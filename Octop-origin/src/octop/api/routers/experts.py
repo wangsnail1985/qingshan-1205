@@ -160,6 +160,13 @@ class FromExpertBody(AgentRuntimeFields):
     skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
+    user_skill_slugs: list[str] | None = Field(
+        default=None,
+        description=(
+            "User-library skills this expert uses. Present (even empty) = only "
+            "these are mounted; absent = the whole owner library is mounted."
+        ),
+    )
     color: str | None = None
     agent_id: str | None = Field(
         default=None,
@@ -215,6 +222,7 @@ class InstallPublishedExpertBody(AgentRuntimeFields):
     skill_package_ids: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
+    user_skill_slugs: list[str] | None = None
     color: str | None = None
     agent_id: str | None = Field(
         default=None,
@@ -959,6 +967,7 @@ async def install_expert_hub_item(
                 agent_id=body.agent_id,
                 welcome_message=body.welcome_message,
                 skill_package_ids=package_ids,
+                user_skill_slugs=body.user_skill_slugs,
                 knowledge_base_ids=kb_ids,
                 mcp_servers=servers,
                 enable_trajectory=body.enable_trajectory,
@@ -1076,6 +1085,9 @@ async def create_agent_from_expert(
     )
 
     config_extra: dict[str, Any] = {}
+    if body.user_skill_slugs is not None:
+        # Per-expert white list over the owner's user skill library.
+        config_extra["user_skill_slugs"] = list(body.user_skill_slugs)
     if body.providers:
         config_extra["providers"] = list(body.providers)
     if body.backend:

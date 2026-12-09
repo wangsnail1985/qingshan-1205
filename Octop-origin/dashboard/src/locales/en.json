@@ -1369,7 +1369,7 @@
       "sessionModeHint": "Modes come from the managed agent. New chats start here, and a chat can still switch."
     },
     "optionalSkillsLabel": "Optional Skills",
-    "optionalSkillsHint": "Copies the selected skills from My Skills into this expert's workspace at create time.",
+    "optionalSkillsHint": "Pick the library skills this expert uses; unselected skills are not offered to it. Create and import skills under Personalization → Skills.",
     "optionalSkillsPlaceholder": "Select skills"
   },
   "subagents": {

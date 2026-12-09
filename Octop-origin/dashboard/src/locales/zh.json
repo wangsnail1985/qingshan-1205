@@ -1369,7 +1369,7 @@
       "sessionModeHint": "按当前托管智能体提供的模式。新对话默认用这里的选择，单个对话里还可以改。"
     },
     "optionalSkillsLabel": "可选技能",
-    "optionalSkillsHint": "创建时把选中的技能复制到该专家的工作区（来自「我的技能」）。",
+    "optionalSkillsHint": "勾选该专家使用的技能（来自你的技能库）；未勾选的技能不会提供给该专家。技能的创建与导入在「个性化 → 技能」。",
     "optionalSkillsPlaceholder": "选择技能"
   },
   "subagents": {
