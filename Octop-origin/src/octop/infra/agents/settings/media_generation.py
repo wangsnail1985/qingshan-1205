@@ -115,8 +115,8 @@ MEDIA_PROVIDER_PRESETS: dict[MediaProviderName, MediaProviderPreset] = {
         display_name="Qwen",
         base_url=QWEN_BASE_URL,
         image_models=QWEN_IMAGE_MODELS,
-        # The OpenAI-compatible gateway exposes no video model.
-        video_models=(),
+        # qianwenai gateway added a video model (happywan-prime).
+        video_models=("happywan-prime",),
     ),
 }
 
