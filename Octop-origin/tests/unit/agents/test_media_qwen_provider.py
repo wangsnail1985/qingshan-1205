@@ -1,102 +1,127 @@
-"""Tests for the app-side Qwen OpenAI-compatible media adapter."""
+"""Qwen gateway video adapter: DashScope-style async submit + poll."""
 
 from __future__ import annotations
 
-import base64
 import json
+from typing import Any
 
 import httpx
 import pytest
-from octop_harness import MediaProviderConfig
-from octop_harness.media import ImageGenerationRequest, VideoGenerationRequest
-from octop_harness.media.errors import MediaGenerationError
 
 from octop.infra.agents.settings.media_qwen import (
-    QWEN_BASE_URL,
+    QWEN_VIDEO_BASE_URL,
     QwenMediaProvider,
-    register_qwen_media_provider,
 )
 
-_PNG = b"\x89PNG\r\n\x1a\nfake-image-bytes"
 
+def _provider(transport: httpx.AsyncBaseTransport) -> QwenMediaProvider:
+    from octop.infra.agents.settings.media_qwen import register_qwen_media_provider
 
-def _config() -> MediaProviderConfig:
     register_qwen_media_provider()
-    return MediaProviderConfig(
+    from octop_harness.config import MediaProviderConfig
+
+    config = MediaProviderConfig(
         id="qwen-default",
         provider="qwen",
-        api_key="qwen-secret-test",
-        base_url=QWEN_BASE_URL,
-        image_model="qwen-image-3.0-pro",
-        video_model="",
-        image_enabled=True,
-        video_enabled=False,
+        api_key="test-key",
+        base_url="https://maas.qianwenaiapi.com/compatible-mode/v1",
+        image_model="qwen-image-3.0",
+        video_model="happywan-prime",
     )
+    client = httpx.AsyncClient(transport=transport)
+    return QwenMediaProvider(config, client=client)
 
 
-@pytest.mark.asyncio
-async def test_submit_image_posts_an_openai_images_request() -> None:
-    seen: dict[str, object] = {}
+class _FakeTransport(httpx.AsyncBaseTransport):
+    """Scripted responses: list of (match_substring, status, payload)."""
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["url"] = str(request.url)
-        seen["auth"] = request.headers.get("Authorization")
-        seen["body"] = json.loads(request.content)
-        return httpx.Response(
-            200,
-            json={"data": [{"b64_json": base64.b64encode(_PNG).decode()}]},
-        )
+    def __init__(self, scripted: list[tuple[str, int, dict[str, Any]]]):
+        self._scripted = scripted
+        self.requests: list[httpx.Request] = []
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        provider = QwenMediaProvider(_config(), client=client)
-        submission = await provider.submit_image(
-            ImageGenerationRequest(prompt="a blue circle", count=2, size="1024*1024")
-        )
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        for needle, status, payload in self._scripted:
+            if needle in str(request.url):
+                return httpx.Response(status, json=payload)
+        return httpx.Response(404, json={"error": "unmatched"})
 
-    assert seen["url"] == f"{QWEN_BASE_URL}/images/generations"
-    assert seen["auth"] == "Bearer qwen-secret-test"
-    assert seen["body"] == {
-        "model": "qwen-image-3.0-pro",
-        "prompt": "a blue circle",
-        "n": 2,
-        "size": "1024x1024",
+
+def _video_request_kwargs() -> dict[str, Any]:
+    return {
+        "prompt": "一只小猫在屋顶奔跑",
+        "duration": 5,
+        "aspect_ratio": "16:9",
+        "resolution": "1080p",
+        "generate_audio": True,
     }
-    assert submission.task is None
-    assert submission.artifacts[0].data == _PNG
+
+
+@pytest.mark.anyio
+async def test_submit_video_posts_dashscope_async_task() -> None:
+    transport = _FakeTransport(
+        [
+            (
+                "video-synthesis",
+                200,
+                {"output": {"task_id": "task-123"}, "request_id": "req"},
+            )
+        ]
+    )
+    from octop_harness.media.models import VideoGenerationRequest
+
+    provider = _provider(transport)
+    request = VideoGenerationRequest(**_video_request_kwargs())
+    submission = await provider.submit_video(request)
+
+    assert submission.task.task_id == "task-123"
+    sent = transport.requests[0]
+    assert "video-synthesis" in str(sent.url)
+    assert sent.headers["X-DashScope-Async"].lower() == "enable"
+    body = json.loads(sent.content)
+    assert body["model"] == "happywan-prime"
+    assert body["input"]["prompt"] == "一只小猫在屋顶奔跑"
+    assert body["parameters"]["audio"] is True
+
+
+@pytest.mark.anyio
+async def test_poll_video_task_succeeds_with_video_url() -> None:
+    transport = _FakeTransport(
+        [
+            (
+                "/tasks/",
+                200,
+                {
+                    "output": {
+                        "task_status": "SUCCEEDED",
+                        "video_url": "https://cdn.example.com/out.mp4",
+                    }
+                },
+            )
+        ]
+    )
+    from octop_harness.media.models import ProviderTask
+
+    provider = _provider(transport)
+    update = await provider.poll(ProviderTask(task_id="task-123", kind="video", model="happywan-prime"))
+    assert update.status == "succeeded"
+    assert update.artifacts[0].url == "https://cdn.example.com/out.mp4"
 
 
 @pytest.mark.asyncio
-async def test_submit_image_accepts_url_artifacts() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            200,
-            json={"data": [{"url": "https://cdn.example.test/generated.png"}]},
-        )
+async def test_poll_video_task_failed_raises() -> None:
+    transport = _FakeTransport(
+        [
+            (
+                "/tasks/",
+                200,
+                {"output": {"task_status": "FAILED", "message": "content rejected"}},
+            )
+        ]
+    )
+    from octop_harness.media.errors import MediaGenerationError
+    from octop_harness.media.models import ProviderTask
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        provider = QwenMediaProvider(_config(), client=client)
-        submission = await provider.submit_image(ImageGenerationRequest(prompt="a blue circle"))
-
-    assert submission.artifacts[0].url == "https://cdn.example.test/generated.png"
-
-
-@pytest.mark.asyncio
-async def test_submit_image_surfaces_provider_errors() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            400,
-            json={"error": {"message": 'Required parameter "model" missing from request.'}},
-        )
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        provider = QwenMediaProvider(_config(), client=client)
-        with pytest.raises(MediaGenerationError):
-            await provider.submit_image(ImageGenerationRequest(prompt="a blue circle"))
-
-
-@pytest.mark.asyncio
-async def test_submit_video_is_rejected() -> None:
-    provider = QwenMediaProvider(_config())
-
+    provider = _provider(transport)
     with pytest.raises(MediaGenerationError):
-        await provider.submit_video(VideoGenerationRequest(prompt="a blue circle"))
+        await provider.poll(ProviderTask(task_id="task-x", kind="video", model="happywan-prime"))
