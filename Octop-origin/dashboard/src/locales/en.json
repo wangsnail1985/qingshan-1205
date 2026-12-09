@@ -5196,7 +5196,7 @@
   },
   "personalization": {
     "title": "Personalization",
-    "description": "Configure this expert's skills, tools, plugins, subagents, channels, personality, and memory",
+    "description": "Configure this expert's skills, tools, plugins, subagents, channels, and memory",
     "tabs": {
       "skills": "Skills",
       "tools": "Tools",
