@@ -53,6 +53,33 @@ async def test_media_generation_keys_are_write_only_and_enable_runtime(
 
 
 @pytest.mark.asyncio
+async def test_video_route_optional_when_capable_provider_exists(
+    env_admin_client: tuple[httpx.AsyncClient, dict[str, str]],
+) -> None:
+    """视频路由可选：有能生成视频的厂商但未选默认生视频路由 → 保存成功。
+
+    2026-12-09 语义：生图路由必填，生视频路由可不选（未选=不带路由的
+    视频请求被禁用）。此前该场景 400「default_video_provider is required」。
+    """
+    client, auth = env_admin_client
+    provider = _provider_body(api_key="ark-write-only-test")
+    provider["video_enabled"] = True  # capable video provider, no route picked
+
+    saved = await client.put(
+        "/api/admin/media-generation",
+        headers=auth,
+        json={
+            "enabled": True,
+            "providers": [provider],
+            "default_image_provider": "ark-main",
+            "default_video_provider": None,
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["configured"] is True
+
+
+@pytest.mark.asyncio
 async def test_media_generation_model_test_dispatches_provider_configuration(
     env_admin_client: tuple[httpx.AsyncClient, dict[str, str]],
 ) -> None:
