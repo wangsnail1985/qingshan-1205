@@ -735,6 +735,11 @@ function EditAgentDrawerBody({
     onClose,
     onSaved,
     pathMappings,
+    // 白名单写盘依赖这两个开关的**最新**值：漏掉会让 handleSave 永远读到
+    // 首次渲染的旧值（skillsTouched=false），用户改完技能保存时被当成
+    // "没改过"而从 payload 里删掉 user_skill_slugs，保存后又被全库覆盖。
+    skillsEditable,
+    skillsTouched,
     t,
   ]);
 

@@ -489,9 +489,10 @@ export default function CreateFromExpertDrawer({
           ? { omit_files: composerPatch.omit_files }
           : {}),
         ...(pendingHubSkills.length ? { hub_skills: pendingHubSkills } : {}),
-        ...(presetSkillSlugs.length
-          ? { user_skill_slugs: presetSkillSlugs }
-          : {}),
+        // 始终显式下发白名单：勾了=只用这些，空数组=不带任何库技能。
+        // 不下发（字段缺省）会被后端当成"挂载整个用户库"，用户新建一个专家
+        // 却凭空多出全部技能。
+        user_skill_slugs: presetSkillSlugs,
         ...(pageConfigPrompts !== undefined
           ? { quick_prompts: pageConfigPrompts }
           : {}),

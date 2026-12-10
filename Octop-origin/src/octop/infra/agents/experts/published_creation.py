@@ -62,6 +62,9 @@ class PublishedExpertInstallOptions:
     backend: dict[str, Any] | None = None
     workspace_dir: str | None = None
     skill_package_ids: list[str] | None = None
+    # Per-expert white list over the installer's user skill library. Present
+    # (even empty) = only these are mounted; absent = the whole library.
+    user_skill_slugs: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
     color: str | None = None
@@ -441,6 +444,9 @@ async def install_published_expert(
             config_extra["providers"] = list(options.providers)
         if options.backend:
             config_extra["backend"] = options.backend
+        if options.user_skill_slugs is not None:
+            # 广场安装与内置模板/市场包保持一致：勾选即生效，勾空=不带库技能。
+            config_extra["user_skill_slugs"] = list(options.user_skill_slugs)
         from octop.infra.agents.workspace.dir import apply_explicit_workspace_dir  # noqa: PLC0415
 
         apply_explicit_workspace_dir(config_extra, options.workspace_dir)

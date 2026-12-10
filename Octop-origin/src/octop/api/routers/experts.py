@@ -810,6 +810,7 @@ async def install_published_expert(
             backend=body.backend,
             workspace_dir=body.workspace_dir,
             skill_package_ids=body.skill_package_ids,
+            user_skill_slugs=body.user_skill_slugs,
             knowledge_base_ids=kb_ids,
             mcp_servers=servers,
             color=body.color,
