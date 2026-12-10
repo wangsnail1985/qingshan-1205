@@ -37,7 +37,13 @@ def attach_turn_knowledge(
     """Stamp this turn's visible knowledge bases onto ``request``."""
     from octop.infra.knowledge.default_open import stamp_turn_knowledge_config
 
-    bases = knowledge_repo.list_all() if is_admin else knowledge_repo.list_visible(user_id)
+    # 超级管理员看得到共享（含部门可见）知识库，但看不到别人私有的个人可见库。
+    bases = (
+        knowledge_repo.list_owned_or_shared(user_id)
+        if is_admin
+        else knowledge_repo.list_visible(user_id)
+    )
+
     if not isinstance(bases, list):
         return []
     return stamp_turn_knowledge_config(

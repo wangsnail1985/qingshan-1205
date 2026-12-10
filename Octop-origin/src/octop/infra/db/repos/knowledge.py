@@ -200,6 +200,21 @@ class KnowledgeRepo:
             rows = conn.execute("SELECT * FROM knowledge_bases ORDER BY name").fetchall()
         return map_rows(rows, KnowledgeBaseRow)
 
+    def list_owned_or_shared(self, user_id: int) -> list[KnowledgeBaseRow]:
+        """Bases the user owns plus every shared one (group-scoped included).
+
+        Used for the super administrator: they may read shared knowledge bases
+        (所有人可见 / 部门可见 / 指定分组) but never somebody else's 个人可见 one.
+        """
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM knowledge_bases "
+                "WHERE owner_user_id = ? OR shared = 1 "
+                "ORDER BY name",
+                (user_id,),
+            ).fetchall()
+        return map_rows(rows, KnowledgeBaseRow)
+
     def count_bases_for_owner(self, owner_user_id: int) -> int:
         with self._db.connect() as conn:
             row = conn.execute(

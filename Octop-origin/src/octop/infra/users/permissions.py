@@ -550,6 +550,20 @@ def validate_permission_keys(keys: list[str]) -> list[str]:
 USER_MANAGEMENT_PERMISSIONS = frozenset({"users", "user_roles", "user_groups"})
 
 
+def is_department_manager(*, is_admin: bool, permissions: object) -> bool:
+    """部门管理员：非系统管理员角色，但持有 ``users`` 权限。
+
+    The rule lives here so every caller (user management, knowledge-base
+    access, ...) applies the same definition: 管理类权限只在账号创建/显式编辑
+    时确定，之后不随角色模板漂移.
+    """
+    if is_admin:
+        return False
+    keys = list(permissions or [])  # type: ignore[arg-type]
+    return "users" in expand_permission_grants(keys)
+
+
+
 def effective_permissions(user: PermissionUser) -> list[str]:
     """Permissions to expose on ``/auth/me`` / login (admin gets the picker catalog)."""
     if user.is_admin:

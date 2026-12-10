@@ -363,7 +363,9 @@ def _display_kb_icon_url(server: OctopServer, row: Any) -> str:
     return text
 
 
-def _base_payload(server: OctopServer, row: Any) -> dict[str, Any]:
+def _base_payload(
+    server: OctopServer, row: Any, viewer: User | None = None
+) -> dict[str, Any]:
     payload = asdict(row)
     payload["knowledge_base_id"] = row.id
     payload["icon_url"] = _display_kb_icon_url(server, row)
@@ -376,6 +378,14 @@ def _base_payload(server: OctopServer, row: Any) -> dict[str, Any]:
                 shared=bool(row.shared),
             )
         )
+    if viewer is not None:
+        # 服务端裁决，前端不再自己猜「谁能编辑」。
+        resolver = getattr(_knowledge_service(server), "access_for_base", None)
+        if callable(resolver):
+            resolved = resolver(row, viewer.id, _is_admin(viewer))
+            payload["is_owner"] = resolved.is_owner
+            payload["can_edit"] = resolved.can_write
+            payload["can_delete"] = resolved.is_owner
     return {**payload, **_owner_fields(server, row.owner_user_id)}
 
 
@@ -798,7 +808,7 @@ async def list_bases(
     user: User = Depends(current_user),
 ) -> list[dict[str, Any]]:
     return [
-        _base_payload(server, base)
+        _base_payload(server, base, user)
         for base in _knowledge_service(server).list_visible_bases(
             actor_user_id=user.id, is_admin=_is_admin(user)
         )
@@ -852,7 +862,7 @@ async def create_base(
                 visibility,
                 group_ids,
             )
-        return _base_payload(server, base)
+        return _base_payload(server, base, user)
     except Exception as exc:
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
@@ -887,6 +897,7 @@ async def get_base(
             _knowledge_service(server).get_readable_base(
                 kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
             ),
+            user,
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -944,7 +955,7 @@ async def update_base(
                 visibility,
                 group_ids,
             )
-        return _base_payload(server, updated)
+        return _base_payload(server, updated, user)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server

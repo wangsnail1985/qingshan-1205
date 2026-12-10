@@ -102,8 +102,9 @@ def _retrieve_context_sync(
 
     visible = visible_bases
     if visible is None:
+        # 超级管理员看得到共享库，但看不到别人私有的个人可见库。
         visible = (
-            services.knowledge_repo.list_all()
+            services.knowledge_repo.list_owned_or_shared(user_id)
             if is_admin
             else services.knowledge_repo.list_visible(user_id)
         )

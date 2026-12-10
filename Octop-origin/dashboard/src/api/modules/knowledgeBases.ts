@@ -78,6 +78,12 @@ export interface KnowledgeBase {
   shared: boolean;
   visibility?: ResourceVisibilityMode;
   group_ids?: string[];
+  /** Server-side verdict: may the viewer edit this base? */
+  can_edit?: boolean;
+  /** Server-side verdict: may the viewer delete this base? */
+  can_delete?: boolean;
+  /** Server-side verdict: is the viewer the creator? */
+  is_owner?: boolean;
   icon_name: string;
   icon_url?: string;
   embedding_model: string;

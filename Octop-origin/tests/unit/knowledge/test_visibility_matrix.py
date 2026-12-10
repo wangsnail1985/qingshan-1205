@@ -99,16 +99,23 @@ def test_readable_matrix(world) -> None:  # type: ignore[no-untyped-def]
     granted = world.bases["granted"]
     private = world.bases["private"]
 
-    # Owner and admin always read.
+    # The owner always reads their own base…
     assert service.get_readable_base(private.id, actor_user_id=world.owner).id == private.id
-    assert (
-        service.get_readable_base(private.id, actor_user_id=world.admin, is_admin=True).id
-        == private.id
-    )
+    # …but a super admin does NOT see somebody else's 个人可见 base (2026-12-10 rule).
+    with pytest.raises(PermissionError):
+        service.get_readable_base(private.id, actor_user_id=world.admin, is_admin=True)
     # A granted base reads through for the enabled-group member…
     assert service.get_readable_base(granted.id, actor_user_id=world.member).id == granted.id
     # …and for everyone while it is plain-shared…
     assert service.get_readable_base(world.bases["plain"].id, actor_user_id=world.outsider).id
+    # …a super admin reads shared bases (部门可见 / 所有人可见)…
+    assert (
+        service.get_readable_base(granted.id, actor_user_id=world.admin, is_admin=True).id
+        == granted.id
+    )
+    assert (
+        service.get_readable_base(world.bases["plain"].id, actor_user_id=world.admin, is_admin=True).id
+    )
     # …but not for the disabled-group member or an outsider.
     with pytest.raises(PermissionError):
         service.get_readable_base(granted.id, actor_user_id=world.frozen)
@@ -121,12 +128,30 @@ def test_readable_matrix(world) -> None:  # type: ignore[no-untyped-def]
 def test_writable_matrix_shared_readers_never_write(world) -> None:  # type: ignore[no-untyped-def]
     service = world.service
     granted = world.bases["granted"]
+    plain = world.bases["plain"]
 
     assert service.get_writable_base(granted.id, actor_user_id=world.owner).id == granted.id
-    assert service.get_writable_base(granted.id, actor_user_id=world.admin, is_admin=True).id
+    # A super admin edits 所有人可见 bases, but only reads 部门可见 ones.
+    assert service.get_writable_base(plain.id, actor_user_id=world.admin, is_admin=True).id
+    with pytest.raises(PermissionError):
+        service.get_writable_base(granted.id, actor_user_id=world.admin, is_admin=True)
     # A group grant is read access only: the enabled member still cannot write.
     with pytest.raises(PermissionError):
         service.get_writable_base(granted.id, actor_user_id=world.member)
+
+
+def test_admin_list_excludes_other_peoples_private_bases(world) -> None:  # type: ignore[no-untyped-def]
+    """超级管理员的列表：共享库可见，他人个人可见库不可见（2026-12-10 规则）。"""
+    service = world.service
+    names = {
+        base.name
+        for base in service.list_visible_bases(actor_user_id=world.admin, is_admin=True)
+    }
+    assert names == {"Granted", "Plain"}
+    assert "Private" not in names
+    # 删除是创建者专属：管理员也不行。
+    with pytest.raises(PermissionError):
+        service.delete_base(world.bases["private"].id, actor_user_id=world.admin, is_admin=True)
 
 
 def test_deleting_the_base_clears_its_grants(world) -> None:  # type: ignore[no-untyped-def]

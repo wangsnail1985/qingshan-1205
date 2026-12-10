@@ -208,19 +208,32 @@ function fileMatchesAccept(file: File, acceptCsv: string): boolean {
 }
 
 function canManageKnowledgeBase(
-  base: Pick<KnowledgeBase, "owner_user_id">,
+  base: Pick<KnowledgeBase, "owner_user_id" | "can_edit">,
   user: OctopUser | null,
 ): boolean {
-  return Boolean(
-    user && (user.role === "admin" || base.owner_user_id === user.id),
-  );
+  if (!user) return false;
+  // 服务端已按「个人/部门/所有人可见 × 管理员/部门管理员/成员」裁决，
+  // 前端不再自己猜（管理员并非什么都能改：他人私有的库看不到也不可改）。
+  if (typeof base.can_edit === "boolean") return base.can_edit;
+  return user.role === "admin" || base.owner_user_id === user.id;
 }
 
 function isKnowledgeOwner(
-  base: Pick<KnowledgeBase, "owner_user_id">,
+  base: Pick<KnowledgeBase, "owner_user_id" | "is_owner">,
   user: OctopUser | null,
 ): boolean {
-  return Boolean(user && base.owner_user_id === user.id);
+  if (!user) return false;
+  if (typeof base.is_owner === "boolean") return base.is_owner;
+  return base.owner_user_id === user.id;
+}
+
+function canDeleteKnowledgeBase(
+  base: Pick<KnowledgeBase, "owner_user_id" | "is_owner" | "can_delete">,
+  user: OctopUser | null,
+): boolean {
+  // 删除是创建者专属（不可逆），管理员/部门管理员的编辑权不覆盖删除。
+  if (typeof base.can_delete === "boolean") return base.can_delete;
+  return isKnowledgeOwner(base, user);
 }
 
 function formatKnowledgeOwner(
@@ -2081,37 +2094,37 @@ export default function KnowledgeBasesPage() {
                             </Tooltip>
                           ) : null}
                           {canManageKnowledgeBase(base, user) ? (
-                            <>
-                              <Tooltip title={t("common.edit")}>
-                                <button
-                                  type="button"
-                                  className={styles.listMoreBtn}
-                                  aria-label={t("common.edit")}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    openEdit(base);
-                                  }}
-                                >
-                                  <Pencil size={14} />
-                                </button>
-                              </Tooltip>
-                              <Tooltip title={t("common.delete")}>
-                                <button
-                                  type="button"
-                                  className={cx(
-                                    styles.listMoreBtn,
-                                    styles.listDeleteBtn,
-                                  )}
-                                  aria-label={t("common.delete")}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    confirmDeleteBase(base);
-                                  }}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </Tooltip>
-                            </>
+                            <Tooltip title={t("common.edit")}>
+                              <button
+                                type="button"
+                                className={styles.listMoreBtn}
+                                aria-label={t("common.edit")}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  openEdit(base);
+                                }}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                            </Tooltip>
+                          ) : null}
+                          {canDeleteKnowledgeBase(base, user) ? (
+                            <Tooltip title={t("common.delete")}>
+                              <button
+                                type="button"
+                                className={cx(
+                                  styles.listMoreBtn,
+                                  styles.listDeleteBtn,
+                                )}
+                                aria-label={t("common.delete")}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  confirmDeleteBase(base);
+                                }}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </Tooltip>
                           ) : null}
                         </div>
                         <Tooltip

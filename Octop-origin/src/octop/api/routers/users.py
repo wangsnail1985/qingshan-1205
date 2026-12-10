@@ -18,6 +18,7 @@ from octop.infra.users.permissions import (
     USER_MANAGEMENT_PERMISSIONS,
     PERMISSIONS,
     expand_permission_grants,
+    is_department_manager,
 )
 from octop.infra.users.resource_policy import (
     normalize_allowed_backend_types,
@@ -297,9 +298,10 @@ def _can_manage_users(row: Any) -> bool:
 
 def _is_department_manager(actor: Any) -> bool:
     """部门管理员：非系统管理员角色但持有 ``users`` 权限。"""
-    if bool(getattr(actor, "is_admin", False)):
-        return False
-    return "users" in expand_permission_grants(list(getattr(actor, "permissions", None) or []))
+    return is_department_manager(
+        is_admin=bool(getattr(actor, "is_admin", False)),
+        permissions=getattr(actor, "permissions", None),
+    )
 
 
 def _strip_user_management(permissions: list[str]) -> list[str]:

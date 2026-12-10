@@ -12,6 +12,11 @@ from typing import Any, cast
 from octop.config import DEFAULT_MAX_UPLOAD_MB, upload_mb_to_bytes
 from octop.infra.db.repos.knowledge import KnowledgeBaseRow, KnowledgeDocumentRow
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.knowledge.access import (
+    KnowledgeAccess,
+    KnowledgeActor,
+    resolve_knowledge_access,
+)
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import (
@@ -29,6 +34,8 @@ from octop.infra.knowledge.ocr import (
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index, open_page_index, postgres_database
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
+from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE
+from octop.infra.users.identity import Role
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +161,11 @@ class KnowledgeService:
         self, *, actor_user_id: int, is_admin: bool = False
     ) -> list[KnowledgeBaseRow]:
         if is_admin:
-            return cast(list[KnowledgeBaseRow], self._repo.list_all())
+            # 超级管理员看得到「所有人可见 / 部门可见 / 指定分组」的知识库，
+            # 但看不到**别人私有的**（个人可见）知识库。
+            return cast(
+                list[KnowledgeBaseRow], self._repo.list_owned_or_shared(actor_user_id)
+            )
         return cast(list[KnowledgeBaseRow], self._repo.list_visible(actor_user_id))
 
     def update_base(
@@ -172,7 +183,7 @@ class KnowledgeService:
         retrieval_mode: str | None = None,
         is_admin: bool = False,
     ) -> KnowledgeBaseRow:
-        self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         if max_documents is not None and (
             max_documents < 0 or max_documents > MAX_KB_MAX_DOCUMENTS
         ):
@@ -366,41 +377,104 @@ class KnowledgeService:
             raise LookupError("knowledge document not found")
         return cast(KnowledgeDocumentRow, refreshed)
 
+    def _repos(self) -> Any:
+        return getattr(self._services, "repos", None)
+
+    def _department_group_ids(self, user_id: int) -> frozenset[str]:
+        """The user's role-synced department group, when the role projects one.
+
+        Read-only lookup (``get_by_sync_role_id``) — the permission check must
+        not create groups as a side effect, and it must cover builtin roles
+        too (an ``admin``-role owner still projects the 管理员 group), so the
+        result matches the group a 「部门可见」 grant was written against.
+        """
+        repos = self._repos()
+        if repos is None:
+            return frozenset()
+        row = repos.user_repo.get(int(user_id))
+        if row is None:
+            return frozenset()
+        role = str(getattr(row, "role", "") or "")
+        if not role:
+            return frozenset()
+        group = repos.user_group_repo.get_by_sync_role_id(role)
+        if group is None or not group.enabled:
+            return frozenset()
+        return frozenset({group.user_group_id})
+
+    def _actor_access(self, actor_user_id: int, is_admin: bool) -> KnowledgeActor:
+        """Traits of the acting account (admin / department-admin / member)."""
+        repos = self._repos()
+        if repos is None:
+            return KnowledgeActor(user_id=actor_user_id, is_admin=is_admin)
+        row = repos.user_repo.get(int(actor_user_id))
+        permissions = list(getattr(row, "permissions", []) or []) if row is not None else []
+        department_groups = self._department_group_ids(actor_user_id)
+        member_groups = frozenset(
+            repos.user_group_member_repo.group_ids_for_user(int(actor_user_id))
+        )
+        return KnowledgeActor.build(
+            user_id=int(actor_user_id),
+            is_admin=is_admin,
+            permissions=permissions,
+            member_group_ids=member_groups | department_groups,
+            department_group_ids=department_groups,
+        )
+
+    def access_for_base(
+        self, base: KnowledgeBaseRow, actor_user_id: int, is_admin: bool = False
+    ) -> KnowledgeAccess:
+        """Resolved read/write rights of ``actor_user_id`` on ``base``."""
+        actor = self._actor_access(actor_user_id, is_admin)
+        repos = self._repos()
+        granted: frozenset[str] = frozenset()
+        owner_department: frozenset[str] = frozenset()
+        owner_is_admin = False
+        if repos is not None:
+            granted = frozenset(
+                repos.resource_group_grant_repo.group_ids(
+                    RESOURCE_KNOWLEDGE_BASE, base.id
+                )
+            )
+            owner_row = repos.user_repo.get(int(base.owner_user_id))
+            owner_is_admin = bool(
+                owner_row is not None and str(getattr(owner_row, "role", "")) == Role.ADMIN
+            )
+            owner_department = self._department_group_ids(int(base.owner_user_id))
+        return resolve_knowledge_access(
+            owner_user_id=int(base.owner_user_id),
+            owner_is_admin=owner_is_admin,
+            owner_department_group_ids=owner_department,
+            shared=bool(base.shared),
+            granted_group_ids=granted,
+            actor=actor,
+        )
+
     def get_readable_base(
         self, kb_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> KnowledgeBaseRow:
         base = self._require_base(kb_id)
-        if is_admin or base.owner_user_id == actor_user_id:
+        if self.access_for_base(base, actor_user_id, is_admin).can_read:
             return base
-        if base.shared:
-            from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
-
-            repos = getattr(self._services, "repos", None)
-            if repos is None or GroupAccess(repos).allows(
-                user_id=actor_user_id,
-                is_admin=False,
-                resource_type=RESOURCE_KNOWLEDGE_BASE,
-                resource_key=base.id,
-                is_owner=False,
-            ):
-                return base
         raise PermissionError("knowledge base read access is required")
 
     def get_writable_base(
         self, kb_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> KnowledgeBaseRow:
         base = self._require_base(kb_id)
-        if is_admin or base.owner_user_id == actor_user_id:
+        if self.access_for_base(base, actor_user_id, is_admin).can_write:
             return base
         raise PermissionError("knowledge base write access is required")
 
     def require_owner(
         self, kb_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> KnowledgeBaseRow:
+        """Owner-only guard (delete / avatar). 管理员也不例外。"""
         base = self._require_base(kb_id)
-        if is_admin or base.owner_user_id == actor_user_id:
+        if int(base.owner_user_id) == int(actor_user_id):
             return base
         raise PermissionError("knowledge base owner access is required")
+
 
     def upload_document(
         self,

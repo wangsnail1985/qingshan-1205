@@ -240,8 +240,9 @@ def _count_occurrences_sync(
     needle = " ".join(term.split()).casefold()
     if not needle:
         return json.dumps({"term": term, "documents": [], "total": 0}, ensure_ascii=False)
+    # 超级管理员看得到共享库，但看不到别人私有的个人可见库。
     visible = (
-        services.knowledge_repo.list_all()
+        services.knowledge_repo.list_owned_or_shared(user_id)
         if is_admin
         else services.knowledge_repo.list_visible(user_id)
     )
