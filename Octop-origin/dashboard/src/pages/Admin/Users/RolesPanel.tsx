@@ -41,6 +41,7 @@ import {
   type UserRole,
 } from "../../../api/modules/userRoles";
 import { request } from "../../../api/request";
+import { authApi } from "../../../api/modules/auth";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { useCardTableView } from "../../../hooks/useCardTableView";
 import { fetchFilesystemDefaults } from "../../Experts/components/agentBackendForm";
@@ -133,6 +134,26 @@ export default function RolesPanel() {
   const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
   const [pendingIcon, setPendingIcon] = useState<string | null>(null);
   const { viewMode, setViewMode, showCardView } = useCardTableView("table");
+  // 部门管理员（非 admin）只能编辑本部门模板；建/删部门是管理员动作。
+  // 后端同样强校验（403），这里只负责不渲染越权入口。
+  const [actorIsAdmin, setActorIsAdmin] = useState(true);
+  const [actorRole, setActorRole] = useState<string | null>(null);
+
+  useEffect(() => {
+    authApi
+      .me()
+      .then((u) => {
+        setActorIsAdmin(u.role === "admin");
+        setActorRole(u.role);
+      })
+      .catch(() => {
+        setActorIsAdmin(false);
+        setActorRole(null);
+      });
+  }, []);
+
+  const canEditRole = (row: UserRole) =>
+    actorIsAdmin || row.user_role_id === actorRole;
 
   const baselinePermissions = useMemo(
     () =>
@@ -385,9 +406,11 @@ export default function RolesPanel() {
           <Button icon={<RefreshCw size={14} />} onClick={() => void refresh()}>
             {t("common.refresh")}
           </Button>
-          <Button type="primary" icon={<Plus size={14} />} onClick={openCreate}>
-            {t("adminUsers.roleCreate")}
-          </Button>
+          {actorIsAdmin ? (
+            <Button type="primary" icon={<Plus size={14} />} onClick={openCreate}>
+              {t("adminUsers.roleCreate")}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -458,29 +481,33 @@ export default function RolesPanel() {
                         : t("adminUsers.rolePolicyUnlimited")}
                     </span>
                     <span className={styles.userCardFooterSpacer} />
-                    <Button
-                      type="text"
-                      size="small"
-                      icon={<Pencil size={14} />}
-                      onClick={() => openEdit(row)}
-                      aria-label={t("common.edit")}
-                    />
-                    <Popconfirm
-                      title={t("adminUsers.roleDeleteConfirm", {
-                        name: userRoleLabel(row, t),
-                      })}
-                      onConfirm={() => void onDelete(row)}
-                      disabled={!row.deletable}
-                    >
+                    {canEditRole(row) ? (
                       <Button
                         type="text"
                         size="small"
-                        danger
-                        disabled={!row.deletable}
-                        icon={<Trash2 size={14} />}
-                        aria-label={t("common.delete")}
+                        icon={<Pencil size={14} />}
+                        onClick={() => openEdit(row)}
+                        aria-label={t("common.edit")}
                       />
-                    </Popconfirm>
+                    ) : null}
+                    {actorIsAdmin ? (
+                      <Popconfirm
+                        title={t("adminUsers.roleDeleteConfirm", {
+                          name: userRoleLabel(row, t),
+                        })}
+                        onConfirm={() => void onDelete(row)}
+                        disabled={!row.deletable}
+                      >
+                        <Button
+                          type="text"
+                          size="small"
+                          danger
+                          disabled={!row.deletable}
+                          icon={<Trash2 size={14} />}
+                          aria-label={t("common.delete")}
+                        />
+                      </Popconfirm>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -579,43 +606,47 @@ export default function RolesPanel() {
               width: 100,
               render: (_, row) => (
                 <Space size={4}>
-                  <Tooltip title={t("common.edit")}>
-                    <button
-                      type="button"
-                      className={styles.userCardIconBtn}
-                      onClick={() => openEdit(row)}
-                      aria-label={t("common.edit")}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                  </Tooltip>
-                  <Popconfirm
-                    title={t("adminUsers.roleDeleteConfirm", {
-                      name: userRoleLabel(row, t),
-                    })}
-                    onConfirm={() => void onDelete(row)}
-                    disabled={!row.deletable}
-                  >
-                    <Tooltip
-                      title={
-                        row.deletable
-                          ? t("common.delete")
-                          : t("adminUsers.roleDeleteBuiltin")
-                      }
-                    >
+                  {canEditRole(row) ? (
+                    <Tooltip title={t("common.edit")}>
                       <button
                         type="button"
-                        className={cx(
-                          styles.userCardIconBtn,
-                          styles.userCardIconBtnDanger,
-                        )}
-                        disabled={!row.deletable}
-                        aria-label={t("common.delete")}
+                        className={styles.userCardIconBtn}
+                        onClick={() => openEdit(row)}
+                        aria-label={t("common.edit")}
                       >
-                        <Trash2 size={14} />
+                        <Pencil size={14} />
                       </button>
                     </Tooltip>
-                  </Popconfirm>
+                  ) : null}
+                  {actorIsAdmin ? (
+                    <Popconfirm
+                      title={t("adminUsers.roleDeleteConfirm", {
+                        name: userRoleLabel(row, t),
+                      })}
+                      onConfirm={() => void onDelete(row)}
+                      disabled={!row.deletable}
+                    >
+                      <Tooltip
+                        title={
+                          row.deletable
+                            ? t("common.delete")
+                            : t("adminUsers.roleDeleteBuiltin")
+                        }
+                      >
+                        <button
+                          type="button"
+                          className={cx(
+                            styles.userCardIconBtn,
+                            styles.userCardIconBtnDanger,
+                          )}
+                          disabled={!row.deletable}
+                          aria-label={t("common.delete")}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </Tooltip>
+                    </Popconfirm>
+                  ) : null}
                 </Space>
               ),
             },

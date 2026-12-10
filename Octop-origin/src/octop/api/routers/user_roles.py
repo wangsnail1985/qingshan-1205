@@ -134,6 +134,22 @@ def _clean_description(raw: str | None) -> str | None:
     return raw.strip() or None
 
 
+def _assert_can_edit_role(actor: User, user_role_id: str) -> None:
+    """部门管理员只能编辑本部门模板（权限/配额/名称/头像）。
+
+    The actor's own role id is their department; any other template — other
+    departments and the built-in roles alike — is out of their remit. Creating
+    or deleting department templates stays admin-only (see the route guards).
+    """
+    if actor.is_admin:
+        return
+    if user_role_id in BUILTIN_USER_ROLE_IDS or user_role_id != str(actor.role):
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "department managers may only edit their own department role",
+        )
+
+
 def _policies_from_fields(
     *,
     workspace_root_dir: str | None,
@@ -249,6 +265,12 @@ async def create_user_role(
     actor: User = Depends(require_permission("user_roles")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
+    if not actor.is_admin:
+        # 部门（角色模板）由管理员统一创建；部门管理员只管本部门成员与模板。
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "only administrators can create department roles",
+        )
     try:
         permissions = validate_permission_keys(body.permissions)
     except ValueError as exc:
@@ -290,6 +312,7 @@ async def patch_user_role(
     current = _repo(server).get(user_role_id)
     if current is None:
         raise OctopError(ErrorCode.NOT_FOUND, "role not found")
+    _assert_can_edit_role(actor, user_role_id)
     name = _clean_name(body.user_role_name) if body.user_role_name is not None else None
     description: str | None | object = ...
     if "description" in body.model_fields_set:
@@ -373,6 +396,12 @@ async def delete_user_role(
     current = _repo(server).get(user_role_id)
     if current is None:
         raise OctopError(ErrorCode.NOT_FOUND, "role not found")
+    if not actor.is_admin:
+        # 删部门会牵连整部门成员与同步分组，只留给管理员。
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "only administrators can delete department roles",
+        )
     if current.user_role_id in BUILTIN_USER_ROLE_IDS:
         raise OctopError(ErrorCode.FORBIDDEN, "built-in role cannot be deleted")
     in_use = server.services.user_repo.count_by_role(user_role_id)
@@ -400,12 +429,13 @@ async def delete_user_role(
 async def upload_role_avatar(
     user_role_id: str,
     file: UploadFile = File(...),  # noqa: B008
-    _: Any = Depends(require_permission("user_roles")),
+    actor: User = Depends(require_permission("user_roles")),
     server: Any = Depends(get_server),
 ) -> dict[str, str | None]:
     row = _repo(server).get(user_role_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "role not found")
+    _assert_can_edit_role(actor, user_role_id)
     from octop.infra.users.profile_avatar import write_profile_avatar
 
     write_profile_avatar(
@@ -432,11 +462,12 @@ async def get_role_avatar(
 @router.delete("/{user_role_id}/avatar", status_code=204)
 async def delete_role_avatar(
     user_role_id: str,
-    _: Any = Depends(require_permission("user_roles")),
+    actor: User = Depends(require_permission("user_roles")),
     server: Any = Depends(get_server),
 ) -> None:
     if _repo(server).get(user_role_id) is None:
         raise OctopError(ErrorCode.NOT_FOUND, "role not found")
+    _assert_can_edit_role(actor, user_role_id)
     from octop.infra.users.profile_avatar import delete_profile_avatar
 
     delete_profile_avatar(server.services.avatars("role"), user_role_id)

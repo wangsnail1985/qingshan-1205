@@ -217,6 +217,68 @@ async def test_non_admin_cannot_grant_administrator(env):
     assert denied_patch.status_code == 403, denied_patch.text
 
 
+async def test_department_manager_cannot_edit_other_department_roles(env):
+    """部门管理员只能改本部门模板：跨部门 403，建/删部门与内置角色也 403。"""
+    c, _srv, auth = env
+    # 两个部门；A 部门管理员持有 user_roles（部门管理页签的准入门禁）。
+    dept_a = await ensure_department_role(
+        c, auth, name="QA Dept A", permissions=["users", "user_roles"]
+    )
+    dept_b = await ensure_department_role(
+        c, auth, name="QA Dept B", permissions=["users"]
+    )
+    created = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "mgr_scope", "password": TEST_PASSWORD, "role": dept_a},
+    )
+    assert created.status_code == 201, created.text
+    mgr = bearer(await login(c, username="mgr_scope", password=TEST_PASSWORD))
+
+    # 越权核心场景：改其他部门的权限模板。
+    denied_cross = await c.patch(
+        f"/api/users/roles/{dept_b}",
+        headers=mgr,
+        json={"permissions": ["users"]},
+    )
+    assert denied_cross.status_code == 403, denied_cross.text
+
+    # 内置角色同样不可改。
+    denied_builtin = await c.patch(
+        "/api/users/roles/admin",
+        headers=mgr,
+        json={"description": "x"},
+    )
+    assert denied_builtin.status_code == 403, denied_builtin.text
+
+    # 本部门模板可以编辑（_assert_can_assign 仍限制只能授自己持有的权限）。
+    ok = await c.patch(
+        f"/api/users/roles/{dept_a}",
+        headers=mgr,
+        json={"permissions": ["users", "user_roles"]},
+    )
+    assert ok.status_code == 200, ok.text
+    assert sorted(ok.json()["permissions"]) == ["user_roles", "users"]
+
+    # 建/删部门是管理员动作。
+    denied_create = await c.post(
+        "/api/users/roles",
+        headers=mgr,
+        json={"user_role_name": "Rogue Dept", "permissions": ["users"]},
+    )
+    assert denied_create.status_code == 403, denied_create.text
+    denied_delete = await c.delete(f"/api/users/roles/{dept_a}", headers=mgr)
+    assert denied_delete.status_code == 403, denied_delete.text
+
+    # 管理员不受影响：仍可改任意部门模板。
+    admin_ok = await c.patch(
+        f"/api/users/roles/{dept_b}",
+        headers=auth,
+        json={"permissions": ["users"]},
+    )
+    assert admin_ok.status_code == 200, admin_ok.text
+
+
 _PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
     b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
