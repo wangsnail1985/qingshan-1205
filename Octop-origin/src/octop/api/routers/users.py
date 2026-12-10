@@ -217,6 +217,13 @@ def _policy_kwargs_replace_from_pairs(pairs: list[tuple[str, str]]) -> dict[str,
 
     Used when applying a role template so limits from a previous role cannot
     linger after a switch (including to admin, which has no resource limits).
+
+    The workspace root is inherited through :func:`effective_workspace_root_dir`
+    so a container deployment drops it instead of refusing: rows migrated from
+    a host install still carry a root, and applying a template (member
+    creation, role reassignment) must not fail on data the container ignores
+    anyway. Explicit sets keep the container refusal in
+    :func:`normalize_workspace_root_dir`.
     """
     from octop.infra.users.resource_policy import (
         POLICY_ALLOWED_BACKEND_TYPES,
@@ -224,13 +231,16 @@ def _policy_kwargs_replace_from_pairs(pairs: list[tuple[str, str]]) -> dict[str,
         POLICY_TOKEN_QUOTA,
         POLICY_WORKSPACE_ROOT_DIR,
         allowed_backend_types_of,
+        effective_workspace_root_dir,
         max_agents_of,
         token_quota_of,
     )
 
     by_name = dict(pairs)
     return {
-        "workspace_root_dir": by_name.get(POLICY_WORKSPACE_ROOT_DIR),
+        "workspace_root_dir": effective_workspace_root_dir(
+            by_name.get(POLICY_WORKSPACE_ROOT_DIR)
+        ),
         "token_quota": token_quota_of(by_name.get(POLICY_TOKEN_QUOTA)),
         "max_agents": max_agents_of(by_name.get(POLICY_MAX_AGENTS)),
         "allowed_backend_types": allowed_backend_types_of(

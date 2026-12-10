@@ -160,6 +160,66 @@ async def test_create_user_rejects_workspace_root_in_container(env, tmp_path, mo
     assert "policy_container" not in [u["username"] for u in listed]
 
 
+async def test_container_member_create_ignores_stale_workspace_root(
+    env, tmp_path, monkeypatch
+):
+    """Rows migrated from a host install keep workspace_root_dir policies.
+
+    Reproduces the production break: the department role template and the
+    manager's own rows hold roots set before containerization, and member
+    creation inherits both. The container must drop the stale root instead of
+    refusing, while an explicit root set stays rejected (see the test above).
+    """
+    from tests.support.auth import TEST_PASSWORD, auth_header
+
+    # Host mode: plant the pre-containerization state through the API.
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    c, _srv, auth = env
+    jail = tmp_path / "jail"
+    jail.mkdir()
+    role_id = await ensure_department_role(c, auth)
+    r = await c.patch(
+        f"/api/users/roles/{role_id}",
+        headers=auth,
+        json={"policies": [{"name": "workspace_root_dir", "value": jail.as_posix()}]},
+    )
+    assert r.status_code == 200, r.text
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "mgr_stale_root", "password": TEST_PASSWORD, "role": role_id},
+    )
+    assert r.status_code == 201, r.text
+    listed = (await c.get("/api/users", headers=auth)).json()
+    manager = next(u for u in listed if u["username"] == "mgr_stale_root")
+    r = await c.patch(
+        f"/api/users/{manager['id']}",
+        headers=auth,
+        json={"workspace_root_dir": jail.as_posix()},
+    )
+    assert r.status_code == 200, r.text
+
+    # Same data, now served from a container: inheritance must not fail.
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "1")
+    manager_auth = await auth_header(c, username="mgr_stale_root")
+    r = await c.post(
+        "/api/users",
+        headers=manager_auth,
+        json={"username": "stale_member", "password": TEST_PASSWORD, "role": role_id},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["workspace_root_dir"] is None
+
+    listed = (await c.get("/api/users", headers=auth)).json()
+    member = next(u for u in listed if u["username"] == "stale_member")
+    assert member["workspace_root_dir"] is None
+
+    # Role reassignment applies the template as a full replace — same path.
+    r = await c.patch(f"/api/users/{member['id']}", headers=auth, json={"role": role_id})
+    assert r.status_code == 200, r.text
+    assert r.json()["workspace_root_dir"] is None
+
+
 async def test_create_user_rejects_invalid_workspace_root(env, tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
     c, _srv, auth = env
