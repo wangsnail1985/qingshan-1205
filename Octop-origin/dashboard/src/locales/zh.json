@@ -6480,7 +6480,7 @@
     "roleLoadFailed": "加载角色失败",
     "roleCreate": "新建部门",
     "roleCreateTitle": "新建部门",
-    "roleEditTitle": "编辑角色 {{name}}",
+    "roleEditTitle": "编辑部门 {{name}}",
     "roleCreateSuccess": "角色「{{name}}」已创建",
     "roleCreateFailed": "创建角色失败",
     "roleUpdateSuccess": "角色已更新",

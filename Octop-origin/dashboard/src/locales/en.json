@@ -6480,7 +6480,7 @@
     "roleLoadFailed": "Failed to load roles",
     "roleCreate": "New department",
     "roleCreateTitle": "New department",
-    "roleEditTitle": "Edit role {{name}}",
+    "roleEditTitle": "Edit department {{name}}",
     "roleCreateSuccess": "Role “{{name}}” created",
     "roleCreateFailed": "Failed to create role",
     "roleUpdateSuccess": "Role updated",
