@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Drawer, Form, Input, Button, Segmented, Tooltip } from "antd";
 import { message } from "@/utils/antdMessage";
 
-import { ChevronsRight, MinusCircle, Plus } from "lucide-react";
+import { ChevronsRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
 import cx from "classnames";
@@ -744,59 +744,6 @@ export function SkillDrawer({
     </Form.Item>
   );
 
-  const metadataFields = (
-    <div className={styles.metadataBlock}>
-      <Form.List name="metadata">
-        {(fields, { add, remove }) => (
-          <>
-            <div className={styles.metadataHeader}>
-              <span className={styles.metadataLabel}>
-                {t("skills.metadataLabel")}
-              </span>
-              {fieldsEditable ? (
-                <Button
-                  type="dashed"
-                  size="small"
-                  icon={<Plus size={14} />}
-                  onClick={() => add({ key: "", value: "" })}
-                >
-                  {t("skills.addMetadata")}
-                </Button>
-              ) : null}
-            </div>
-            {fields.map((field) => (
-              <div className={styles.metadataRow} key={field.key}>
-                <Form.Item name={[field.name, "key"]}>
-                  <Input
-                    placeholder={t("skills.metadataKey")}
-                    disabled={!fieldsEditable}
-                  />
-                </Form.Item>
-                <Form.Item name={[field.name, "value"]}>
-                  <Input
-                    placeholder={t("skills.metadataValue")}
-                    disabled={!fieldsEditable}
-                  />
-                </Form.Item>
-                {fieldsEditable ? (
-                  <Button
-                    type="text"
-                    danger
-                    icon={<MinusCircle size={14} />}
-                    onClick={() => remove(field.name)}
-                    aria-label={t("common.delete")}
-                  />
-                ) : (
-                  <span />
-                )}
-              </div>
-            ))}
-          </>
-        )}
-      </Form.List>
-    </div>
-  );
-
   const bodyEditBlock = (
     <div className={styles.bodyBlock}>
       <div className={styles.bodyLabel}>
@@ -975,7 +922,10 @@ export function SkillDrawer({
                   {descriptionField}
                   {presentationFields}
                   {emojiField}
-                  {metadataFields}
+                  {/* 自定义 metadata 输入 UI 已移除（用户反馈 2026-12-11）。
+                      保留隐藏注册：编辑既有技能时 metadata 原值仍随表单提交
+                      回写 SKILL.md，不因字段未渲染而被表单丢弃。 */}
+                  <Form.List name="metadata">{() => null}</Form.List>
                 </div>
                 {bodyEditBlock}
               </>
