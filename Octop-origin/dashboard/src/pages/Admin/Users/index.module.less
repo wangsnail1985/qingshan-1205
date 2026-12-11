@@ -521,6 +521,53 @@
   margin-bottom: 16px;
 }
 
+/**
+ * 数据区独立视口：说明/工具栏/批量条固定在上方，列表（卡片或表格）占满
+ * 剩余高度并自带横纵滚动。antd 表格 scroll.x 的横向滚动条挂在表内容底部，
+ * 几十行的表格必须把页面滚到最底才看得见（用户反馈 2026-12-11）；改由本
+ * 视口承担横向滚动后，横向滚动条固定在可视区底部、始终可见。
+ */
+.panelFill {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
+  /* 视口之上的内容不参与压缩，高度全部让给列表视口。 */
+  > * {
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 767px) {
+    height: auto;
+  }
+}
+
+.listViewport {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  /* 与原 tabbedBody 一致：给竖向滚动条留位，最右侧内容不被遮挡。 */
+  padding-right: 12px;
+  overscroll-behavior: contain;
+
+  :global(.octop-table-content),
+  :global(.ant-table-content) {
+    /* 横向滚动交给本视口（见 panelFill 注释）：rc-table 在表内容 div 上
+       内联 overflowX:auto / overflowY:hidden，滚动条落在表底端。!important
+       覆盖内联样式后溢出传播到本视口；sticky 固定列以最近的滚动容器为
+       参照，仍正常吸附。 */
+    overflow: visible !important;
+  }
+
+  @media (max-width: 767px) {
+    flex: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+}
+
+
 .roleToolbar {
   display: flex;
   align-items: center;

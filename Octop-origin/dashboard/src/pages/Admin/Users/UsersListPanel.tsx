@@ -2254,7 +2254,7 @@ export default function UsersListPanel() {
   };
 
   return (
-    <>
+    <div className={styles.panelFill}>
       <div className={styles.pageTop}>
         <RoleLegend />
         <div className={expertStyles.gridToolbar}>
@@ -2391,6 +2391,7 @@ export default function UsersListPanel() {
         </div>
       ) : null}
 
+      <div className={styles.listViewport}>
       {showCardView ? (
         <UserCardGrid
           rows={filteredRows}
@@ -2675,6 +2676,7 @@ export default function UsersListPanel() {
           ]}
         />
       )}
+      </div>
 
       <Drawer
         title={
@@ -3396,6 +3398,6 @@ export default function UsersListPanel() {
           </Form.Item>
         </Form>
       </Modal>
-    </>
+    </div>
   );
 }
