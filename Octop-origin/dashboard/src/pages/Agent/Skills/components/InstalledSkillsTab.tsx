@@ -59,6 +59,11 @@ interface InstalledSkillsTabProps {
   exportSkills: (slugs: string[]) => Promise<boolean>;
   /** Publish a library skill to the plaza (user-library source). */
   handlePublish: (slug: string) => Promise<boolean>;
+  /**
+   * 内置技能页签的专家下拉：提供时由调用方决定作用域（个人化页面按本页作用域，
+   * 不跟随对话里选中的团队）；不提供则沿用全局当前专家。
+   */
+  onExpertChange?: (agentId: string) => void;
 }
 
 export default function InstalledSkillsTab({
@@ -77,6 +82,7 @@ export default function InstalledSkillsTab({
   deleteSkill,
   exportSkills,
   handlePublish,
+  onExpertChange,
 }: InstalledSkillsTabProps) {
   const { t } = useTranslation();
   const { agents } = useAgent();
@@ -372,6 +378,9 @@ export default function InstalledSkillsTab({
             variant="dropdown"
             showLabel={false}
             style={{ width: "auto", maxWidth: "60%" }}
+            {...(onExpertChange
+              ? { value: agentId, onChange: onExpertChange }
+              : {})}
           />
         ) : (
           <span className={styles.gridCount}>

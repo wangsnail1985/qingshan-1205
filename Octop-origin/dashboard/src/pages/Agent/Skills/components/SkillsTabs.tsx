@@ -47,6 +47,12 @@ interface SkillsTabsProps {
   /** Agent whose skills are shown. */
   agentId: string | null;
   /**
+   * Built-in tab's expert dropdown: when given, the caller owns the expert
+   * scope (the personalization page keeps its own scope instead of following
+   * the conversation's team). Omitted → the dropdown drives the global agent.
+   */
+  onExpertChange?: (agentId: string) => void;
+  /**
    * Controlled mode: the nav (TabBar) is rendered externally in the agent
    * bar; pass the filtered list + selection and this component renders the
    * tab content only.
@@ -58,6 +64,7 @@ interface SkillsTabsProps {
 
 export default function SkillsTabs({
   agentId,
+  onExpertChange,
   tabs: controlledTabs,
   activeTab: controlledTab,
   onTabChange,
@@ -111,6 +118,7 @@ export default function SkillsTabs({
               kind={resolvedTab === "builtin" ? "builtin" : "custom"}
               {...installedSkills}
               handlePublish={userSkills.handlePublish}
+              onExpertChange={onExpertChange}
             />
           ) : (
             noAgent

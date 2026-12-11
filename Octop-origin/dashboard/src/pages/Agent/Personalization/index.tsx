@@ -27,6 +27,11 @@ import { usePathTabs } from "../../../hooks/usePathTabs";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { isAgentChatReady } from "../../../utils/agentError";
 import {
+  readRememberedExpertId,
+  resolveExpertScopeId,
+  writeRememberedExpertId,
+} from "../../../utils/expertScope";
+import {
   PERSONALIZATION_TAB_PERMISSIONS,
   userCanKey,
 } from "../../../utils/permissions";
@@ -75,7 +80,7 @@ export default function PersonalizationPage() {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const user = useCurrentUser();
-  const { activeAgentId, agents } = useAgent();
+  const { activeAgentId, agents, setActiveAgent } = useAgent();
   const activeAgent = agents.find((a) => a.agent_id === activeAgentId);
   const isAllowed = useCallback(
     (tab: PersonalizationTab) =>
@@ -125,10 +130,6 @@ export default function PersonalizationPage() {
   const [toolsTab, setToolsTab] = useState<ToolsTab>("builtin");
   const [subagentSearch, setSubagentSearch] = useState("");
   const [subagentCreateId, setSubagentCreateId] = useState(0);
-  // 切换专家时清空子智能体搜索(与 SubagentManager 原有重置行为一致)
-  useEffect(() => {
-    setSubagentSearch("");
-  }, [activeAgentId]);
 
   // 实例级记忆作用域:user = 记忆跟随账号，与专家无关;null = 尚未取到。
   const [memoryScope, setMemoryScope] = useState<MemoryScope | null>(null);
@@ -151,22 +152,60 @@ export default function PersonalizationPage() {
   }, []);
 
   const showTeams = activeTab === "memory" || activeTab === "channels";
-  const expertOnlyBlocked = isTeamAgent(activeAgent) && !showTeams;
-  const managedAgent = activeAgent?.kind === "managed";
-  const teamNeedsExpert = t("agentSelector.teamNeedsExpert", {
-    name: activeAgent?.name ?? "",
-    defaultValue: "当前是团队「{{name}}」，此页请选择专家",
-  });
+  // 团队是对话的宿主，不是可配置对象：技能/工具/插件/子智能体都挂在专家名下。
+  // 全局当前 Agent 被对话里的团队占用时，本页仍解析出一个可用专家，
+  // 不再显示「当前是团队…请选择专家」把用户卡死。
+  const [rememberedExpertId, setRememberedExpertId] = useState<string | null>(
+    () => readRememberedExpertId(),
+  );
+  const globalExpertId =
+    activeAgent && !isTeamAgent(activeAgent) ? activeAgent.agent_id : null;
+  // 全局当前 Agent 是专家时顺手记住它：之后在对话里选了团队再回来，
+  // 本页仍停在这个专家上，而不是跳到别的专家。
+  useEffect(() => {
+    if (!globalExpertId) return;
+    setRememberedExpertId(globalExpertId);
+    writeRememberedExpertId(globalExpertId);
+  }, [globalExpertId]);
+  const scopedExpertId = useMemo(
+    () => resolveExpertScopeId(agents, globalExpertId, rememberedExpertId),
+    [agents, globalExpertId, rememberedExpertId],
+  );
+  // 团队页签（记忆/通道）仍以团队为作用域，其余页签一律按专家。
+  const scopeAgentId = showTeams ? activeAgentId : scopedExpertId;
+  const scopeAgent = agents.find((a) => a.agent_id === scopeAgentId) ?? null;
+
+  // 切换专家时清空子智能体搜索(与 SubagentManager 原有重置行为一致)
+  useEffect(() => {
+    setSubagentSearch("");
+  }, [scopeAgentId]);
+
+  // 在本页选定专家：记住它，这样之后去对话选了团队再回来，本页仍停在这个专家。
+  const handleSelectExpert = useCallback(
+    (agentId: string) => {
+      setActiveAgent(agentId);
+      const picked = agents.find((a) => a.agent_id === agentId);
+      if (picked && !isTeamAgent(picked)) {
+        setRememberedExpertId(agentId);
+        writeRememberedExpertId(agentId);
+      }
+    },
+    [agents, setActiveAgent],
+  );
+
+  const managedAgent = scopeAgent?.kind === "managed";
+  // 只有连一个专家都取不到时才拦（账号里没有任何专家可用）。
+  const expertOnlyBlocked = !showTeams && !scopedExpertId;
+  const expertRequired = t("agentSelector.expertsRequired", "此页需要专家");
   const expertOnly = (node: ReactNode) =>
     expertOnlyBlocked ? (
-      <Empty style={{ marginTop: 24 }} description={teamNeedsExpert} />
+      <Empty style={{ marginTop: 24 }} description={expertRequired} />
     ) : (
       node
     );
   const subagentCreateDisabled =
-    !activeAgentId ||
-    expertOnlyBlocked ||
-    !isAgentChatReady(activeAgent?.state ?? "stopped");
+    !scopeAgentId ||
+    !isAgentChatReady(scopeAgent?.state ?? "stopped");
 
   return (
     <PageShell
@@ -226,6 +265,8 @@ export default function PersonalizationPage() {
               variant="dropdown"
               showLabel={false}
               showTeams={showTeams}
+              value={scopeAgentId}
+              onChange={handleSelectExpert}
             />
             <TabBar
               tabs={TOOL_TABS}
@@ -240,6 +281,8 @@ export default function PersonalizationPage() {
               variant="dropdown"
               showLabel={false}
               showTeams={showTeams}
+              value={scopeAgentId}
+              onChange={handleSelectExpert}
             />
             <Input
               allowClear
@@ -260,25 +303,30 @@ export default function PersonalizationPage() {
               {t("subagents.createSubagent")}
             </button>
           </div>
+        ) : activeTab === "plugins" ? (
+          /* 插件按专家配置：作用域与本页一致，不受对话里选中的团队影响 */
+          <AgentSelector
+            variant="dropdown"
+            showLabel={false}
+            showTeams={showTeams}
+            value={scopeAgentId}
+            onChange={handleSelectExpert}
+          />
         ) : activeTab === "memory" &&
           (memoryScope === null ||
             (memoryScope === "user" && !memoryExpertPane)) ? /* 账号级记忆:记忆跟随用户；作用域未知或当前页签与专家无关时，专家栏留空。必须用空片段而非 null——PageShell 用 `??` 回退默认选择器，null 会被当成"未提供" */
         (
           <></>
         ) : (
-          /* 其余子页签(插件/通道)同用下拉选择专家 */
-          <AgentSelector
-            variant="dropdown"
-            showLabel={false}
-            showTeams={showTeams}
-          />
+          /* 通道页签以团队为作用域：沿用全局当前 Agent */
+          <AgentSelector variant="dropdown" showLabel={false} showTeams />
         )
       }
       showTeams={showTeams}
       fill={!isMobile}
       pathTabs={pathTabs}
     >
-      {activeAgent?.bridge ? (
+      {scopeAgent?.bridge ? (
         <Alert
           type="info"
           showIcon
@@ -305,7 +353,8 @@ export default function PersonalizationPage() {
             {expertOnly(
               <div className={pageShellStyles.fillChild}>
                 <SkillsTabs
-                  agentId={activeAgentId}
+                  agentId={scopeAgentId}
+                  onExpertChange={handleSelectExpert}
                   tabs={skillTabs}
                   activeTab={resolvedSkillsTab}
                   onTabChange={setSkillsTab}
@@ -324,7 +373,7 @@ export default function PersonalizationPage() {
             {expertOnly(
               <div className={pageShellStyles.fillChild}>
                 <ToolsTabs
-                  agentId={activeAgentId}
+                  agentId={scopeAgentId}
                   managed={managedAgent}
                   activeTab={toolsTab}
                   onTabChange={setToolsTab}
@@ -342,7 +391,7 @@ export default function PersonalizationPage() {
           >
             {expertOnly(
               <div className={pageShellStyles.fillChild}>
-                <AgentPluginsPanel agentId={activeAgentId} />
+                <AgentPluginsPanel agentId={scopeAgentId} />
               </div>,
             )}
           </div>
@@ -354,18 +403,18 @@ export default function PersonalizationPage() {
             style={{ display: activeTab === "subagents" ? "flex" : "none" }}
             aria-hidden={activeTab !== "subagents"}
           >
-            {!activeAgentId || expertOnlyBlocked ? (
+            {!scopeAgentId || expertOnlyBlocked ? (
               <Empty
                 style={{ marginTop: isMobile ? 48 : 24 }}
                 description={
-                  expertOnlyBlocked ? teamNeedsExpert : t("subagents.pickAgent")
+                  expertOnlyBlocked ? expertRequired : t("subagents.pickAgent")
                 }
               />
             ) : (
               <SubagentManager
-                key={activeAgentId}
-                agentId={activeAgentId}
-                agentState={activeAgent?.state ?? "stopped"}
+                key={scopeAgentId}
+                agentId={scopeAgentId}
+                agentState={scopeAgent?.state ?? "stopped"}
                 fillHeight={isMobile}
                 hideToolbar
                 search={subagentSearch}
