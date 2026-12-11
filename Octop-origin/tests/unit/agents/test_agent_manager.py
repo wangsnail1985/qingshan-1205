@@ -2247,6 +2247,56 @@ async def test_start_team_host_does_not_copy_builtin_skills(manager: AgentManage
 
 
 @pytest.mark.asyncio
+async def test_legacy_windows_team_roster_survives_reanchor(
+    manager: AgentManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Windows-migrated team keeps its roster on the durable layout.
+
+    Regression (2026-12-11): team 07TR3N's persisted ``workspace_dir`` is the
+    Windows-era ``E:/…`` path; on the Linux container ``Path("E:/…")`` is
+    *relative*, so the roster manifest was read/written at the CWD-joined
+    ``/app/E:/…`` — inside the container's ephemeral writable layer. Every
+    container recreate wiped the members off the team card while the migrated
+    manifest at ``{OCTOP_HOME}/agents/<id>`` was never consulted. The anchor
+    must be the classic layout instead.
+    """
+    monkeypatch.setattr(
+        "octop.infra.agents.workspace.dir._running_on_windows", lambda: False
+    )
+    legacy_cfg = {
+        "backend": {"type": "local_shell", "root_dir": "E:/", "virtual_mode": True},
+        "workspace_dir": "E:/qingshan-1205/qingshan-1205-main/.octop-data/agents/TEAMLEG",
+        **_MEMORY_OFF,
+    }
+    manager._repos.agent_repo.create(
+        agent_id="TEAMLEG",
+        user_id=None,
+        name="legacy-team",
+        kind="team",
+        config_json=json.dumps(legacy_cfg),
+    )
+
+    # Roster save goes through the same write path as PATCH /teams/{id}.
+    manager._teams.replace_members("TEAMLEG", ["member-a", "member-b"])
+
+    durable = manager.paths.agent_workspace("TEAMLEG")
+    manifest_path = durable / ".octop" / "manifest.json"
+    assert manifest_path.is_file()
+    saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert saved["members"] == ["member-a", "member-b"]
+
+    # Host ops resolve to the durable layout and the config self-heals onto
+    # it, so the next harness start runs in the migrated workspace.
+    assert manager.resolve_workspace_dir("TEAMLEG") == durable.resolve()
+    persisted = manager.get_config("TEAMLEG")
+    assert persisted["workspace_dir"] == str(durable.resolve())
+
+    # A fresh read (restart-equivalent: the anchor is rebuilt from config)
+    # still sees the roster.
+    assert manager._teams.member_ids("TEAMLEG") == ["member-a", "member-b"]
+
+
+@pytest.mark.asyncio
 async def test_create_keeps_user_workspace_dir(
     manager: AgentManager,
     tmp_path: Path,

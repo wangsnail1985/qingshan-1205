@@ -503,6 +503,22 @@ def join_agent_facing(root: str, *parts: str) -> str:
     return f"{base}/{tail}"
 
 
+def is_windows_legacy_workspace_cfg(cfg: dict[str, Any] | None) -> bool:
+    """True when the persisted workspace anchor was authored on Windows.
+
+    Drive-letter forms — an ``E:/…`` ``workspace_dir``, or a ``D:/…`` local
+    backend root behind an agent-facing ``/.octop/…`` workspace — only exist
+    on a Windows host. On POSIX, ``Path("E:/…")`` is *relative* and CWD-joins
+    into an ephemeral path (e.g. ``/app/E:/…`` in the container's writable
+    layer), so anything anchored there silently vanishes on every recreate.
+    """
+    raw = (cfg or {}).get("workspace_dir")
+    if isinstance(raw, str) and _is_windows_style_host_path(raw):
+        return True
+    root = local_backend_root_dir(cfg)
+    return bool(root and _is_windows_style_host_path(root))
+
+
 def workspace_dir_from_config(
     cfg: dict[str, Any] | None,
     *,
@@ -517,6 +533,17 @@ def workspace_dir_from_config(
     """
     raw = (cfg or {}).get("workspace_dir")
     if isinstance(raw, str) and raw.strip():
+        # Windows-era anchors cannot be taken literally on a POSIX host (see
+        # is_windows_legacy_workspace_cfg): re-anchor onto the classic
+        # {OCTOP_HOME}/agents/<id> layout, where migrated workspaces live.
+        # Bypass default_agent_workspace_dir — its scoped-root branch would
+        # CWD-join the drive-letter root all over again.
+        if not _running_on_windows() and is_windows_legacy_workspace_cfg(cfg):
+            return (
+                paths.ensure_agent_workspace(agent_id)
+                if ensure
+                else paths.agent_workspace(agent_id)
+            )
         out = resolve_workspace_host_path(raw, cfg)
         if ensure and not _ensure_dir(out):
             return paths.ensure_agent_workspace(agent_id)
@@ -590,6 +617,7 @@ __all__ = [
     "default_workspace_parent_dir",
     "harness_workspace_path",
     "host_system_dir",
+    "is_windows_legacy_workspace_cfg",
     "join_agent_facing",
     "local_backend_root_dir",
     "neutralize_unwritable_local_root",

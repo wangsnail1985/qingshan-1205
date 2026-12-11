@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from octop.infra.agents.workspace.dir import (
     default_agent_workspace_dir,
     default_workspace_parent_dir,
     harness_workspace_path,
+    is_windows_legacy_workspace_cfg,
     join_agent_facing,
     resolve_workspace_host_path,
     scoped_workspace_dir_str,
@@ -164,6 +166,130 @@ def test_workspace_dir_from_config_falls_back_when_unwritable(tmp_path: Path) ->
     assert out == paths.agent_workspace("YZQ7X4")
     assert out.is_dir()
     assert not stale.exists()
+
+
+def test_windows_legacy_workspace_dir_reanchors_to_octop_home(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Drive-letter workspace_dir on a POSIX host re-anchors to OCTOP_HOME.
+
+    Migrated workspaces live at ``{OCTOP_HOME}/agents/<id>``; taking the
+    Windows path literally there CWD-joins it into an ephemeral location
+    (e.g. ``/app/E:/…``) where team rosters and memory vanish on recreate.
+    """
+    monkeypatch.setattr(
+        "octop.infra.agents.workspace.dir._running_on_windows", lambda: False
+    )
+    paths = PathLayout(tmp_path / "octop-home")
+    cfg = {
+        "backend": {"type": "local_shell", "root_dir": "E:/", "virtual_mode": True},
+        "workspace_dir": "E:/qingshan-1205/qingshan-1205-main/.octop-data/agents/07TR3N",
+    }
+    out = workspace_dir_from_config(cfg, paths=paths, agent_id="07TR3N")
+    assert out == (tmp_path / "octop-home" / "agents" / "07TR3N")
+    assert out.is_dir()
+
+
+def test_windows_legacy_scoped_root_reanchors_to_octop_home(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Agent-facing workspace under a Windows scoped root re-anchors too.
+
+    ``/.octop/workspaces/<id>`` with ``root_dir=D:/octop-data`` would map
+    under a CWD-joined ``/app/D:/…`` (or filesystem-root ``/.octop/…``) on
+    POSIX — equally ephemeral.
+    """
+    monkeypatch.setattr(
+        "octop.infra.agents.workspace.dir._running_on_windows", lambda: False
+    )
+    paths = PathLayout(tmp_path / "octop-home")
+    cfg = {
+        "backend": {
+            "type": "local_shell",
+            "root_dir": "D:/octop-data",
+            "virtual_mode": True,
+        },
+        "workspace_dir": "/.octop/workspaces/K02YVR",
+    }
+    out = workspace_dir_from_config(cfg, paths=paths, agent_id="K02YVR")
+    assert out == (tmp_path / "octop-home" / "agents" / "K02YVR")
+    assert out.is_dir()
+
+
+def test_windows_legacy_reanchor_respects_ensure_false(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Read-only callers (backup) must not materialize the re-anchored dir."""
+    monkeypatch.setattr(
+        "octop.infra.agents.workspace.dir._running_on_windows", lambda: False
+    )
+    paths = PathLayout(tmp_path / "octop-home")
+    cfg = {
+        "backend": {"type": "local_shell", "root_dir": "E:/", "virtual_mode": True},
+        "workspace_dir": "E:/legacy/agents/W1NDOW",
+    }
+    out = workspace_dir_from_config(cfg, paths=paths, agent_id="W1NDOW", ensure=False)
+    assert out == (tmp_path / "octop-home" / "agents" / "W1NDOW")
+    assert not out.exists()
+
+
+def test_is_windows_legacy_workspace_cfg(tmp_path: Path) -> None:
+    drive_wd = {
+        "backend": {"type": "local_shell", "root_dir": "E:/", "virtual_mode": True},
+        "workspace_dir": "E:/legacy/agents/W1NDOW",
+    }
+    drive_root = {
+        "backend": {
+            "type": "local_shell",
+            "root_dir": "D:/octop-data",
+            "virtual_mode": True,
+        },
+        "workspace_dir": "/.octop/workspaces/K02YVR",
+    }
+    assert is_windows_legacy_workspace_cfg(drive_wd)
+    assert is_windows_legacy_workspace_cfg(drive_root)
+    assert not is_windows_legacy_workspace_cfg({})
+    assert not is_windows_legacy_workspace_cfg(None)
+    if os.name != "nt":
+        # POSIX-native anchors are not legacy. On a Windows dev host tmp_path
+        # itself is a drive-letter path, so the negative case is only
+        # assertable on a POSIX host (e.g. the build container).
+        assert not is_windows_legacy_workspace_cfg(
+            {
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": "/",
+                    "virtual_mode": True,
+                },
+                "workspace_dir": "/data/.octop/agents/EC237G",
+            }
+        )
+        assert not is_windows_legacy_workspace_cfg(
+            {
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": str(tmp_path),
+                    "virtual_mode": True,
+                },
+                "workspace_dir": "/.octop/workspaces/F46T8Y",
+            }
+        )
+
+
+def test_windows_legacy_workspace_still_literal_on_windows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """On an actual Windows host the drive-letter path stays authoritative."""
+    monkeypatch.setattr(
+        "octop.infra.agents.workspace.dir._running_on_windows", lambda: True
+    )
+    paths = PathLayout(tmp_path / "octop-home")
+    cfg = {
+        "backend": {"type": "local_shell", "root_dir": "E:/", "virtual_mode": True},
+        "workspace_dir": str(tmp_path / "windows-ws"),
+    }
+    out = workspace_dir_from_config(cfg, paths=paths, agent_id="W1NDOW")
+    assert out == (tmp_path / "windows-ws").resolve()
 
 
 def test_default_workspace_falls_back_when_scoped_root_unwritable(tmp_path: Path) -> None:
