@@ -60,6 +60,13 @@ interface InstalledSkillsTabProps {
   /** Publish a library skill to the plaza (user-library source). */
   handlePublish: (slug: string) => Promise<boolean>;
   /**
+   * 「我的技能」页签：当前专家实际挂载的库技能 slug（专家技能列表里
+   * kind=workspace 的行）。提供的卡片仅当技能在此集合内才显示「已启用」
+   * 徽标——用户库是账号级资产，未挂到该专家的技能不算「已启用」。
+   * 不传或为 null（列表未就绪/内置页签）时徽标保持原行为。
+   */
+  mountedSkillSlugs?: Set<string> | null;
+  /**
    * 内置技能页签的专家下拉：提供时由调用方决定作用域（个人化页面按本页作用域，
    * 不跟随对话里选中的团队）；不提供则沿用全局当前专家。
    */
@@ -82,6 +89,7 @@ export default function InstalledSkillsTab({
   deleteSkill,
   exportSkills,
   handlePublish,
+  mountedSkillSlugs,
   onExpertChange,
 }: InstalledSkillsTabProps) {
   const { t } = useTranslation();
@@ -317,6 +325,11 @@ export default function InstalledSkillsTab({
             key={`${skill.kind}-${skill.slug}`}
             skill={skill}
             isHover={hoverKey === skill.slug}
+            mounted={
+              kind === "custom" && mountedSkillSlugs
+                ? mountedSkillSlugs.has(skill.slug)
+                : true
+            }
             onClick={() => void handleEdit(skill)}
             onMouseEnter={() => setHoverKey(skill.slug)}
             onMouseLeave={() => setHoverKey(null)}

@@ -33,6 +33,10 @@ interface SkillCardProps {
   onToggleSelected?: () => void;
   /** When false, hide the enable/disable action (e.g. package not mounted). */
   showEnableToggle?: boolean;
+  /** False hides the「已启用」badge: the skill exists in the user library but
+      is not mounted on the expert whose surface renders this card. The
+      enable/disable toggle keeps operating on the user-level switch. */
+  mounted?: boolean;
   /** Set when this custom skill is published to the skill plaza. */
   publishedSkillId?: string | null;
   /** Publish this skill to the skill plaza (custom skills only). */
@@ -205,6 +209,7 @@ export function SkillCard({
   selected = false,
   onToggleSelected,
   showEnableToggle = true,
+  mounted = true,
   publishedSkillId,
   onPublish,
   onPublishedManage,
@@ -287,7 +292,7 @@ export function SkillCard({
                   {t("skills.kindBuiltin")}
                 </span>
               )}
-              {skill.enabled && (
+              {skill.enabled && mounted && (
                 <span className={styles.enabledBadge}>
                   ✓ {t("common.enabled")}
                 </span>

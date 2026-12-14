@@ -10,6 +10,9 @@ export interface UseAsyncResourceOptions {
   errorFallback?: string;
   t?: TFunction;
   logLabel?: string;
+  /** True suppresses the failure toast (callers that treat the data as
+      best-effort decoration render empty state instead). */
+  quietErrors?: boolean;
 }
 
 export function useAsyncResource<T>(
@@ -42,6 +45,9 @@ export function useAsyncResource<T>(
         console.error(`[${options.logLabel}]`, error);
       } else {
         console.error(error);
+      }
+      if (options?.quietErrors) {
+        return; // best-effort fetch: leave data untouched, no toast
       }
       if (options?.errorFallback) {
         message.error(apiErrorMessage(error, options.errorFallback, options.t));

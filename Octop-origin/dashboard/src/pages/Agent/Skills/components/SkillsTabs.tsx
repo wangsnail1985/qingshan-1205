@@ -91,7 +91,22 @@ export default function SkillsTabs({
   const agentSkills = useSkills(agentId, {
     enabled: resolvedTab === "builtin",
   });
+  // 「我的技能」页签另用一份静默的专家行：kind=workspace 的行来自用户库
+  // 视图目录（挂载真相），只有这些库技能算「该专家的」——徽标据此显示，
+  // 其余库技能不标「已启用」。静默失败（如远程专家打不通）只是不标徽标。
+  const mountedSource = useSkills(agentId, {
+    enabled: resolvedTab === "custom",
+    quietErrors: true,
+  });
   const installedSkills = resolvedTab === "builtin" ? agentSkills : userSkills;
+  const mountedSkillSlugs = useMemo(() => {
+    if (resolvedTab !== "custom") return null;
+    return new Set(
+      mountedSource.skills
+        .filter((s) => s.kind === "workspace")
+        .map((s) => s.slug),
+    );
+  }, [resolvedTab, mountedSource.skills]);
 
   const noAgent = (
     <Empty
@@ -118,6 +133,7 @@ export default function SkillsTabs({
               kind={resolvedTab === "builtin" ? "builtin" : "custom"}
               {...installedSkills}
               handlePublish={userSkills.handlePublish}
+              mountedSkillSlugs={mountedSkillSlugs}
               onExpertChange={onExpertChange}
             />
           ) : (

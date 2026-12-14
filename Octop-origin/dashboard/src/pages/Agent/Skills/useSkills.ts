@@ -122,7 +122,7 @@ const toDetail = (row: ServerDetail): SkillDetail => ({
  */
 export function useSkills(
   agentId: string | null,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; quietErrors?: boolean },
 ) {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
@@ -156,7 +156,7 @@ export function useSkills(
     [agentId, message, t],
     {
       enabled,
-      errorFallback: t("skills.loadFailed"),
+      errorFallback: options?.quietErrors ? undefined : t("skills.loadFailed"),
       t,
       logLabel: "Skills",
     },
