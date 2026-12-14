@@ -236,8 +236,8 @@ def assert_safe_host_path(
         raise ValueError(_NOT_ALLOWED_MSG)
     # Home jail only. The host-root case (restrict_to_home=False) allows any
     # absolute path: on POSIX everything sits under "/", and on Windows the
-    # denylist is empty while windows_neutralize_host_root rewrites "/" at
-    # runtime, so a drive-relative "/" must not be rejected there.
+    # denylist is empty while neutralize_disowned_workspace_root rewrites "/"
+    # at runtime, so a drive-relative "/" must not be rejected there.
     if restrict_to_home:
         base = _browse_tree_base()
         if not _path_within_base(resolved_s, base):

@@ -85,8 +85,8 @@ from octop.infra.backend.docker_spec import (
 )
 from octop.infra.backend.resolver import (
     default_agent_backend_spec,
+    neutralize_disowned_workspace_root,
     resolve_agent_backend_spec,
-    windows_neutralize_host_root,
 )
 from octop.infra.connectors.builder import (
     build_mcp_server_configs_for_user,
@@ -4207,9 +4207,12 @@ class AgentManager:
             backend_spec,
             repo=self._repos.storage_backend_repo,
         )
-        # Windows: the dashboard defaults local backends to root_dir "/", which
-        # resolves to a drive other than the workspace and breaks path checks.
-        resolved = windows_neutralize_host_root(resolved, workspace_dir=workspace_dir)
+        # Heal local backend roots the workspace does not live under: the
+        # dashboard's historic "/" default resolving to another drive on
+        # Windows, and Windows drive paths (D:/octop-data) carried over to
+        # POSIX deployments by migrated rows — both break every turn (path
+        # checks) or every mount-key consumer (expert publishing).
+        resolved = neutralize_disowned_workspace_root(resolved, workspace_dir=workspace_dir)
         return omit_docker_volumes(resolved)
 
     def resolved_backend_spec(self, agent_id: str) -> Any:
