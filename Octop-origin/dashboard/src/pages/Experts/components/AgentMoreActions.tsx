@@ -25,6 +25,12 @@ interface AgentMoreActionsProps {
   managed?: boolean;
 }
 
+/**
+ * 「技能」入口下架开关（2026-12-14 用户要求隐藏专家卡片菜单里的技能项）。
+ * 仅藏菜单项：onSkills/SkillCatalogDrawer 及技能抽屉本体保留，恢复改回 true。
+ */
+const SKILLS_MENU_ENABLED = false;
+
 /** Overflow menu for expert catalog actions (skills / subagents / …). */
 export default function AgentMoreActions({
   buttonClassName,
@@ -40,12 +46,16 @@ export default function AgentMoreActions({
   const { t } = useTranslation();
 
   const items: MenuProps["items"] = [
-    {
-      key: "skills",
-      icon: <Sparkles size={14} />,
-      label: t("experts.skillsBtn"),
-      onClick: onSkills,
-    },
+    ...(SKILLS_MENU_ENABLED
+      ? [
+          {
+            key: "skills",
+            icon: <Sparkles size={14} />,
+            label: t("experts.skillsBtn"),
+            onClick: onSkills,
+          },
+        ]
+      : []),
     {
       key: "subagents",
       icon: <Bot size={14} />,
