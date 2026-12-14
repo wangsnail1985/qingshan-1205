@@ -99,9 +99,6 @@ vi.mock("../Skills/components/SkillsTabs", () => ({
 
 vi.mock("../Tools/ToolsTabs", () => ({
   default: () => <div data-testid="tools-tabs" />,
-  TOOL_TABS: [
-    { key: "builtin", labelKey: "tools.builtinTools", icon: () => null },
-  ],
 }));
 
 vi.mock("../../Experts/components/SubagentManager", () => ({

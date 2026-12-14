@@ -1,61 +1,19 @@
 /**
- * ToolsTabs — two-tab tools surface for Personalization:
- *   1. Built-in tools
- *   2. Plugin tools
+ * Tools surface for Personalization and the expert tool drawer.
+ *
+ * §12.43: the「插件工具」tab is retired — plugin-provided tools are managed
+ * as second-level switches inside each plugin's detail drawer on the 插件
+ * page, so this surface renders the built-in tools only.
  */
 
-import { useState } from "react";
-import { Puzzle, Wrench } from "lucide-react";
-import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
 import ToolsPanel from "./ToolsPanel";
-import styles from "./ToolsTabs.module.less";
-
-export type ToolsTab = "builtin" | "plugin";
-
-export const TOOL_TABS: TabBarItem<ToolsTab>[] = [
-  { key: "builtin", labelKey: "toolSettings.tabs.builtin", icon: Wrench },
-  { key: "plugin", labelKey: "toolSettings.tabs.plugin", icon: Puzzle },
-];
 
 interface ToolsTabsProps {
   agentId: string | null;
-  /** Managed experts only list tools Octop can attach, plus plugin tools. */
+  /** Managed experts only list tools Octop can attach. */
   managed?: boolean;
-  /**
-   * Controlled mode: the nav (TabBar) is rendered externally in the agent bar;
-   * pass activeTab + onTabChange and this component renders tab content only.
-   */
-  activeTab?: ToolsTab;
-  onTabChange?: (tab: ToolsTab) => void;
 }
 
-export default function ToolsTabs({
-  agentId,
-  managed = false,
-  activeTab: controlledTab,
-  onTabChange,
-}: ToolsTabsProps) {
-  const [uncontrolledTab, setUncontrolledTab] = useState<ToolsTab>("builtin");
-  const controlled = controlledTab !== undefined && onTabChange !== undefined;
-  const activeTab = controlled ? controlledTab : uncontrolledTab;
-
-  return (
-    <div className={styles.toolsTabs}>
-      {controlled ? null : (
-        <TabBar
-          tabs={TOOL_TABS}
-          activeKey={activeTab}
-          onChange={setUncontrolledTab}
-        />
-      )}
-
-      <div className={styles.toolsTabsContent}>
-        {activeTab === "builtin" ? (
-          <ToolsPanel agentId={agentId} source="builtin" managed={managed} />
-        ) : (
-          <ToolsPanel agentId={agentId} source="plugin" />
-        )}
-      </div>
-    </div>
-  );
+export default function ToolsTabs({ agentId, managed = false }: ToolsTabsProps) {
+  return <ToolsPanel agentId={agentId} managed={managed} />;
 }

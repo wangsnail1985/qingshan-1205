@@ -40,7 +40,7 @@ import SkillsTabs, {
   buildSkillsTabs,
   type SkillsTab,
 } from "../Skills/components/SkillsTabs";
-import ToolsTabs, { TOOL_TABS, type ToolsTab } from "../Tools/ToolsTabs";
+import ToolsTabs from "../Tools/ToolsTabs";
 import SubagentManager from "../../Experts/components/SubagentManager";
 import AgentPluginsPanel from "./components/AgentPluginsPanel";
 import MemoryPanel from "../Memory/MemoryPanel";
@@ -126,8 +126,8 @@ export default function PersonalizationPage() {
   )
     ? skillsTab
     : skillTabs[0]?.key ?? "custom";
-  // 工具页两个页签同样提升到专家栏;子智能体的搜索/新增工具栏亦然。
-  const [toolsTab, setToolsTab] = useState<ToolsTab>("builtin");
+  // 子智能体的搜索/新增工具栏提升到专家栏;工具页 §12.43 起为单一内置工具
+  // 面板（插件工具移到「插件」页详情抽屉做二级开关）。
   const [subagentSearch, setSubagentSearch] = useState("");
   const [subagentCreateId, setSubagentCreateId] = useState(0);
 
@@ -259,7 +259,7 @@ export default function PersonalizationPage() {
             ) : null}
           </div>
         ) : activeTab === "tools" ? (
-          /* 工具页:两个页签提升到专家栏,与技能页布局对齐 */
+          /* 工具页:仅专家选择器提升到专家栏（插件工具二级开关在「插件」页） */
           <div className={styles.agentBarRow}>
             <AgentSelector
               variant="dropdown"
@@ -267,11 +267,6 @@ export default function PersonalizationPage() {
               showTeams={showTeams}
               value={scopeAgentId}
               onChange={handleSelectExpert}
-            />
-            <TabBar
-              tabs={TOOL_TABS}
-              activeKey={toolsTab}
-              onChange={setToolsTab}
             />
           </div>
         ) : activeTab === "subagents" ? (
@@ -372,12 +367,7 @@ export default function PersonalizationPage() {
           >
             {expertOnly(
               <div className={pageShellStyles.fillChild}>
-                <ToolsTabs
-                  agentId={scopeAgentId}
-                  managed={managedAgent}
-                  activeTab={toolsTab}
-                  onTabChange={setToolsTab}
-                />
+                <ToolsTabs agentId={scopeAgentId} managed={managedAgent} />
               </div>,
             )}
           </div>

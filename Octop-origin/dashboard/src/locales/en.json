@@ -2114,11 +2114,9 @@
   },
   "toolSettings": {
     "title": "Tool settings",
-    "hint": "Turn off built-in tools you do not want the model to call. Required system tools cannot be disabled.",
+    "hint": "Turn off built-in tools you do not want the model to call. Required system tools cannot be disabled. Plugin-provided tools are managed in each plugin’s detail drawer on the Plugins page.",
     "hintManaged": "Only tools Coxwork can attach are listed. Files, shell, and web tools belong to the external agent. A switch stays off until memory is enabled, a knowledge base is selected, or another expert can be called.",
-    "hintPlugin": "Turn off plugin tools you do not want the model to call. Unloaded plugins must be enabled under Plugins first.",
     "empty": "No tools available",
-    "emptyPlugin": "No plugin tools yet. Enable plugins for this agent on the Plugins tab first.",
     "loadFailed": "Failed to load tool settings",
     "saveSuccess": "Tool settings saved",
     "saveFailed": "Failed to save tool settings",
@@ -2129,11 +2127,6 @@
     "unavailable": "Not loaded",
     "unavailableHint": "This plugin is not enabled globally. Enable it under Plugins first.",
     "pluginToolCount": "{{count}} tools",
-    "tabs": {
-      "builtin": "Built-in tools",
-      "acp": "Agent collaboration",
-      "plugin": "Plugin tools"
-    },
     "categories": {
       "filesystem": "Files & shell",
       "orchestration": "Planning & sub-agents",
@@ -7202,7 +7195,7 @@
     },
     "tools": {
       "title": "Tools",
-      "subtitle": "Enable or disable built-in and plugin tools for this expert, and control available capabilities"
+      "subtitle": "Enable or disable this expert’s built-in tools; plugin tools are switched in each plugin’s detail drawer on the Plugins page"
     },
     "tokenUsage": {
       "title": "Token Usage",

@@ -5,7 +5,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { Empty, Segmented, Spin, Switch, Tooltip } from "antd";
+import { Empty, Spin, Switch, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { message } from "@/utils/antdMessage";
@@ -13,18 +13,8 @@ import {
   agentToolsApi,
   type ToolSettingsItem,
 } from "../../../api/modules/agentTools";
-import { pluginsApi, type AgentPlugin } from "../../../api/modules/plugins";
 import { builtinToolIcon } from "../../../utils/builtinToolIcons";
-import { PluginIconView } from "../../Admin/Plugins/PluginIconView";
-import { PluginGroupTag } from "../../Admin/Plugins/PluginGroupTag";
-import {
-  PLUGIN_GROUP_ORDER,
-  isKnownPluginGroup,
-} from "../../Admin/Plugins/pluginGroups";
-import pluginStyles from "../../Admin/Plugins/index.module.less";
 import styles from "./ToolsPanel.module.less";
-
-const GROUP_ALL = "all";
 
 const CATEGORY_ORDER = [
   "filesystem",
@@ -55,47 +45,26 @@ const CATEGORY_ACCENT: Record<string, string> = {
   misc: "#64748B",
 };
 
-type PluginMeta = {
-  name: string;
-  icon: string | null;
-  group: string | null;
-  description: string | null;
-};
-
 function toolKey(tool: ToolSettingsItem): string {
   return tool.source === "plugin"
     ? `plugin:${tool.plugin_id ?? ""}:${tool.name}`
     : `builtin:${tool.name}`;
 }
 
-/** Prefer API label, else a short phrase from description (not snake_case id). */
-function pluginToolTitle(tool: ToolSettingsItem): string {
-  if (tool.label && tool.label !== tool.name) return tool.label;
-  // Label may already be the CJK registration name.
-  if (tool.label && !/^[a-zA-Z0-9_-]+$/.test(tool.label)) return tool.label;
-  const desc = tool.description?.trim();
-  if (desc) {
-    const stripped = desc.replace(/^\[原名:\s*.+?\]\s*/, "");
-    const phrase = stripped.split(/[，,。！？.!?\n]/)[0]?.trim();
-    if (phrase && phrase.length >= 2 && phrase.length <= 36) return phrase;
-  }
-  return tool.label || tool.name;
-}
-
 interface ToolsPanelProps {
   agentId: string | null;
-  /** Which tool source to show. Defaults to built-in. */
-  source?: "builtin" | "plugin";
   /** Managed experts only list tools Octop can attach. */
   managed?: boolean;
 }
 
 /**
- * Tools enable/disable surface shared by Personalization and Experts.
+ * Built-in tools enable/disable surface shared by Personalization and Experts.
+ *
+ * §12.43: plugin-provided tools no longer render here — they are second-level
+ * switches inside each plugin's detail drawer on the 插件 page.
  */
 export default function ToolsPanel({
   agentId,
-  source = "builtin",
   managed = false,
 }: ToolsPanelProps) {
   const { t } = useTranslation();
@@ -103,74 +72,43 @@ export default function ToolsPanel({
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [tools, setTools] = useState<ToolSettingsItem[]>([]);
   const [enabledMap, setEnabledMap] = useState<Record<string, boolean>>({});
-  const [pluginMeta, setPluginMeta] = useState<Record<string, PluginMeta>>({});
-  const [activeGroup, setActiveGroup] = useState<string>(GROUP_ALL);
 
-  const applyTools = useCallback(
-    (all: ToolSettingsItem[]) => {
-      const filtered = all.filter((tool) => tool.source === source);
-      setTools(filtered);
-      const next: Record<string, boolean> = {};
-      for (const tool of filtered) {
-        next[toolKey(tool)] = tool.enabled;
-      }
-      setEnabledMap(next);
-    },
-    [source],
-  );
-
-  const applyPluginMeta = useCallback((plugins: AgentPlugin[]) => {
-    const next: Record<string, PluginMeta> = {};
-    for (const plugin of plugins) {
-      next[plugin.id] = {
-        name: (plugin.name || plugin.id).trim() || plugin.id,
-        icon: plugin.icon?.trim() || null,
-        group: plugin.group?.trim() || null,
-        description: plugin.description?.trim() || null,
-      };
+  const applyTools = useCallback((all: ToolSettingsItem[]) => {
+    const filtered = all.filter((tool) => tool.source === "builtin");
+    setTools(filtered);
+    const next: Record<string, boolean> = {};
+    for (const tool of filtered) {
+      next[toolKey(tool)] = tool.enabled;
     }
-    setPluginMeta(next);
+    setEnabledMap(next);
   }, []);
 
   const load = useCallback(async () => {
     if (!agentId) {
       setTools([]);
       setEnabledMap({});
-      setPluginMeta({});
       return;
     }
     setLoading(true);
     try {
-      if (source === "plugin") {
-        const [toolsRes, pluginsRes] = await Promise.all([
-          agentToolsApi.get(agentId),
-          pluginsApi.listAgentPlugins(agentId),
-        ]);
-        applyTools(toolsRes.tools);
-        applyPluginMeta(pluginsRes.plugins);
-      } else {
-        const res = await agentToolsApi.get(agentId);
-        applyTools(res.tools);
-        setPluginMeta({});
-      }
+      const res = await agentToolsApi.get(agentId);
+      applyTools(res.tools);
     } catch (err) {
       message.error(
         err instanceof Error ? err.message : t("toolSettings.loadFailed"),
       );
       setTools([]);
       setEnabledMap({});
-      setPluginMeta({});
     } finally {
       setLoading(false);
     }
-  }, [agentId, applyPluginMeta, applyTools, source, t]);
+  }, [agentId, applyTools, t]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   const builtinGroups = useMemo(() => {
-    if (source !== "builtin") return [];
     const byCategory = new Map<string, ToolSettingsItem[]>();
     for (const tool of tools) {
       const list = byCategory.get(tool.category) ?? [];
@@ -190,61 +128,7 @@ export default function ToolsPanel({
       }),
       tools: byCategory.get(category) ?? [],
     }));
-  }, [source, tools, t]);
-
-  const pluginGroups = useMemo(() => {
-    if (source !== "plugin") return [];
-    const byPlugin = new Map<
-      string,
-      {
-        id: string;
-        name: string;
-        icon: string | null;
-        group: string | null;
-        description: string | null;
-        tools: ToolSettingsItem[];
-      }
-    >();
-    for (const tool of tools) {
-      const id = tool.plugin_id?.trim() || "unknown";
-      const meta = pluginMeta[id];
-      const name = meta?.name || tool.plugin_name?.trim() || id;
-      const icon = meta?.icon ?? tool.plugin_icon?.trim() ?? null;
-      const group = meta?.group ?? null;
-      const description = meta?.description ?? null;
-      const existing = byPlugin.get(id);
-      if (existing) {
-        existing.tools.push(tool);
-        if (!existing.icon && icon) existing.icon = icon;
-        if (!existing.group && group) existing.group = group;
-        if (existing.name === id && name !== id) existing.name = name;
-        if (!existing.description && description) {
-          existing.description = description;
-        }
-      } else {
-        byPlugin.set(id, {
-          id,
-          name,
-          icon,
-          group,
-          description,
-          tools: [tool],
-        });
-      }
-    }
-    return [...byPlugin.values()].sort((a, b) => {
-      const ai = PLUGIN_GROUP_ORDER.indexOf(
-        a.group as (typeof PLUGIN_GROUP_ORDER)[number],
-      );
-      const bi = PLUGIN_GROUP_ORDER.indexOf(
-        b.group as (typeof PLUGIN_GROUP_ORDER)[number],
-      );
-      const ag = ai >= 0 ? ai : PLUGIN_GROUP_ORDER.length;
-      const bg = bi >= 0 ? bi : PLUGIN_GROUP_ORDER.length;
-      if (ag !== bg) return ag - bg;
-      return a.name.localeCompare(b.name, "zh");
-    });
-  }, [pluginMeta, source, tools]);
+  }, [tools, t]);
 
   const handleToggle = async (tool: ToolSettingsItem, enabled: boolean) => {
     if (!agentId || !tool.disableable) return;
@@ -314,163 +198,7 @@ export default function ToolsPanel({
   }
 
   if (tools.length === 0) {
-    return (
-      <Empty
-        description={
-          source === "plugin"
-            ? t("toolSettings.emptyPlugin")
-            : t("toolSettings.empty")
-        }
-      />
-    );
-  }
-
-  if (source === "plugin") {
-    const groupOptions = (() => {
-      const present = new Set<string>();
-      for (const row of pluginGroups) {
-        const g = (row.group || "").trim().toLowerCase();
-        if (g) present.add(g);
-      }
-      const ordered = PLUGIN_GROUP_ORDER.filter((g) => present.has(g));
-      const extras = [...present]
-        .filter((g) => !isKnownPluginGroup(g))
-        .sort((a, b) => a.localeCompare(b));
-      return [
-        { value: GROUP_ALL, label: t("plugins.groupAll") },
-        ...ordered.map((g) => ({
-          value: g,
-          label: t(`plugins.groups.${g}`),
-        })),
-        ...extras.map((g) => ({
-          value: g,
-          label: t("plugins.groupUnknown"),
-        })),
-      ];
-    })();
-    const filteredGroups =
-      activeGroup === GROUP_ALL
-        ? pluginGroups
-        : pluginGroups.filter(
-            (row) => (row.group || "").trim().toLowerCase() === activeGroup,
-          );
-
-    return (
-      <div className={styles.panel}>
-        <p className={styles.hint}>{t("toolSettings.hintPlugin")}</p>
-        {groupOptions.length > 1 ? (
-          <div className={pluginStyles.groupTabsWrap}>
-            <Segmented
-              block
-              size="large"
-              value={activeGroup}
-              onChange={(v) => setActiveGroup(String(v))}
-              options={groupOptions}
-              className={pluginStyles.groupTabs}
-            />
-          </div>
-        ) : null}
-        {filteredGroups.length === 0 ? (
-          <Empty description={t("plugins.emptyGroup")} />
-        ) : (
-          <div className={pluginStyles.cardGrid}>
-            {filteredGroups.map((group) => {
-              const anyUnavailable = group.tools.some(
-                (tool) => tool.available === false,
-              );
-              return (
-                <article
-                  key={group.id}
-                  className={cx(
-                    pluginStyles.card,
-                    anyUnavailable && pluginStyles.cardDisabled,
-                  )}
-                >
-                  <div className={pluginStyles.cardBody}>
-                    <div className={pluginStyles.cardTop}>
-                      <PluginIconView
-                        icon={group.icon}
-                        size={32}
-                        className={pluginStyles.cardIcon}
-                      />
-                      <div className={pluginStyles.cardTitleCol}>
-                        <h3 className={pluginStyles.cardName}>{group.name}</h3>
-                        <div className={pluginStyles.cardChips}>
-                          <PluginGroupTag group={group.group} />
-                          <div className={styles.pluginIdChip} title={group.id}>
-                            {group.id}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <p className={pluginStyles.cardDesc}>
-                      {group.description ||
-                        t("toolSettings.pluginToolCount", {
-                          count: group.tools.length,
-                        })}
-                    </p>
-                    <div className={styles.pluginToolList}>
-                      {group.tools.map((tool) => {
-                        const key = toolKey(tool);
-                        const title = pluginToolTitle(tool);
-                        const showDesc =
-                          !!tool.description &&
-                          tool.description !== title &&
-                          !tool.description.startsWith(`[原名: ${title}]`);
-                        return (
-                          <div
-                            key={key}
-                            className={cx(
-                              pluginStyles.detailToolItem,
-                              tool.available === false &&
-                                pluginStyles.detailToolItemOff,
-                            )}
-                          >
-                            <div className={pluginStyles.detailToolMeta}>
-                              <div className={pluginStyles.detailToolNameRow}>
-                                <span
-                                  className={styles.pluginToolTitle}
-                                  title={title}
-                                >
-                                  {title}
-                                </span>
-                                {tool.available === false ? (
-                                  <Tooltip
-                                    title={t("toolSettings.unavailableHint")}
-                                  >
-                                    <span className={styles.unavailableBadge}>
-                                      {t("toolSettings.unavailable")}
-                                    </span>
-                                  </Tooltip>
-                                ) : null}
-                              </div>
-                              {showDesc ? (
-                                <div
-                                  className={pluginStyles.detailToolDesc}
-                                  title={tool.description ?? undefined}
-                                >
-                                  {tool.description?.replace(
-                                    /^\[原名:\s*.+?\]\s*/,
-                                    "",
-                                  )}
-                                </div>
-                              ) : null}
-                            </div>
-                            <div className={pluginStyles.detailToolActions}>
-                              {renderSwitch(tool)}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
+    return <Empty description={t("toolSettings.empty")} />;
   }
 
   return (
