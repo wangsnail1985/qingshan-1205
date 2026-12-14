@@ -98,11 +98,6 @@ import {
 import AgentBackendFields from "./AgentBackendFields";
 import ManagedRunnerPicker from "./ManagedRunnerPicker";
 import RootDirSelect from "./RootDirSelect";
-import {
-  ResourceVisibilityFormItem,
-  useMySyncGroupId,
-} from "../../../components/ResourceVisibilityFields";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
 import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
 import SkillCatalogDrawer from "./SkillCatalogDrawer";
 import SubagentCatalogDrawer from "./SubagentCatalogDrawer";
@@ -118,8 +113,6 @@ interface AgentDetail extends AgentRuntimeApiFields {
   compaction?: AgentCompactionFormValues | null;
   welcome_message?: string | null;
   is_shared?: boolean;
-  visibility?: ResourceVisibilityMode | null;
-  group_ids?: string[];
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
   user_skill_slugs?: string[];
@@ -253,7 +246,6 @@ function EditAgentDrawerBody({
   onSavingChange,
 }: EditAgentDrawerBodyProps) {
   const { t, i18n } = useTranslation();
-  const mySyncGroupId = useMySyncGroupId();
   const { modal, message } = App.useApp();
   const { refresh } = useAgent();
   const userSkills = useUserSkills(agent.agent_id, { enabled: true });
@@ -318,9 +310,6 @@ function EditAgentDrawerBody({
   const [loading, setLoading] = useState(false);
   const [filesLoading, setFilesLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [expertVisibility, setExpertVisibility] =
-    useState<ResourceVisibilityMode>(agent.is_shared ? "all" : "owner");
-  const [expertGroupIds, setExpertGroupIds] = useState<string[]>([]);
   const [fileModalOpen, setFileModalOpen] = useState(false);
   const [editingFile, setEditingFile] = useState<string | null>(null);
   const [listRenameOpen, setListRenameOpen] = useState(false);
@@ -442,23 +431,7 @@ function EditAgentDrawerBody({
             }
           })();
         }
-        const nextVisibility: ResourceVisibilityMode =
-          ag.visibility === "groups" && mySyncGroupId != null
-            ? (ag.group_ids ?? []).length === 1 &&
-              ag.group_ids?.[0] === mySyncGroupId
-              ? "department"
-              : "groups"
-            : ag.visibility === "all" || ag.visibility === "owner"
-            ? ag.visibility
-            : ag.is_shared
-            ? "all"
-            : "owner";
-        setExpertVisibility(nextVisibility);
-        setExpertGroupIds(
-          nextVisibility === "groups" ? ag.group_ids ?? [] : [],
-        );
         setLoading(false);
-
         if (isAgentChatReady(agent.state)) {
           setFilesLoading(true);
           void fetchConfigMdFiles(agent.agent_id)
@@ -679,9 +652,7 @@ function EditAgentDrawerBody({
         body: JSON.stringify({
           name: values.name,
           description: values.description || null,
-          is_shared: expertVisibility !== "owner",
-          visibility: expertVisibility,
-          group_ids: expertVisibility === "groups" ? expertGroupIds : [],
+          // §12.41 可见性由发布状态驱动，保存不再携带共享字段。
           ...(agent.kind === "managed"
             ? {
                 knowledge_base_ids: stored.knowledge_base_ids ?? [],
@@ -711,7 +682,7 @@ function EditAgentDrawerBody({
         name: values.name,
         description: values.description || null,
         default_model: defaultModel,
-        is_shared: expertVisibility !== "owner",
+        is_shared: agent.is_shared === true,
         color: nextColor,
         icon_url: iconUrl,
       });
@@ -725,11 +696,10 @@ function EditAgentDrawerBody({
     agent.agent_id,
     agent.kind,
     agent.state,
+    agent.is_shared,
     agentConfig,
     remote,
     colorPalette,
-    expertGroupIds,
-    expertVisibility,
     form,
     iconUrl,
     onClose,
@@ -1167,19 +1137,6 @@ function EditAgentDrawerBody({
                   </Form.Item>
                 </>
               )}
-              <ResourceVisibilityFormItem
-                allowOwner
-                allowDepartment
-                visibility={expertVisibility}
-                groupIds={expertGroupIds}
-                extra={t("experts.visibilityHint")}
-                onChange={(next) => {
-                  setExpertVisibility(next.visibility);
-                  setExpertGroupIds(
-                    next.visibility === "groups" ? next.groupIds : [],
-                  );
-                }}
-              />
               {/* 用户库白名单：勾选的库技能挂载给该专家，未勾选的库技能不
                   提供给该专家（技能本身仍在用户库，其他专家不受影响）。
                   技能的创建/导入/管理入口仍在「个性化 → 技能」。托管专家

@@ -12,12 +12,14 @@ async def test_shared_agent_hides_owner_cron_from_peer(env) -> None:
     peer_auth = await create_user(client, admin_auth, username="cron_peer")
     agent_id = await create_agent(client, owner_auth, name="shared-cron-bot")
 
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
+    # §12.41: sharing is publish-driven (the legacy PATCH is_shared audience
+    # field is ignored).
+    response = await client.post(
+        f"/api/agents/{agent_id}/publish-expert",
         headers=owner_auth,
-        json={"is_shared": True},
+        json={"name": "shared-cron-bot"},
     )
-    assert response.status_code == 200, response.text
+    assert response.status_code == 201, response.text
 
     response = await client.post(
         f"/api/agents/{agent_id}/cron",

@@ -28,14 +28,12 @@ import {
   type ManagedWorkspaceFile,
 } from "../../../api/modules/managedAgents";
 import { octopAgentsApi } from "../../../api/modules/octopAgents";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
 import {
   avatarPickerStyles,
   expertPresetSrc,
 } from "../../../components/AvatarPicker";
 import BetaBadge from "../../../components/BetaBadge";
 import ExpertColorPicker from "../../../components/ExpertColorPicker";
-import { ResourceVisibilityFormItem } from "../../../components/ResourceVisibilityFields";
 import { TextAssistBar } from "../../../components/TextAssistBar";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { expertPaletteColor } from "../../../utils/expertColor";
@@ -120,8 +118,6 @@ export default function ManagedDrawer({
   const [runners, setRunners] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [colorPalette, setColorPalette] = useState<string>(DEFAULT_PALETTE);
-  const [visibility, setVisibility] = useState<ResourceVisibilityMode>("owner");
-  const [groupIds, setGroupIds] = useState<string[]>([]);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarPresetId, setAvatarPresetId] = useState<string | null>(null);
@@ -161,8 +157,6 @@ export default function ManagedDrawer({
       session_mode: "",
     });
     setColorPalette(DEFAULT_PALETTE);
-    setVisibility("owner");
-    setGroupIds([]);
     setAvatarFile(null);
     setAvatarPresetId(null);
     setAvatarPresetTouched(false);
@@ -271,8 +265,7 @@ export default function ManagedDrawer({
           : {}),
         knowledge_base_ids: values.knowledge_base_ids ?? [],
         mcp_servers: values.mcp_servers ?? [],
-        visibility,
-        group_ids: visibility === "groups" ? groupIds : [],
+        // §12.41 可见性由发布状态驱动：新建专家一律仅自己可见。
         ...(prompts ? { quick_prompts: prompts } : {}),
         ...(fileOverrides.length ? { file_overrides: fileOverrides } : {}),
       });
@@ -462,17 +455,6 @@ export default function ManagedDrawer({
             }}
           />
         </Form.Item>
-        <ResourceVisibilityFormItem
-          allowOwner
-          allowDepartment
-          visibility={visibility}
-          groupIds={groupIds}
-          extra={t("experts.visibilityHint")}
-          onChange={(next) => {
-            setVisibility(next.visibility);
-            setGroupIds(next.visibility === "groups" ? next.groupIds : []);
-          }}
-        />
         <ExpertComposerDefaultsFields />
         <MoreConfigCollapse>
           <Form.Item

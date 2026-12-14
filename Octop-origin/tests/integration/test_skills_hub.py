@@ -298,7 +298,8 @@ async def test_hub_browse_allows_shared_expert_member(
 
     client, srv, admin_auth, aid = env
     users = await ensure_users(client, admin_auth, "alice", "bob")
-    # alice owns an expert shared to everyone.
+    # alice owns an expert shared to everyone. §12.41: the audience field on
+    # the create body is ignored — sharing now comes from publishing.
     r = await client.post(
         "/api/agents",
         headers=users["alice"],
@@ -310,6 +311,14 @@ async def test_hub_browse_allows_shared_expert_member(
     )
     assert r.status_code == 201, r.text
     shared_aid = r.json()["agent_id"]
+    published = await client.post(
+        f"/api/agents/{shared_aid}/publish-expert",
+        headers=users["alice"],
+        json={"name": "alice-shared-skillhub"},
+    )
+    assert published.status_code == 201, published.text
+    row = await client.get(f"/api/agents/{shared_aid}", headers=users["alice"])
+    assert row.json()["is_shared"] is True, row.text
 
     async def fake_fetch_rankings(
         ranking_type: str,

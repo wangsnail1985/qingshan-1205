@@ -13,6 +13,7 @@ from octop.api.common.agent import (
     apply_agent_audience,
     assert_agent_access_row,
     assert_agent_owner,
+    drop_audience_fields,
 )
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
@@ -352,6 +353,8 @@ async def create_agent(
     from octop.infra.agents.manager import AgentCreateSpec  # noqa: PLC0415
 
     assert server.app_runtime is not None
+    # §12.41 可见性设计下线：新建专家一律仅自己可见，共享字段一律忽略。
+    body = drop_audience_fields(body, creating=True)
     if isinstance(body.config, dict):
         assert_user_backend_root_dirs(
             user,
@@ -467,6 +470,8 @@ async def patch_agent(
 ) -> dict[str, Any]:
     """Partially update agent fields. Owner or admin only."""
     assert server.app_runtime is not None
+    # §12.41 可见性设计下线：可见性由发布状态驱动，PATCH 不再改变共享配置。
+    body = drop_audience_fields(body)
     row = server.app_runtime.agent_registry.get_row(agent_id)
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")

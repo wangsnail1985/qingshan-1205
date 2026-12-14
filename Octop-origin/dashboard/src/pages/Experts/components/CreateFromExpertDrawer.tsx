@@ -75,8 +75,6 @@ import {
 } from "./agentBackendForm";
 import AgentBackendFields from "./AgentBackendFields";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
-import { ResourceVisibilityFormItem } from "../../../components/ResourceVisibilityFields";
-import type { ResourceVisibilityMode } from "../../../api/modules/userGroups";
 import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
 import { useUserSkills } from "../../Agent/Skills/useUserSkills";
 import WelcomeConfig, { type WelcomeConfigRef } from "./WelcomeConfig";
@@ -270,9 +268,6 @@ export default function CreateFromExpertDrawer({
   const [localEditPath, setLocalEditPath] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [colorPalette, setColorPalette] = useState<string>("rose");
-  const [expertVisibility, setExpertVisibility] =
-    useState<ResourceVisibilityMode>("owner");
-  const [expertGroupIds, setExpertGroupIds] = useState<string[]>([]);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarPresetId, setAvatarPresetId] = useState<string | null>(null);
@@ -306,8 +301,6 @@ export default function CreateFromExpertDrawer({
     let cancelled = false;
 
     setPathMappings([]);
-    setExpertVisibility("owner");
-    setExpertGroupIds([]);
     const defaults = sourceDefaults(source, lang);
     setColorPalette(parseStoredColor(defaults.color) ?? DEFAULT_PALETTE);
     setAvatarFile(null);
@@ -480,8 +473,7 @@ export default function CreateFromExpertDrawer({
         ...buildAgentRuntimeRequest(values),
         enable_trajectory: values.enable_trajectory === true,
         conversation_mode: values.conversation_mode,
-        visibility: expertVisibility,
-        group_ids: expertVisibility === "groups" ? expertGroupIds : [],
+        // §12.41 可见性由发布状态驱动：新建专家一律仅自己可见。
         ...(composerPatch.file_overrides.length
           ? { file_overrides: composerPatch.file_overrides }
           : {}),
@@ -801,19 +793,6 @@ export default function CreateFromExpertDrawer({
             }))}
           />
         </Form.Item>
-        <ResourceVisibilityFormItem
-          allowOwner
-          allowDepartment
-          visibility={expertVisibility}
-          groupIds={expertGroupIds}
-          extra={t("experts.visibilityHint")}
-          onChange={(next) => {
-            setExpertVisibility(next.visibility);
-            setExpertGroupIds(
-              next.visibility === "groups" ? next.groupIds : [],
-            );
-          }}
-        />
         <Form.Item
           label={t("experts.optionalSkillsLabel")}
           extra={t("experts.optionalSkillsHint")}

@@ -7,7 +7,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from octop.api.common.agent import apply_agent_audience
+from octop.api.common.agent import apply_agent_audience, drop_audience_fields
 from octop.api.common.visibility import resolve_department_visibility
 from octop.api.deps import current_user, get_server
 from octop.api.routers.agents import _row_dict
@@ -153,6 +153,8 @@ async def create_managed_agent(
     runner = body.runner.strip()
     _enabled_runner(server, user.id, runner)
     assert server.app_runtime is not None
+    # §12.41 可见性设计下线：新建专家一律仅自己可见，共享字段一律忽略。
+    body = drop_audience_fields(body, creating=True)
     registry = server.app_runtime.agent_registry
     package_ids = (
         registry.validate_skill_package_ids(body.skill_package_ids)

@@ -1,4 +1,9 @@
-"""Shared agent list and ownership behavior."""
+"""Shared agent list and ownership behavior.
+
+§12.41: expert sharing is publish-driven — publishing a template makes the
+source expert visible to everyone; unpublishing revokes it back to
+owner-only. The legacy audience fields on create/patch bodies are ignored.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +18,8 @@ async def env(env_with_provider):
     yield env_with_provider
 
 
-async def _shared_agent(env) -> tuple[object, dict[str, str], dict[str, str], str]:
+async def _shared_agent(env) -> tuple[object, dict[str, str], dict[str, str], str, str]:
+    """Create an agent and publish it, i.e. share it with everyone."""
     client, _srv, admin_auth = env
     owner_auth = await create_user(client, admin_auth, username="share_owner")
     peer_auth = await create_user(client, admin_auth, username="share_peer")
@@ -23,19 +29,18 @@ async def _shared_agent(env) -> tuple[object, dict[str, str], dict[str, str], st
         json={"name": "shared-bot"},
     )
     assert response.status_code == 201, response.text
-    return client, owner_auth, peer_auth, response.json()["agent_id"]
-
-
-async def test_shared_agent_appears_for_other_user(env) -> None:
-    client, owner_auth, peer_auth, agent_id = await _shared_agent(env)
-
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
+    agent_id = response.json()["agent_id"]
+    published = await client.post(
+        f"/api/agents/{agent_id}/publish-expert",
         headers=owner_auth,
-        json={"is_shared": True},
+        json={"name": "shared-bot"},
     )
-    assert response.status_code == 200, response.text
-    assert response.json()["is_shared"] is True
+    assert published.status_code == 201, published.text
+    return client, owner_auth, peer_auth, agent_id, published.json()["id"]
+
+
+async def test_published_agent_appears_for_other_user(env) -> None:
+    client, owner_auth, peer_auth, agent_id, _expert_id = await _shared_agent(env)
 
     response = await client.get("/api/agents", headers=owner_auth)
     assert response.status_code == 200
@@ -47,6 +52,7 @@ async def test_shared_agent_appears_for_other_user(env) -> None:
     assert response.status_code == 200
     agents = {row["agent_id"]: row for row in response.json()}
     assert agent_id in agents
+    assert agents[agent_id]["is_shared"] is True
     assert agents[agent_id]["is_owner"] is False
     assert agents[agent_id]["owner_username"] == "share_owner"
 
@@ -56,7 +62,9 @@ async def test_shared_agent_appears_for_other_user(env) -> None:
     assert response.json()["is_owner"] is False
 
 
-async def test_create_agent_can_be_shared(env) -> None:
+async def test_create_agent_ignores_share_request(env) -> None:
+    """§12.41: audience fields on create bodies are ignored — an expert is
+    owner-only until it is published."""
     client, _srv, admin_auth = env
     owner_auth = await create_user(client, admin_auth, username="shared_create_owner")
     peer_auth = await create_user(client, admin_auth, username="shared_create_peer")
@@ -68,21 +76,15 @@ async def test_create_agent_can_be_shared(env) -> None:
     )
     assert response.status_code == 201, response.text
     agent_id = response.json()["agent_id"]
-    assert response.json()["is_shared"] is True
+    assert response.json()["is_shared"] is False
 
     response = await client.get("/api/agents", headers=peer_auth)
     assert response.status_code == 200
-    assert agent_id in {row["agent_id"] for row in response.json()}
+    assert agent_id not in {row["agent_id"] for row in response.json()}
 
 
 async def test_peer_cannot_patch_shared_agent(env) -> None:
-    client, owner_auth, peer_auth, agent_id = await _shared_agent(env)
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
-        headers=owner_auth,
-        json={"is_shared": True},
-    )
-    assert response.status_code == 200, response.text
+    client, owner_auth, peer_auth, agent_id, _expert_id = await _shared_agent(env)
 
     response = await client.patch(
         f"/api/agents/{agent_id}",
@@ -93,13 +95,7 @@ async def test_peer_cannot_patch_shared_agent(env) -> None:
 
 
 async def test_peer_cannot_mutate_shared_agent_workspace_or_skills(env) -> None:
-    client, owner_auth, peer_auth, agent_id = await _shared_agent(env)
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
-        headers=owner_auth,
-        json={"is_shared": True},
-    )
-    assert response.status_code == 200, response.text
+    client, _owner_auth, peer_auth, agent_id, _expert_id = await _shared_agent(env)
 
     response = await client.put(
         f"/api/agents/{agent_id}/workspace/file",
@@ -142,17 +138,11 @@ async def test_peer_cannot_mutate_shared_agent_workspace_or_skills(env) -> None:
     assert "welcome_message" in response.json()
 
     response = await client.get(f"/api/agents/{agent_id}/threads", headers=peer_auth)
-    assert response.status_code == 200, response.text
+    assert response.status_code == 200
 
 
 async def test_peer_can_read_shared_agent_inbound_attachment(env) -> None:
-    client, owner_auth, peer_auth, agent_id = await _shared_agent(env)
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
-        headers=owner_auth,
-        json={"is_shared": True},
-    )
-    assert response.status_code == 200, response.text
+    client, owner_auth, peer_auth, agent_id, _expert_id = await _shared_agent(env)
 
     response = await client.put(
         f"/api/agents/{agent_id}/workspace/file",
@@ -179,22 +169,20 @@ async def test_peer_can_read_shared_agent_inbound_attachment(env) -> None:
     assert response.content == b"shared attachment"
 
 
-async def test_unshare_hides_agent_from_peer(env) -> None:
-    client, owner_auth, peer_auth, agent_id = await _shared_agent(env)
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
-        headers=owner_auth,
-        json={"is_shared": True},
-    )
-    assert response.status_code == 200, response.text
+async def test_unpublish_hides_agent_from_peer(env) -> None:
+    """§12.41: unpublishing revokes the share — the source expert is
+    owner-only again."""
+    client, owner_auth, peer_auth, agent_id, expert_id = await _shared_agent(env)
 
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
+    response = await client.get("/api/agents", headers=peer_auth)
+    assert response.status_code == 200
+    assert agent_id in {row["agent_id"] for row in response.json()}
+
+    unpublished = await client.delete(
+        f"/api/experts/published/{expert_id}",
         headers=owner_auth,
-        json={"is_shared": False},
     )
-    assert response.status_code == 200, response.text
-    assert response.json()["is_shared"] is False
+    assert unpublished.status_code == 204, unpublished.text
 
     response = await client.get("/api/agents", headers=peer_auth)
     assert response.status_code == 200
@@ -205,13 +193,7 @@ async def test_unshare_hides_agent_from_peer(env) -> None:
 
 
 async def test_shared_agent_threads_are_private(env) -> None:
-    client, owner_auth, peer_auth, agent_id = await _shared_agent(env)
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
-        headers=owner_auth,
-        json={"is_shared": True},
-    )
-    assert response.status_code == 200, response.text
+    client, owner_auth, peer_auth, agent_id, _expert_id = await _shared_agent(env)
 
     response = await client.post(f"/api/agents/{agent_id}/threads", headers=owner_auth)
     assert response.status_code == 201, response.text
@@ -261,12 +243,12 @@ async def test_shared_viewer_marks_own_unread_read(env) -> None:
     denied = await client.post(f"/api/agents/{agent_id}/read", headers=peer_auth)
     assert denied.status_code == 403
 
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
+    published = await client.post(
+        f"/api/agents/{agent_id}/publish-expert",
         headers=owner_auth,
-        json={"is_shared": True},
+        json={"name": "read-bot"},
     )
-    assert response.status_code == 200, response.text
+    assert published.status_code == 201, published.text
 
     cleared = await client.post(f"/api/agents/{agent_id}/read", headers=peer_auth)
     assert cleared.status_code == 204, cleared.text
@@ -283,13 +265,7 @@ async def test_shared_viewer_marks_own_unread_read(env) -> None:
 
 
 async def test_peer_cannot_rebind_session_to_owner_thread(env) -> None:
-    client, owner_auth, peer_auth, agent_id = await _shared_agent(env)
-    response = await client.patch(
-        f"/api/agents/{agent_id}",
-        headers=owner_auth,
-        json={"is_shared": True},
-    )
-    assert response.status_code == 200, response.text
+    client, owner_auth, peer_auth, agent_id, _expert_id = await _shared_agent(env)
 
     response = await client.post(f"/api/agents/{agent_id}/threads", headers=owner_auth)
     assert response.status_code == 201, response.text

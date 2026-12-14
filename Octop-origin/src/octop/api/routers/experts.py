@@ -21,7 +21,12 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
-from octop.api.common.agent import apply_agent_audience, require_agent_owner_row, user_owns_agent
+from octop.api.common.agent import (
+    apply_agent_audience,
+    drop_audience_fields,
+    require_agent_owner_row,
+    user_owns_agent,
+)
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
 from octop.api.common.visibility import resolve_department_visibility
@@ -698,6 +703,23 @@ async def publish_agent_expert(
         welcome_message_en=welcome_en,
         quick_prompts=tuple(_quick_prompt_body_dict(p) for p in (body.quick_prompts or [])),
     )
+    # §12.41 可见性语义：发布→源专家默认对所有人可见（可对话），替代原
+    # 「谁可以使用」配置。best-effort：广场条目已建成功，联动失败仅告警。
+    try:
+        await apply_agent_audience(
+            server,
+            source.agent_id,
+            visibility="all",
+            group_ids=None,
+            shared=None,
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning(
+            "publish %s: failed to share source expert %s",
+            row.slug,
+            source.agent_id,
+            exc_info=True,
+        )
     return _published_summary_dict(row, server)
 
 
@@ -756,8 +778,29 @@ async def unpublish_expert(
     server: Any = Depends(get_server),
 ) -> Response:
     """Remove a published expert's listing and snapshot without deleting installed forks."""
+    assert server.app_runtime is not None
     assert server.services is not None
+    listing = server.services.published_expert_repo.get(expert_id)
     await unpublish_owned_expert(services=server.services, user=user, expert_id=expert_id)
+    # §12.41 可见性语义：下架→源专家收回为仅自己（与「发布→所有人可见」
+    # 对称）。best-effort：条目已删，源专家可能已被删除。
+    source_agent_id = getattr(listing, "source_agent_id", None)
+    if source_agent_id:
+        try:
+            await apply_agent_audience(
+                server,
+                str(source_agent_id),
+                visibility="owner",
+                group_ids=None,
+                shared=None,
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "unpublish %s: failed to revoke sharing on source expert %s",
+                expert_id,
+                source_agent_id,
+                exc_info=True,
+            )
     return Response(status_code=204)
 
 
@@ -775,6 +818,8 @@ async def install_published_expert(
     """Create a private agent and seed it from the immutable published snapshot."""
     assert server.app_runtime is not None
     assert server.services is not None
+    # §12.41 可见性设计下线：安装出的专家归安装者私有，共享字段一律忽略。
+    body = drop_audience_fields(body)
     assert_user_backend_root_dirs(
         user,
         body.backend,
@@ -923,6 +968,8 @@ async def install_expert_hub_item(
 ) -> dict[str, Any]:
     """Create an agent from a bundled market expert package."""
     assert server.app_runtime is not None
+    # §12.41 可见性设计下线：新建专家一律仅自己可见，共享字段一律忽略。
+    body = drop_audience_fields(body)
     assert_user_backend_root_dirs(
         user,
         body.backend,
@@ -1042,6 +1089,8 @@ async def create_agent_from_expert(
     if expert is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"expert {expert_id!r} not found")
     assert server.app_runtime is not None
+    # §12.41 可见性设计下线：新建专家一律仅自己可见，共享字段一律忽略。
+    body = drop_audience_fields(body)
     # 未指定名称时视为「确保该专家已就绪」：云主机面板授权后会静默调用本接口，
     # 刷新或重试必须复用已有 agent。显式传 name / agent_id 仍是新建，重名保持 409。
     if not body.agent_id and not (body.name or "").strip():

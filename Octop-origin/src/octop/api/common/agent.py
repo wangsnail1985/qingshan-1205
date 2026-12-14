@@ -109,6 +109,25 @@ async def apply_agent_audience(
     return row
 
 
+def drop_audience_fields(body: Any, *, creating: bool = False) -> Any:
+    """Neutralize the legacy audience fields on an expert create/patch body.
+
+    §12.41: the「谁可以使用」visibility design is retired for experts — who can
+    see an expert is now driven by its publish state (published → everyone,
+    unpublished → owner only) instead of a user-chosen radio. Creating,
+    editing and installing therefore always produce an owner-only expert and
+    must ignore any audience fields still sent by stale cached frontends.
+    """
+    update: dict[str, Any] = {}
+    fields = type(body).model_fields
+    for key in ("visibility", "group_ids", "shared"):
+        if key in fields:
+            update[key] = None
+    if "is_shared" in fields:
+        update["is_shared"] = False if creating else None
+    return body.model_copy(update=update)
+
+
 def assert_agent_access(server: Any, agent_id: str, user: Any) -> None:
     """Ensure agent exists and is accessible to the current user."""
     require_agent_row(agent_id, user=user, as_user=None, server=server)
