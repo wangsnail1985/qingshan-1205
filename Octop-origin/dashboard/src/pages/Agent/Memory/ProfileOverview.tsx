@@ -344,7 +344,7 @@ function ProfileGroup({
                         hoveredId === it.id && styles.rowGoLibraryLabelVisible,
                       )}
                     >
-                      {t("memory.overview.rowGoLibrary", "去记忆库 →")}
+                      {t("memory.overview.rowGoLibrary", "去编辑 →")}
                     </span>
                   </span>
                 </button>

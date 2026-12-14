@@ -4831,7 +4831,7 @@
       "memories": "memories",
       "profileSubtitle": "A structured summary of what Coxwork currently understands about you — high-value conclusions only, not the full memory store.",
       "reviewAction": "Tidy up profile",
-      "rowGoLibrary": "Open memory library →",
+      "rowGoLibrary": "Edit →",
       "rowHintToLibrary": "Wrong? Discard it in the memory library",
       "viewAll": "View all"
     },
