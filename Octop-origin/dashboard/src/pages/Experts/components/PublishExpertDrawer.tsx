@@ -215,6 +215,7 @@ export default function PublishExpertDrawer({
           <Form.Item
             name="welcome_en"
             label={t("experts.published.fieldWelcomeEn")}
+            extra={t("experts.published.shareHint")}
           >
             <Input.TextArea
               rows={2}

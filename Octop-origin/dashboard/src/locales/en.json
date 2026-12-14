@@ -973,7 +973,8 @@
       "fieldDescription": "Description",
       "fieldWelcomeZh": "Welcome message (Chinese)",
       "fieldWelcomeEn": "Welcome message (English)",
-      "fieldWelcomePlaceholder": "One-line greeting shown on the chat welcome screen"
+      "fieldWelcomePlaceholder": "One-line greeting shown on the chat welcome screen",
+      "shareHint": "Once published, the expert is listed in the Expert Plaza under User shares and becomes visible to everyone."
     },
     "noExperts": "No experts available",
     "selectExpertHint": "Pick an expert on the left to view details",

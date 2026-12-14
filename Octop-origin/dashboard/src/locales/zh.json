@@ -973,7 +973,8 @@
       "fieldDescription": "模板描述",
       "fieldWelcomeZh": "中文引导语",
       "fieldWelcomeEn": "英文引导语",
-      "fieldWelcomePlaceholder": "聊天欢迎页展示的一行引导语"
+      "fieldWelcomePlaceholder": "聊天欢迎页展示的一行引导语",
+      "shareHint": "发布后自动进入专家广场「用户分享」，所有人可见。"
     },
     "noExperts": "暂无可用专家",
     "selectExpertHint": "请从左侧选择一个专家以查看详情",
