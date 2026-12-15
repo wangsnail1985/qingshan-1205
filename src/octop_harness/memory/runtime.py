@@ -132,9 +132,10 @@ class MemoryRuntime:
         self, configurable: dict[str, Any] | None
     ) -> dict[str, str]:
         """Middleware resolver form: read the speaker's docs from run config."""
-        raw = (configurable or {}).get("user")
-        user_id = str(raw).strip() if raw is not None else ""
-        return self._user_manual_docs(user_id)
+        key = turn_memory_user(configurable)
+        if key is None:
+            return {}
+        return self._user_manual_docs(key)
 
     def _user_manual_docs(self, user_id: str) -> dict[str, str]:
         """Read USER.md / MEMORY.md from this user's store directory."""
@@ -170,6 +171,8 @@ class MemoryRuntime:
         """
         if self._scope != "user":
             return self._service
+        if not getattr(self._config, "memory_enabled", True):
+            return None
         key = turn_memory_user({MEMORY_USER_KEY: user_id})
         if key is None:
             return None
@@ -225,6 +228,8 @@ class MemoryRuntime:
     def _build_user_service(self, user_id: str) -> MemoryService | None:
         """Create one user's ``MemoryService`` (store isolated by namespace/path)."""
         cfg = self._config
+        if not getattr(cfg, "memory_enabled", True):
+            return None
         prefix = str(getattr(cfg, "memory_user_namespace_prefix", "user_") or "user_")
         namespace = f"{prefix}{user_id}"
         spec = cfg.memory_backend
@@ -276,6 +281,8 @@ class MemoryRuntime:
 
     def build_tools(self) -> list[Any]:
         """Return memory tools for the agent tool list."""
+        if not getattr(self._config, "memory_enabled", True):
+            return []
         if self._scope == "user":
             # Tools resolve the current turn's user at call time.
             return list(build_memory_tools(None, resolve_service=self.service_for_user))
@@ -304,8 +311,9 @@ class MemoryRuntime:
 
     def _build_middleware(self) -> MemoryMiddleware | None:
         cfg = self._config
-        service = self._service
-        user_scope = self._scope == "user"
+        structured_enabled = bool(getattr(cfg, "memory_enabled", True))
+        service = self._service if structured_enabled else None
+        user_scope = self._scope == "user" and structured_enabled
         if service is None and not user_scope and not cfg.session_log_enabled:
             return None
 
@@ -340,8 +348,8 @@ class MemoryRuntime:
             "manual_docs_resolver": self._user_manual_docs_from_configurable if user_scope else None,
             "turn_service_resolver": self.current_turn_service if user_scope else None,
             "maintenance_services": self.maintenance_services if user_scope else None,
-            "recall_inject_enabled": cfg.memory_recall_inject_enabled,
-            "capture_enabled": cfg.memory_capture_enabled,
+            "recall_inject_enabled": cfg.memory_recall_inject_enabled and structured_enabled,
+            "capture_enabled": cfg.memory_capture_enabled and structured_enabled,
             "extract_idle_seconds": extract_idle_seconds,
             "extract_interval_seconds": extract_interval_seconds,
             "jsonl_enabled": jsonl_active,
@@ -392,6 +400,8 @@ class MemoryRuntime:
         background: bool = True,
     ) -> None:
         """Trigger MemoryService extraction for a finished logical session."""
+        if not getattr(self._config, "memory_enabled", True):
+            return
         if not self._config.memory_extract_on_session_end:
             return
         if self._service is None and self._scope != "user":

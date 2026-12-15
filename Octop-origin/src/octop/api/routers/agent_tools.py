@@ -7,7 +7,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from octop.api.common.agent import assert_agent_owner as _assert_agent_owner
+from octop.api.common.agent import assert_agent_access_row
 from octop.api.deps import get_server, require_permission
 from octop.i18n.domains.tools import tool_display_name
 from octop.infra.agents.managed import is_managed_agent
@@ -195,7 +195,9 @@ async def get_tool_settings(
     row = server.app_runtime.agent_registry.get_row(agent_id)
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
-    _assert_agent_owner(row, user)
+    assert_agent_access_row(
+        row, user, repos=getattr(getattr(server, "services", None), "repos", None)
+    )
 
     locale = resolve_request_locale(request)
     agent_cfg = server.app_runtime.agent_registry.get_config(agent_id)
@@ -264,7 +266,9 @@ async def put_tool_settings(
     row = server.app_runtime.agent_registry.get_row(agent_id)
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
-    _assert_agent_owner(row, user)
+    assert_agent_access_row(
+        row, user, repos=getattr(getattr(server, "services", None), "repos", None)
+    )
 
     if is_team_agent(row):
         raise HTTPException(
@@ -300,7 +304,9 @@ async def patch_tool_setting(
     row = server.app_runtime.agent_registry.get_row(agent_id)
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
-    _assert_agent_owner(row, user)
+    assert_agent_access_row(
+        row, user, repos=getattr(getattr(server, "services", None), "repos", None)
+    )
 
     name = tool_name.strip()
     if not name:

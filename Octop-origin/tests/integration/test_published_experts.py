@@ -368,6 +368,19 @@ async def test_published_list_keeps_public_portrait_without_upload(
     row = next(item for item in listed.json() if item["id"] == published.json()["id"])
     assert row["icon_url"] == portrait
 
+    installed = await client.post(
+        f"/api/experts/published/{published.json()['id']}/install",
+        headers=peer_auth,
+        json={"name": "Portrait fork"},
+    )
+    assert installed.status_code == 201, installed.text
+    fork = await client.get(
+        f"/api/agents/{installed.json()['agent_id']}",
+        headers=peer_auth,
+    )
+    assert fork.status_code == 200, fork.text
+    assert fork.json()["icon_url"] == portrait
+
 
 async def test_creator_can_refresh_published_expert(
     env: tuple[Any, Any, dict[str, str]],

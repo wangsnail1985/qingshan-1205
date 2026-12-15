@@ -28,8 +28,8 @@ class Hit:
 class KnowledgeIndex:
     """Store chunk embeddings in one local SQLite database per knowledge base."""
 
-    def __init__(self, kb_id: str) -> None:
-        self._path = PathLayout.from_env().knowledge_dir / kb_id / "index.sqlite"
+    def __init__(self, kb_id: str, *, paths: PathLayout | None = None) -> None:
+        self._path = (paths or PathLayout.from_env()).knowledge_dir / kb_id / "index.sqlite"
         self._initialize()
 
     @property

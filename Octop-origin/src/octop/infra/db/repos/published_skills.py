@@ -75,6 +75,19 @@ class PublishedSkillRepo:
             ).fetchone()
         return PublishedSkillRow.from_row(r) if r else None
 
+    def get_by_library_source(
+        self, created_by: str, source_skill_slug: str
+    ) -> PublishedSkillRow | None:
+        """One user's published listing for a user-library skill, if any."""
+        with self._db.connect() as conn:
+            r = conn.execute(
+                "SELECT * FROM published_skills WHERE created_by = ? "
+                "AND source_agent_id IS NULL AND source_skill_slug = ? "
+                "ORDER BY created_at LIMIT 1",
+                (str(created_by), source_skill_slug),
+            ).fetchone()
+        return PublishedSkillRow.from_row(r) if r else None
+
     def list_by_source_agent(self, source_agent_id: str) -> list[PublishedSkillRow]:
         with self._db.connect() as conn:
             rows = conn.execute(

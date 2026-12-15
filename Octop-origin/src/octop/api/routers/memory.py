@@ -42,7 +42,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import assert_agent_owner, require_agent_owner_row
-from octop.api.common.memory_client import call_memory_rpc
+from octop.api.common.memory_client import call_memory_rpc_async
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.manager import memory_extract_supported_options
 from octop.infra.errors import ErrorCode, OctopError
@@ -324,7 +324,7 @@ async def list_atoms(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="list_atoms",
             params=_strip_none(body.model_dump()),
@@ -345,7 +345,7 @@ async def list_raw_events(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="list_raw_events",
             params=_strip_none(body.model_dump()),
@@ -366,7 +366,7 @@ async def list_entities(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="list_entities",
             params=_strip_none(body.model_dump()),
@@ -387,7 +387,7 @@ async def list_episodes(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="list_episodes",
             params=_strip_none(body.model_dump()),
@@ -408,7 +408,7 @@ async def list_journal(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="list_journal",
             params=_strip_none(body.model_dump()),
@@ -429,7 +429,7 @@ async def list_candidates(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="list_candidates",
             params=_strip_none(body.model_dump()),
@@ -455,7 +455,7 @@ async def get_raw_event(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="get_raw_event",
             params={"event_id": event_id},
@@ -476,7 +476,7 @@ async def get_candidate(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="get_candidate",
             params={"candidate_id": candidate_id},
@@ -497,7 +497,7 @@ async def get_atom(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="get_atom",
             params={"atom_id": atom_id},
@@ -518,7 +518,7 @@ async def get_entity(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="get_entity",
             params={"entity_id": entity_id},
@@ -539,7 +539,7 @@ async def get_episode(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="get_episode",
             params={"episode_id": episode_id},
@@ -564,7 +564,7 @@ async def stats_counts(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="stats_counts",
             params={},
@@ -585,7 +585,7 @@ async def stats_growth(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="stats_growth",
             params={"days": days},
@@ -605,7 +605,7 @@ async def stats_atom_kinds(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="stats_atom_kinds",
             params={},
@@ -626,7 +626,7 @@ async def recent_journal(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="recent_journal",
             params={"limit": limit},
@@ -652,7 +652,7 @@ async def promote_candidate(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="promote_candidate",
             params={"candidate_id": candidate_id},
@@ -675,7 +675,7 @@ async def reject_candidate(
     params = _strip_none({"candidate_id": candidate_id, **body.model_dump()})
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="reject_candidate",
             params=params,
@@ -698,7 +698,7 @@ async def deprecate_atom(
     params = _strip_none({"atom_id": atom_id, **body.model_dump()})
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="deprecate_atom",
             params=params,
@@ -726,7 +726,7 @@ async def create_atom(
 ) -> dict[str, Any]:
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="create_atom",
             params=_strip_none(body.model_dump()),
@@ -756,7 +756,7 @@ async def replace_atom(
     params = _strip_none({"atom_id": atom_id, **body.model_dump()})
     return cast(
         dict[str, Any],
-        call_memory_rpc(
+        await call_memory_rpc_async(
             agent_id=agent_id,
             method="replace_atom",
             params=params,
@@ -788,7 +788,7 @@ def _terminal_endpoint(method_name: str) -> Any:
     ) -> dict[str, Any]:
         return cast(
             dict[str, Any],
-            call_memory_rpc(
+            await call_memory_rpc_async(
                 agent_id=agent_id,
                 method=method_name,
                 params={"limit": limit},

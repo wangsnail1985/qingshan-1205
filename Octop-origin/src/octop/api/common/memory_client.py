@@ -116,11 +116,14 @@ class _MemoryCache:
         from octop_memory.adapters.bridge.handlers import Bridge  # noqa: PLC0415
         from octop_memory.core import Memory  # noqa: PLC0415
 
+        stale: list[Any] = []
         with self._lock:
             cached = self._entries.get(cache_key)
             if cached is not None and cached[2] == fingerprint:
                 self._entries.move_to_end(cache_key)
                 return cached[0], cached[1]
+            if cached is not None:
+                stale.append(cached[0])
 
             memory = Memory(
                 namespace=namespace,
@@ -130,16 +133,33 @@ class _MemoryCache:
             bridge = Bridge(memory)
             self._entries[cache_key] = (memory, bridge, fingerprint)
             while len(self._entries) > self._max_size:
-                _, evicted = self._entries.popitem(last=False)
-                logger.debug("memory dashboard cache evicted key=%s", evicted)
-            return memory, bridge
+                key, evicted = self._entries.popitem(last=False)
+                logger.debug("memory dashboard cache evicted key=%s", key)
+                stale.append(evicted[0])
+        # Close dropped handles outside the lock so their file descriptors are
+        # not leaked (and Windows can delete a removed account's store).
+        for old_memory in stale:
+            try:
+                close_memory(old_memory)
+            except Exception:  # pragma: no cover - best-effort cleanup
+                logger.debug("memory dashboard cache close failed", exc_info=True)
+        return memory, bridge
 
     def invalidate(self, agent_id: str | None = None) -> None:
+        dropped: list[Any] = []
         with self._lock:
             if agent_id is None:
+                dropped = [entry[0] for entry in self._entries.values()]
                 self._entries.clear()
             else:
-                self._entries.pop(agent_id, None)
+                entry = self._entries.pop(agent_id, None)
+                if entry is not None:
+                    dropped.append(entry[0])
+        for old_memory in dropped:
+            try:
+                close_memory(old_memory)
+            except Exception:  # pragma: no cover - best-effort cleanup
+                logger.debug("memory dashboard cache close failed", exc_info=True)
 
     def release(self, cache_key: str) -> None:
         """Drop one entry and close its store, so the file can then be deleted."""
@@ -358,12 +378,24 @@ def call_memory_rpc(
     return response["result"]
 
 
+async def call_memory_rpc_async(**kwargs: Any) -> Any:
+    """Run :func:`call_memory_rpc` off the event loop.
+
+    Memory queries touch SQLite / the memory bridge synchronously; keeping
+    them on a worker thread avoids blocking the dashboard API event loop.
+    """
+    import asyncio  # noqa: PLC0415
+
+    return await asyncio.to_thread(call_memory_rpc, **kwargs)
+
+
 def invalidate_cached_memory(agent_id: str | None = None) -> None:
     _CACHE.invalidate(agent_id)
 
 
 __all__ = [
     "call_memory_rpc",
+    "call_memory_rpc_async",
     "close_cached_user_memory",
     "cross_user_memory_target",
     "invalidate_cached_memory",

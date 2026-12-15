@@ -220,3 +220,49 @@ def test_deleting_an_account_closes_the_store_on_an_older_harness(
         assert closed == [memory]
     finally:
         db.close()
+
+
+def test_managed_harness_config_uses_control_plane_user_store_backend(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from octop.config import OctopConfig
+    from octop.infra.agents.manager import AgentManager
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.pool import SqlitePool
+    from octop.infra.db.services import build_shared_services
+
+    paths = PathLayout(tmp_path / ".octop")
+    paths.ensure_root()
+    db = SqlitePool(paths.db)
+    try:
+        run_migrations(db)
+        services = build_shared_services(db=db, paths=paths, config=OctopConfig())
+        manager = AgentManager(repos=services.repos, paths=services.paths)
+        manager._config = SimpleNamespace(
+            default_timezone="UTC",
+            database=SimpleNamespace(
+                is_postgresql=True,
+                postgresql_conninfo=lambda: "postgresql://control-plane/octop",
+            ),
+        )
+        owner_id = services.repos.user_repo.create(
+            username="owner", password_hash="h", role="user"
+        )
+        services.repos.agent_repo.create(
+            agent_id="M1", user_id=owner_id, name="managed", kind="managed"
+        )
+        row = services.repos.agent_repo.get("M1")
+        assert row is not None
+        cfg = manager._managed_harness_config(
+            row,
+            cfg={"memory": {"memory_enabled": True}},
+            harness_workspace=tmp_path,
+            backend=SimpleNamespace(type="filesystem"),
+        )
+        assert cfg.memory_scope == "user"
+        assert cfg.memory_backend == {
+            "type": "postgres",
+            "dsn": "postgresql://control-plane/octop",
+        }
+    finally:
+        db.close()

@@ -45,16 +45,17 @@ import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import TabLabel from "../../../components/TabLabel";
 import {
+  deleteAgentSubagent,
   installSubagent,
   listAgentSubagents,
   listSubagentCatalog,
   listSubagentDivisions,
+  saveAgentSubagent,
   type AgentSubagentSummary,
   type SubagentCatalogDivision,
   type SubagentCatalogItem,
 } from "../../../api/modules/subagents";
 import { request } from "../../../api/request";
-import { workspaceApi } from "../../../api/modules/workspace";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { isAgentChatReady } from "../../../utils/agentError";
 import {
@@ -397,11 +398,9 @@ export default function SubagentManager({
       message.warning(t("subagents.slugExists", { slug }));
       return;
     }
-    const path = editingSubagent?.path ?? `/agents/${slug}.md`;
     setDrawerSaving(true);
     try {
-      await workspaceApi.createWorkspaceFile(agentId, path, content);
-      await request(`/agents/${agentId}/reload`, { method: "POST" });
+      await saveAgentSubagent(agentId, slug, content);
       message.success(
         editingSubagent
           ? t("subagents.updateSuccess")
@@ -430,10 +429,7 @@ export default function SubagentManager({
       cancelText: t("common.cancel"),
       okButtonProps: { danger: true },
       onOk: async () => {
-        await workspaceApi.deleteWorkspaceFile(
-          agentId,
-          subagentFilePath(subagent.path),
-        );
+        await deleteAgentSubagent(agentId, subagent.slug);
         message.success(t("workspace.deleteSuccess"));
         await syncAfterChange();
       },

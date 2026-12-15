@@ -154,6 +154,7 @@ def _public(
         "avatar_url": _avatar_url(server, row.user_group_id),
         "member_count": member_count,
         "member_ids": member_ids or [],
+        "sync_role_id": row.sync_role_id,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
@@ -195,11 +196,19 @@ async def sharing_audience(
 
 @router.get("", summary="List user groups")
 async def list_user_groups(
+    user: User = Depends(catalog_reader),
     server: Any = Depends(get_server),
-    _: User = Depends(catalog_reader),
 ) -> list[dict[str, Any]]:
-    members = server.services.repos.user_group_member_repo.user_ids_by_group()
-    access = group_access_by_group(server.services.repos)
+    # The full administration payload (member ids + per-resource access
+    # summaries, including private resource names) requires the user_groups
+    # management permission. Visibility pickers only need the group options.
+    detailed = bool(user.is_admin) or user_has_permission(user, "user_groups")
+    members = (
+        server.services.repos.user_group_member_repo.user_ids_by_group()
+        if detailed
+        else {}
+    )
+    access = group_access_by_group(server.services.repos) if detailed else {}
     payloads = []
     for row in server.services.repos.user_group_repo.list_all():
         payload = _public(
@@ -208,7 +217,10 @@ async def list_user_groups(
             member_count=len(members.get(row.user_group_id, [])),
             member_ids=members.get(row.user_group_id, []),
         )
-        payload["access"] = access.get(row.user_group_id, empty_group_access())
+        if detailed:
+            payload["access"] = access.get(row.user_group_id, empty_group_access())
+        else:
+            payload["member_ids"] = []
         payloads.append(payload)
     return payloads
 
@@ -311,7 +323,13 @@ async def replace_members(
     server: Any = Depends(get_server),
     _: User = Depends(require_permission("user_groups")),
 ) -> dict[str, list[int]]:
-    _require_group(server, user_group_id)
+    row = _require_group(server, user_group_id)
+    if row.sync_role_id is not None:
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "this group is synced from a role; change the user's role instead",
+            status=400,
+        )
     user_ids: list[int] = []
     seen: set[int] = set()
     for user_id in body.user_ids:

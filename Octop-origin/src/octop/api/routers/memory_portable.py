@@ -117,6 +117,11 @@ async def list_portable_sources(
     server: Any = Depends(get_server),
 ) -> JSONResponse:
     """List all migratable memory stores on this host."""
+    if not bool(getattr(user, "is_admin", False)):
+        raise OctopError(
+            ErrorCode.FORBIDDEN, "portable memory sources require administrator access"
+        )
+    _refuse_account_scope_portable(server)
     try:
         from octop_memory.operations.migration.portable import list_sources
 

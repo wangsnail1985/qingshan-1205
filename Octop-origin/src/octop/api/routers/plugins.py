@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from octop.api.common.agent import assert_agent_owner as _assert_agent_owner
+from octop.api.common.agent import assert_agent_access_row
 from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.visibility import resolve_department_visibility
 from octop.api.deps import current_user, get_server, require_permission
@@ -426,7 +426,9 @@ def _agent_row_and_config(
     row = registry.get_row(agent_id)
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
-    _assert_agent_owner(row, user)
+    assert_agent_access_row(
+        row, user, repos=getattr(getattr(server, "services", None), "repos", None)
+    )
     return row, registry.get_config(agent_id)
 
 
@@ -535,7 +537,9 @@ async def list_agent_plugin_tools(
     row = server.app_runtime.agent_registry.get_row(agent_id)
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
-    _assert_agent_owner(row, user)
+    assert_agent_access_row(
+        row, user, repos=getattr(getattr(server, "services", None), "repos", None)
+    )
     mgr = _plugin_manager(server)
     agent_cfg = server.app_runtime.agent_registry.get_config(agent_id)
     raw_plugins = agent_cfg.get("plugins")
@@ -592,7 +596,9 @@ async def patch_agent_plugin_tools(
     row = server.app_runtime.agent_registry.get_row(agent_id)
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
-    _assert_agent_owner(row, user)
+    assert_agent_access_row(
+        row, user, repos=getattr(getattr(server, "services", None), "repos", None)
+    )
     registry = server.app_runtime.agent_registry
     cfg = registry.get_config(agent_id)
     merged = merge_plugins_tool_settings(cfg.get("plugins"), body.plugins)

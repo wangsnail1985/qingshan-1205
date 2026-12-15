@@ -423,3 +423,197 @@ async def test_library_skill_tree_and_file_endpoints(env_with_provider: Any) -> 
         params={"path": "../secret.txt"},
     )
     assert bad.status_code == 400, bad.text
+
+
+async def test_update_user_library_content_only_preserves_siblings(env: Any) -> None:
+    import base64
+
+    client, srv, auth = env
+    parts = [
+        ("SKILL.md", "---\nname: keep-siblings\ndescription: d\n---\nold\n"),
+        ("scripts/run.py", "print('still here')\n"),
+        ("references/api.md", "# API\n"),
+    ]
+    created = await client.post(
+        "/api/users/me/skills",
+        headers=auth,
+        json={
+            "name": "keep-siblings",
+            "files": [
+                {"path": p, "content_base64": base64.b64encode(c.encode()).decode()}
+                for p, c in parts
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    updated = await client.put(
+        "/api/users/me/skills/keep-siblings",
+        headers=auth,
+        json={"content": "---\nname: keep-siblings\ndescription: d\n---\nnew\n"},
+    )
+    assert updated.status_code == 200, updated.text
+    detail = (
+        await client.get("/api/users/me/skills/keep-siblings", headers=auth)
+    ).json()
+    assert "new" in detail["raw"]
+    script = await client.get(
+        "/api/users/me/skills/keep-siblings/file",
+        headers=auth,
+        params={"path": "scripts/run.py"},
+    )
+    assert script.status_code == 200, script.text
+    assert script.json()["content"] == "print('still here')\n"
+
+
+async def test_user_library_publish_is_idempotent_rejected(env: Any) -> None:
+    client, _srv, auth = env
+    created = await client.post(
+        "/api/users/me/skills",
+        headers=auth,
+        json={"name": "once-only", "content": SKILL_A},
+    )
+    assert created.status_code == 201, created.text
+    first = await client.post(
+        "/api/users/me/skills/once-only/publish", headers=auth, json={}
+    )
+    assert first.status_code == 201, first.text
+    second = await client.post(
+        "/api/users/me/skills/once-only/publish", headers=auth, json={}
+    )
+    assert second.status_code == 409, second.text
+    assert second.json()["error"]["code"] == "PUBLISHED_SKILL_ALREADY_EXISTS"
+    plaza = (await client.get("/api/skills/published", headers=auth)).json()
+    assert len([row for row in plaza if row["source_skill_slug"] == "once-only"]) == 1
+
+
+async def test_user_library_invalid_inputs_are_4xx(env: Any, monkeypatch: Any) -> None:
+    client, _srv, auth = env
+    for bad in ("../escape", ".hidden", "with/slash"):
+        r = await client.post(
+            "/api/users/me/skills",
+            headers=auth,
+            json={"name": bad, "content": SKILL_A},
+        )
+        assert r.status_code == 400, (bad, r.text)
+
+    bad_slug = await client.get("/api/users/me/skills/.bad", headers=auth)
+    assert bad_slug.status_code == 400, bad_slug.text
+
+    from octop.infra.skills import skillhub_market
+
+    async def missing(_slug: str):
+        raise skillhub_market.SkillHubSkillNotFound("missing")
+
+    monkeypatch.setattr(skillhub_market, "download_skillhub_package", missing)
+    missing_res = await client.post(
+        "/api/users/me/skills/hub/install",
+        headers=auth,
+        json={"skill_name": "no-such-skill"},
+    )
+    assert missing_res.status_code == 404, missing_res.text
+
+
+async def test_user_library_presentation_metadata_kept(env: Any) -> None:
+    client, _srv, auth = env
+    from octop.infra.skills import skillhub_market
+
+    manifest = (
+        "---\nname: fancy-skill\ndescription: raw desc\n"
+        "metadata:\n  octop:\n    label:\n      zh: 花哨技能\n      en: Fancy Skill\n"
+        "    emoji: ✨\n    icon_url: /skills/market/fancy.png\n---\n# Body\n"
+    )
+
+    async def fake_download(_slug: str):
+        return [("SKILL.md", manifest.encode("utf-8"))]
+
+    original = skillhub_market.download_skillhub_package
+    skillhub_market.download_skillhub_package = fake_download
+    try:
+        installed = await client.post(
+            "/api/users/me/skills/hub/install",
+            headers=auth,
+            json={"skill_name": "fancy-skill"},
+        )
+        assert installed.status_code == 201, installed.text
+    finally:
+        skillhub_market.download_skillhub_package = original
+
+    listed = (await client.get("/api/users/me/skills", headers=auth)).json()
+    row = next(r for r in listed if r["slug"] == "fancy-skill")
+    assert row["emoji"] == "✨"
+    assert row["icon_url"] == "/skills/market/fancy.png"
+    assert row["label"]["zh"] == "花哨技能"
+    assert row["source"] == "market"
+
+
+async def test_user_library_hot_sync_respects_whitelist_and_view(
+    env_with_provider: Any,
+) -> None:
+    client, srv, auth = env_with_provider
+    created_agent = await client.post(
+        "/api/agents",
+        headers=auth,
+        json={
+            "name": "whitelist-hot-sync",
+            "config": {
+                "providers": ["openai"],
+                "user_skill_slugs": ["alpha"],
+            },
+        },
+    )
+    assert created_agent.status_code == 201, created_agent.text
+    agent_id = created_agent.json()["agent_id"]
+
+    for slug in ("alpha", "beta"):
+        r = await client.post(
+            "/api/users/me/skills",
+            headers=auth,
+            json={
+                "name": slug,
+                "content": f"---\nname: {slug}\ndescription: d\n---\n{slug}-v1\n",
+            },
+        )
+        assert r.status_code == 201, r.text
+
+    ws_dir = srv.app_runtime.agent_registry.resolve_workspace_dir(agent_id)
+    view_dir = ws_dir / ".octop" / "user-library"
+    assert (view_dir / "alpha" / "SKILL.md").is_file()
+    assert not (view_dir / "beta").exists()
+
+    updated = await client.put(
+        "/api/users/me/skills/alpha",
+        headers=auth,
+        json={"content": "---\nname: alpha\ndescription: d\n---\nalpha-v2\n"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert "alpha-v2" in (view_dir / "alpha" / "SKILL.md").read_text(encoding="utf-8")
+
+
+async def test_agent_config_rejects_traversal_user_skill_slugs(env: Any) -> None:
+    client, _srv, auth = env
+    bad_agent = await client.post(
+        "/api/agents",
+        headers=auth,
+        json={
+            "name": "bad-whitelist",
+            "config": {"user_skill_slugs": ["../../2/skills/secret"]},
+        },
+    )
+    assert bad_agent.status_code == 400, bad_agent.text
+
+    bad_expert = await client.post(
+        "/api/agents/from-expert/default",
+        headers=auth,
+        json={"name": "bad-whitelist-template", "user_skill_slugs": ["../escape"]},
+    )
+    assert bad_expert.status_code == 400, bad_expert.text
+
+    ok = await client.post("/api/agents", headers=auth, json={"name": "good-agent"})
+    assert ok.status_code == 201, ok.text
+    bad_patch = await client.patch(
+        f"/api/agents/{ok.json()['agent_id']}",
+        headers=auth,
+        json={"config": {"user_skill_slugs": ["../escape"]}},
+    )
+    assert bad_patch.status_code == 400, bad_patch.text

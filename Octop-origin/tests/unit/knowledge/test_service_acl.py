@@ -672,3 +672,135 @@ def test_clearing_a_graph_and_deleting_a_document_remove_graph_rows(
     store.mark_document("other", "ready")
     service.clear_graph(kb_id, actor_user_id=owner)
     assert service.get_graph(kb_id, actor_user_id=owner)["stats"]["built"] is False
+
+
+def test_rename_rejects_extension_change_and_dot(service: KnowledgeService) -> None:
+    owner, kb_id = _base_with_tree(service)
+    doc = service._repo.get_document_by_path(kb_id, "notes/readme.md")
+    assert doc is not None
+    with pytest.raises(ValueError, match="invalid knowledge document name"):
+        service.rename_document(kb_id, doc.id, new_name="readme.txt", actor_user_id=owner)
+    with pytest.raises(ValueError, match="invalid knowledge document name"):
+        service.rename_document(kb_id, doc.id, new_name=".", actor_user_id=owner)
+    assert service._repo.get_document_by_path(kb_id, "notes/readme.md") is not None
+
+
+def test_upload_rejects_unknown_extension(service: KnowledgeService) -> None:
+    owner = service._services.user_repo.create(
+        username="owner", password_hash="h", role="user"
+    )
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    with pytest.raises(ValueError, match="unsupported knowledge document content type"):
+        service.upload_document(
+            kb.id,
+            actor_user_id=owner,
+            filename="payload.exe",
+            content_type="text/plain",
+            content=b"hello",
+        )
+    assert service._repo.list_documents(kb.id) == []
+
+
+def test_rejected_upload_rolls_back_created_folders(service: KnowledgeService) -> None:
+    owner = service._services.user_repo.create(
+        username="owner", password_hash="h", role="user"
+    )
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    service.update_base(kb.id, actor_user_id=owner, max_documents=1)
+    service.upload_document(
+        kb.id,
+        actor_user_id=owner,
+        filename="a.md",
+        content_type="text/markdown",
+        content=b"# a",
+        path="inbox/a.md",
+    )
+    with pytest.raises(ValueError, match="at most 1 document"):
+        service.upload_document(
+            kb.id,
+            actor_user_id=owner,
+            filename="b.md",
+            content_type="text/markdown",
+            content=b"# b",
+            path="rejected/b.md",
+        )
+    assert service._repo.get_document_by_path(kb.id, "rejected") is None
+    assert service._repo.get_document_by_path(kb.id, "rejected/b.md") is None
+
+
+def test_create_base_rejects_blank_name(service: KnowledgeService) -> None:
+    owner = service._services.user_repo.create(
+        username="owner", password_hash="h", role="user"
+    )
+    with pytest.raises(ValueError, match="invalid knowledge base name"):
+        service.create_base(owner_user_id=owner, name="   ")
+
+
+def test_move_to_another_base_moves_page_tree_and_clears_source_graph(
+    service: KnowledgeService,
+) -> None:
+    from octop.infra.knowledge.graph_store import (
+        STATUS_PENDING,
+        ChunkEntity,
+        ChunkGraph,
+        ChunkRelation,
+        SqliteKnowledgeGraphStore,
+    )
+    from octop.infra.knowledge.parse import Page
+    from octop.infra.knowledge.page_index import SqlitePageIndex
+    from octop.infra.knowledge.tree import build_nodes
+
+    owner, kb_id, target_id = _two_bases(service)
+    doc = service._repo.get_document_by_path(kb_id, "notes/readme.md")
+    assert doc is not None
+    nodes = build_nodes([Page(no=None, anchor="§1 简介", text="hello")], doc.id)
+    SqlitePageIndex(kb_id).replace_doc_nodes(doc.id, nodes)
+    source_graph = SqliteKnowledgeGraphStore(kb_id)
+    source_graph.replace_document(
+        doc.id,
+        [
+            ChunkGraph(
+                ordinal=0,
+                entities=(ChunkEntity("Alice", "person"), ChunkEntity("Apollo", "product")),
+                relations=(ChunkRelation("Alice", "Apollo", "leads"),),
+            )
+        ],
+    )
+    target_graph = SqliteKnowledgeGraphStore(target_id)
+    target_graph.mark_document("other-doc", STATUS_PENDING)
+
+    service.move_document(
+        kb_id, doc.id, actor_user_id=owner, target_folder="inbox", target_kb_id=target_id
+    )
+
+    assert SqlitePageIndex(kb_id).doc_node_rows(doc.id) == []
+    moved_nodes = SqlitePageIndex(target_id).doc_node_rows(doc.id)
+    assert [node.node_id for node in moved_nodes] == [node.node_id for node in nodes]
+    assert doc.id not in source_graph.document_states()
+    assert target_graph.document_states()[doc.id].status == STATUS_PENDING
+
+
+def test_knowledge_sidecars_follow_injected_layout(
+    service: KnowledgeService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.knowledge.graph_store import SqliteKnowledgeGraphStore
+    from octop.infra.knowledge.index import KnowledgeIndex
+    from octop.infra.knowledge.page_index import SqlitePageIndex
+    from octop.infra.knowledge.parse import Page
+    from octop.infra.knowledge.tree import build_nodes
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "env-home"))
+    served = service._services.paths
+    KnowledgeIndex("layout-kb", paths=served).replace_doc_chunks(
+        "doc", ["text"], [[1.0, 0.0]]
+    )
+    SqlitePageIndex("layout-kb", paths=served).replace_doc_nodes(
+        "doc", build_nodes([Page(no=None, anchor="¶1", text="text")], "doc")
+    )
+    SqliteKnowledgeGraphStore("layout-kb", paths=served).mark_document(
+        "doc", "pending"
+    )
+    kb_dir = served.knowledge_dir / "layout-kb"
+    assert (kb_dir / "index.sqlite").is_file()
+    assert (kb_dir / "graph.sqlite").is_file()
+    assert not (tmp_path / "env-home" / "knowledge").exists()

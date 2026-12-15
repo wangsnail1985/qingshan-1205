@@ -85,12 +85,21 @@ def team_icon_url(stored: str | None) -> str:
     return text
 
 
-def _user_may_use_member(row: AgentRow, user: Any) -> bool:
+def _user_may_use_member(row: AgentRow, user: Any, *, repos: Any | None = None) -> bool:
     if getattr(user, "is_admin", False):
         return True
-    if row.user_id is not None and row.user_id == getattr(user, "id", None):
+    user_id = getattr(user, "id", None)
+    if row.user_id is not None and row.user_id == user_id:
         return True
-    return int(getattr(row, "is_shared", 0) or 0) == 1
+    if int(getattr(row, "is_shared", 0) or 0) != 1:
+        return False
+    if repos is None:
+        return True
+    if user_id is None:
+        return False
+    from octop.infra.users.groups import expert_visible_to  # noqa: PLC0415
+
+    return expert_visible_to(repos, row, user_id=int(user_id), is_admin=False)
 
 
 def _normalize_member_ids(raw: Any) -> list[str]:
@@ -212,7 +221,11 @@ class TeamService:
                 continue
             seen.add(member_id)
             row = self._repos.agent_repo.get(member_id)
-            if row is None or is_team_agent(row) or not _user_may_use_member(row, user):
+            if (
+                row is None
+                or is_team_agent(row)
+                or not _user_may_use_member(row, user, repos=self._repos)
+            ):
                 invalid.append(member_id)
                 continue
             out.append(member_id)

@@ -9,6 +9,36 @@ from octop.infra.users.resource_policy import raise_if_backend_outside_user_root
 from octop.infra.utils.host_dirs import assert_backend_root_dirs_allowed
 
 
+def validate_user_skill_slugs(raw: Any) -> list[str] | None:
+    """Validate and normalize a per-expert user-skill-library whitelist.
+
+    ``None`` keeps the legacy meaning (mount the whole library). Entries must be
+    safe skill slugs — no path separators, dots or traversal segments — because
+    they are used as view-directory names by ``sync_user_library_view``.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list):
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "user_skill_slugs must be a list")
+    from octop.infra.skills.skill_packages import SkillPackageError, validate_skill_slug
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            raise OctopError(ErrorCode.SLASH_BAD_ARGS, "user_skill_slugs must contain strings")
+        try:
+            slug = validate_skill_slug(item)
+        except SkillPackageError as exc:
+            raise OctopError(
+                ErrorCode.SLASH_BAD_ARGS, f"invalid user skill slug: {item!r}"
+            ) from exc
+        if slug not in seen:
+            seen.add(slug)
+            out.append(slug)
+    return out
+
+
 def assert_user_backend_root_dirs(
     user: Any,
     backend: Any,

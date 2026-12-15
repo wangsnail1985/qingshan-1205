@@ -1,9 +1,9 @@
 """Subagents router — per-agent ``agents/**/*.md`` definitions and bundled catalog.
 
 Each agent's subagents live under its harness workspace at
-``agents/<slug>.md``. This router exposes summaries for the dashboard;
-editing uses the workspace file API (``PUT .../workspace/file``) and
-``POST .../reload`` to recompile the graph.
+``agents/<slug>.md``. This router exposes summaries for the dashboard and
+owns the per-agent write endpoints (shared-expert viewers with the
+``subagents`` permission can configure them too).
 
 Catalog (bundled agency-agents library):
 
@@ -13,20 +13,23 @@ Catalog (bundled agency-agents library):
 
 Per-agent:
 
-  GET  /api/agents/{aid}/subagents
-  POST /api/agents/{aid}/subagents/install
+  GET    /api/agents/{aid}/subagents
+  POST   /api/agents/{aid}/subagents
+  POST   /api/agents/{aid}/subagents/install
+  DELETE /api/agents/{aid}/subagents/{slug}
 """
 # ruff: noqa: UP006,UP007  (modern X | None annotations throughout)
 
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from octop.api.common.agent import require_agent_owner_row
+from octop.api.common.agent import require_agent_row
 from octop.api.common.workspace import require_running_workspace
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.subagents.catalog import SubagentDefinition
@@ -49,6 +52,25 @@ class InstallSubagentBody(BaseModel):
         default=None,
         description="Override the installed language (zh|en). Defaults to the caller's locale.",
     )
+
+
+class SaveSubagentBody(BaseModel):
+    slug: str = Field(..., min_length=1, max_length=128, description="Workspace subagent slug")
+    content: str = Field(..., description="Full markdown content, including frontmatter")
+
+
+_SUBAGENT_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+_MAX_SUBAGENT_CONTENT_BYTES = 1_000_000
+
+
+def _validate_subagent_slug(raw: str) -> str:
+    slug = raw.strip()
+    if not _SUBAGENT_SLUG_RE.fullmatch(slug):
+        raise HTTPException(
+            status_code=400,
+            detail="slug must be 1-128 chars of letters, digits, underscore or hyphen",
+        )
+    return slug
 
 
 def _localized_text(defn: SubagentDefinition, field: str) -> dict[str, str]:
@@ -159,7 +181,7 @@ async def list_subagents(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     assert server.app_runtime is not None
     registry = server.app_runtime.agent_registry
     return cast(list[dict[str, Any]], await registry.list_subagent_summaries(agent_id))
@@ -190,7 +212,7 @@ async def install_subagent(
             detail="slug is required and must not contain / or start with .",
         )
 
-    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     catalog = _require_catalog(server)
     item = catalog.get(slug)
     if item is None:
@@ -226,7 +248,6 @@ async def install_subagent(
         user=user,
         as_user=as_user,
         server=server,
-        owner_only=True,
     )
     dest = f"agents/{slug}.md"
     await workspace.aupload_bytes(dest, content.encode("utf-8"))
@@ -242,3 +263,64 @@ async def install_subagent(
         "requested_locale": requested,
         "available_locales": list(available),
     }
+
+
+@router.post("/agents/{agent_id}/subagents", summary="Create or update a custom subagent")
+async def save_subagent(
+    agent_id: str,
+    body: SaveSubagentBody,
+    as_user: int | None = None,
+    user: Any = Depends(require_permission("subagents")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Write ``agents/<slug>.md`` for one accessible expert and reload it."""
+    slug = _validate_subagent_slug(body.slug)
+    content = body.content
+    if not content.strip():
+        raise HTTPException(status_code=400, detail="subagent content is required")
+    if len(content.encode("utf-8")) > _MAX_SUBAGENT_CONTENT_BYTES:
+        raise HTTPException(status_code=400, detail="subagent content is too large")
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    workspace = await require_running_workspace(
+        agent_id,
+        user=user,
+        as_user=as_user,
+        server=server,
+    )
+    dest = f"agents/{slug}.md"
+    await workspace.aupload_bytes(dest, content.encode("utf-8"))
+    assert server.app_runtime is not None
+    await server.app_runtime.agent_registry.reload(agent_id)
+    return {"saved": True, "slug": slug, "path": dest}
+
+
+@router.delete(
+    "/agents/{agent_id}/subagents/{slug}",
+    status_code=204,
+    summary="Delete a custom subagent",
+)
+async def delete_subagent(
+    agent_id: str,
+    slug: str,
+    as_user: int | None = None,
+    user: Any = Depends(require_permission("subagents")),
+    server: Any = Depends(get_server),
+) -> None:
+    """Remove ``agents/<slug>.md`` for one accessible expert and reload it."""
+    clean = _validate_subagent_slug(slug)
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    workspace = await require_running_workspace(
+        agent_id,
+        user=user,
+        as_user=as_user,
+        server=server,
+    )
+    dest = f"agents/{clean}.md"
+    if await workspace.aread_text(dest) is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"subagent {clean!r} not found")
+    try:
+        await workspace.adelete(dest)
+    except Exception as exc:
+        raise OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, str(exc)) from exc
+    assert server.app_runtime is not None
+    await server.app_runtime.agent_registry.reload(agent_id)

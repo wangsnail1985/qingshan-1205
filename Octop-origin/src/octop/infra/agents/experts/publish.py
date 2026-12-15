@@ -41,21 +41,15 @@ _EXCLUDED_PARTS = frozenset(
 )
 _EXCLUDED_FILENAMES = frozenset({".env", "credentials.json"})
 _MEMORY_SQLITE_PREFIX = "memory.sqlite"
-_EXPORT_ROOT_MD = frozenset(
-    {
-        "SOUL.md",
-        "IDENTITY.md",
-        "USER.md",
-        "AGENTS.md",
-        "TOOLS.md",
-        "HEARTBEAT.md",
-        "PROACTIVE.md",
-    }
-)
+# Personal / bootstrap state that must never ride along in a shared template.
+# ``USER.md`` is the owner's profile (user-scoped memory), ``MEMORY.md`` is
+# strong memory, and ``BOOTSTRAP.md`` is per-workspace runtime state.
+_EXCLUDED_ROOT_MD = frozenset({"USER.md", "MEMORY.md", "BOOTSTRAP.md"})
 _SEEDABLE_GLOB_PATTERNS = (
     "*.md",
     "skills/**/*",
     "agents/*.md",
+    "kb/**/*",
     ".octop/skills/**/*",
     ".octop/agents/*.md",
 )
@@ -285,8 +279,8 @@ def _is_seedable_path(path: str) -> bool:
     if basename.startswith(_MEMORY_SQLITE_PREFIX):
         return False
     if len(parts) == 1:
-        return basename in _EXPORT_ROOT_MD
-    if parts[0] == "skills":
+        return basename.endswith(".md") and basename not in _EXCLUDED_ROOT_MD
+    if parts[0] in {"skills", "kb"}:
         return True
     if parts[0] == "agents":
         return basename.endswith(".md")

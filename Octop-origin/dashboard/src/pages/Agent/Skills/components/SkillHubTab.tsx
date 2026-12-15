@@ -263,14 +263,30 @@ export default function SkillHubTab({
       setInstalledSources(new Map());
       return;
     }
-    request<Array<{ name: string; slug?: string; source?: string }>>(
-      skillListPath(installTarget),
-    )
+    let cancelled = false;
+    type InstalledRow = { name: string; slug?: string; source?: string };
+    // Agent installs land in the user library (users/<uid>/skills), so read
+    // that list first: it carries `source` for the overwrite confirmation.
+    // Fall back to the agent-scoped list for roles without the skills
+    // permission (e.g. skill_market-only) where the library list is 403.
+    const primary =
+      installTarget.type === "agent"
+        ? request<InstalledRow[]>("/users/me/skills")
+        : request<InstalledRow[]>(skillListPath(installTarget));
+    primary
+      .catch(() => {
+        if (installTarget.type !== "agent") return [];
+        return request<InstalledRow[]>(skillListPath(installTarget)).catch(
+          () => [],
+        );
+      })
       .then((rows) => {
-        setInstalledSlugs(new Set((rows ?? []).map((r) => r.slug ?? r.name)));
+        if (cancelled) return;
+        const list = rows ?? [];
+        setInstalledSlugs(new Set(list.map((r) => r.slug ?? r.name)));
         setInstalledSources(
           new Map(
-            (rows ?? [])
+            list
               .filter((r) => typeof r.source === "string")
               .map((r) => [r.slug ?? r.name, r.source as string]),
           ),
@@ -279,6 +295,9 @@ export default function SkillHubTab({
       .catch(() => {
         // non-critical: installed indicators may be stale
       });
+    return () => {
+      cancelled = true;
+    };
   }, [installTarget]);
 
   const isInstalled = useCallback(
@@ -306,6 +325,11 @@ export default function SkillHubTab({
           });
           message.success(t("skills.installSuccess"));
           setInstalledSlugs((prev) => new Set([...prev, created.slug]));
+          setInstalledSources((prev) => {
+            const next = new Map(prev);
+            next.set(created.slug, "market");
+            return next;
+          });
           onInstalled?.();
         } else {
           const body: Record<string, unknown> = {

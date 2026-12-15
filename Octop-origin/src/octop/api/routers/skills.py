@@ -39,13 +39,23 @@ from dataclasses import dataclass
 from pathlib import Path as _FsPath
 from typing import Any, cast
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from octop.api.common.agent import require_agent_owner_row, require_agent_row
+from octop.api.common.agent import (
+    require_agent_owner_row,
+    require_agent_row,
+    user_owns_agent,
+)
 from octop.api.common.content_disposition import content_disposition
-from octop.api.deps import current_user, get_server, require_permission
+from octop.api.deps import (
+    current_user,
+    get_server,
+    require_any_permission,
+    require_permission,
+)
+from octop.infra.users.permissions import user_has_permission
 from octop.infra.agents.manager import (
     skill_package_ids_list,
 )
@@ -163,6 +173,16 @@ def _valid_skillhub_icon_url(value: str) -> bool:
     from octop.infra.skills.install import valid_skillhub_icon_url  # noqa: PLC0415
 
     return valid_skillhub_icon_url(value)
+
+
+def _valid_skill_slug_or_400(raw: str) -> str:
+    """Normalize a skill slug for user-library routes; invalid input is a 400."""
+    try:
+        return validate_skill_slug(raw)
+    except SkillPackageError as exc:
+        raise OctopError(
+            ErrorCode.SLASH_BAD_ARGS, f"invalid skill slug: {raw!r}"
+        ) from exc
 
 
 def _skill_manifest_path(name: str, kind: str, workspace: Any) -> str:
@@ -578,8 +598,9 @@ async def export_skill_zip(
     ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
     locale = resolve_request_locale(request)
     try:
-        files = await read_workspace_skill_files(ctx.workspace, name)
         safe_slug = validate_skill_slug(name)
+        await _guard_package_only_skill_write(ctx.workspace, ctx.config, server, safe_slug, user)
+        files = await read_workspace_skill_files(ctx.workspace, safe_slug)
         payload = await asyncio.to_thread(build_skill_zip, safe_slug, files)
     except SkillPackageError as exc:
         raise _skill_transfer_error(exc, locale=locale) from exc
@@ -619,8 +640,12 @@ async def export_skills_zip(
     try:
         packed: list[tuple[str, list[tuple[str, bytes]]]] = []
         for slug in slugs:
-            files = await read_workspace_skill_files(ctx.workspace, slug)
-            packed.append((validate_skill_slug(slug), files))
+            safe_slug = validate_skill_slug(slug)
+            await _guard_package_only_skill_write(
+                ctx.workspace, ctx.config, server, safe_slug, user
+            )
+            files = await read_workspace_skill_files(ctx.workspace, safe_slug)
+            packed.append((safe_slug, files))
         payload = await asyncio.to_thread(build_skills_zip, packed)
     except SkillPackageError as exc:
         raise _skill_transfer_error(exc, locale=locale) from exc
@@ -683,6 +708,9 @@ async def export_user_skills_zip(
                     if workspace is None:
                         continue
                     workspaces[row.agent_id] = workspace
+                await _guard_package_only_skill_write(
+                    workspace, registry.get_config(row.agent_id), server, slug, user
+                )
                 files = await read_workspace_skill_files(workspace, slug)
             except Exception:  # noqa: BLE001 - slug simply absent from this workspace
                 continue
@@ -940,6 +968,7 @@ async def copy_skill_from_agent(
     locale = resolve_request_locale(request)
     try:
         slug = validate_skill_slug(body.slug)
+        await _guard_package_only_skill_write(dest.workspace, dest.config, server, slug, user)
         copied_identity_keys = set(await _skill_disable_keys(dest, slug))
         copied = await copy_workspace_skill_to_workspace(
             source=source,
@@ -1112,20 +1141,69 @@ async def _skill_disable_keys(ctx: _AgentCtx, name: str) -> set[str]:
     return keys
 
 
+async def _toggle_skill_enabled(
+    *,
+    agent_id: str,
+    name: str,
+    enabled: bool,
+    as_user: int | None,
+    user: Any,
+    server: Any,
+) -> None:
+    ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server, owner_only=False)
+    resolved = await _resolve_skill(ctx.workspace, name)
+    kind = resolved[1] if resolved is not None else "workspace"
+    if kind == "builtin":
+        # The built-in tab is gated by ``skill_builtin``; ``skills`` keeps
+        # working for older roles that granted only the umbrella key.
+        if not (
+            user_has_permission(user, "skill_builtin")
+            or user_has_permission(user, "skills")
+        ):
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "permission required",
+                details={"permission": "skill_builtin"},
+            )
+    elif not user_has_permission(user, "skills"):
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "permission required",
+            details={"permission": "skills"},
+        )
+    # Shared experts are configurable from Personalization for built-in skill
+    # toggles; workspace-skill toggles stay owner/admin-only.
+    if kind != "builtin" and not (
+        user_owns_agent(ctx.runtime, user) or bool(getattr(user, "is_admin", False))
+    ):
+        raise OctopError(ErrorCode.FORBIDDEN, "agent not owned by user")
+    disabled = _disabled_set(ctx.config)
+    keys = await _skill_disable_keys(ctx, name)
+    if enabled:
+        if disabled & keys:
+            disabled -= keys
+            await _persist_disabled(server, agent_id, disabled)
+        return
+    disabled |= keys
+    await _persist_disabled(server, agent_id, disabled)
+
+
 @router.post("/agents/{agent_id}/skills/{name}/enable", status_code=204)
 async def enable_skill(
     agent_id: str,
     name: str,
     as_user: int | None = None,
-    user: Any = Depends(require_permission("skills")),
+    user: Any = Depends(require_any_permission("skills", "skill_builtin")),
     server: Any = Depends(get_server),
 ) -> None:
-    ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
-    disabled = _disabled_set(ctx.config)
-    keys = await _skill_disable_keys(ctx, name)
-    if disabled & keys:
-        disabled -= keys
-        await _persist_disabled(server, agent_id, disabled)
+    await _toggle_skill_enabled(
+        agent_id=agent_id,
+        name=name,
+        enabled=True,
+        as_user=as_user,
+        user=user,
+        server=server,
+    )
 
 
 @router.post("/agents/{agent_id}/skills/{name}/disable", status_code=204)
@@ -1133,13 +1211,17 @@ async def disable_skill(
     agent_id: str,
     name: str,
     as_user: int | None = None,
-    user: Any = Depends(require_permission("skills")),
+    user: Any = Depends(require_any_permission("skills", "skill_builtin")),
     server: Any = Depends(get_server),
 ) -> None:
-    ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
-    disabled = _disabled_set(ctx.config)
-    disabled |= await _skill_disable_keys(ctx, name)
-    await _persist_disabled(server, agent_id, disabled)
+    await _toggle_skill_enabled(
+        agent_id=agent_id,
+        name=name,
+        enabled=False,
+        as_user=as_user,
+        user=user,
+        server=server,
+    )
 
 
 class LocalizedSkillCopy(BaseModel):
@@ -1264,7 +1346,7 @@ async def hub_install_skill(
     agent_id: str,
     body: HubInstallBody,
     as_user: int | None = None,
-    user: Any = Depends(require_permission("skills")),
+    user: Any = Depends(require_any_permission("skills", "skill_market")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Install a bundled market skill into the specified agent's workspace.
@@ -1420,12 +1502,17 @@ async def publish_workspace_skill(
     ctx = await _ctx(agent_id, user=user, as_user=None, server=server)
     body = body or PublishSkillBody()
     try:
+        slug = validate_skill_slug(name)
+    except SkillPackageError:
+        raise OctopError(ErrorCode.NOT_FOUND, f"skill '{name}' not found", status=404) from None
+    await _guard_package_only_skill_write(ctx.workspace, ctx.config, server, slug, user)
+    try:
         row = await publish_skill_snapshot(
             repo=server.services.published_skill_repo,
             control_file_repo=server.services.control_file_repo,
             workspace=ctx.workspace,
             source_agent_id=agent_id,
-            source_skill_slug=name,
+            source_skill_slug=slug,
             user=user,
             name=body.name,
             description=body.description,
@@ -1474,7 +1561,7 @@ async def install_published_skill_endpoint(
     published_skill_id: str,
     body: InstallPublishedSkillBody,
     request: Request,
-    user: Any = Depends(require_permission("skills")),
+    user: Any = Depends(require_any_permission("skills", "skill_market")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     from octop.infra.skills.install import (  # noqa: PLC0415
@@ -1696,6 +1783,15 @@ async def _ensure_user_library(user: Any, server: Any) -> Any:
                 if slug in excluded:
                     continue
                 try:
+                    manifest_text = (source_dir / "SKILL.md").read_text(encoding="utf-8")
+                    meta, _body = parse_frontmatter(manifest_text)
+                    if meta.get("locked"):
+                        # Locked package copies must stay in the workspace under
+                        # the package copy policy guard; never import them as user skills.
+                        continue
+                except (OSError, UnicodeDecodeError):
+                    continue
+                try:
                     outcome = import_skill_dir(store, slug, source_dir)
                 except Exception:  # noqa: BLE001 - one slug must not stop all
                     logger.warning(
@@ -1795,17 +1891,12 @@ def _sync_user_library_reload(server: Any, user_id: int) -> None:
             continue
 
 
-def _sync_user_library_disabled(
-    server: Any, user_id: int, disabled: set[str]
-) -> None:
-    """Hot-sync agent+library disabled union into the user's running agents."""
+def _sync_user_library_disabled(server: Any, user_id: int) -> None:
+    """Hot-sync agent+library+plugin disabled union into the user's agents."""
     registry = server.app_runtime.agent_registry
     for row in registry.list_agents(user_id):
         try:
-            cfg = registry.get_config(row.agent_id)
-            registry.sync_skills_disabled(
-                row.agent_id, _disabled_set(cfg) | set(disabled)
-            )
+            registry.sync_user_library_dirs(row.agent_id)
         except Exception:  # noqa: BLE001 - one stopped agent must not block all
             continue
 
@@ -1826,7 +1917,7 @@ async def get_user_skill(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(slug)
+    name = _valid_skill_slug_or_400(slug)
 
     def _read() -> dict[str, Any]:
         meta, body = store.read_manifest(name)
@@ -1838,6 +1929,7 @@ async def get_user_skill(
                 enabled=name not in set(store.get_disabled()),
                 kind="workspace",
             ),
+            "source": store.get_source(name),
             "frontmatter": meta,
             "body": body,
             "raw": raw,
@@ -1890,7 +1982,7 @@ async def list_user_skill_tree(
 ) -> list[dict[str, Any]]:
     """Single-level listing so the drawer file tree can browse subfolders."""
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(slug)
+    name = _valid_skill_slug_or_400(slug)
     if not store.skill_exists(name):
         raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
 
@@ -1941,7 +2033,7 @@ async def read_user_skill_file(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(slug)
+    name = _valid_skill_slug_or_400(slug)
     if not store.skill_exists(name):
         raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
 
@@ -1970,18 +2062,23 @@ async def create_user_skill(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(body.name)
+    name = _valid_skill_slug_or_400(body.name)
     if store.skill_exists(name) and not body.overwrite:
         raise OctopError.localized(
             ErrorCode.SKILL_ALREADY_EXISTS,
             resolve_request_locale(None),
             name=name,
         )
-    package = resolve_skill_package(
-        slug=name,
-        files=_files_from_skill_body(content=body.content, files=body.files),
-        source="manual",
-    )
+    try:
+        package = resolve_skill_package(
+            slug=name,
+            files=_files_from_skill_body(content=body.content, files=body.files),
+            source="manual",
+        )
+    except SkillPackageTooLarge as exc:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc)) from exc
+    except SkillPackageError as exc:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc)) from exc
     await asyncio.to_thread(store.write_files, name, package.files)
     store.set_source(name, "user")
     _sync_user_library_reload(server, int(user.id))
@@ -2001,15 +2098,33 @@ async def update_user_skill(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(slug)
+    name = _valid_skill_slug_or_400(slug)
     if not store.skill_exists(name):
         raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
-    package = resolve_skill_package(
-        slug=name,
-        files=_files_from_skill_body(content=body.content, files=body.files),
-        source="manual",
-    )
-    await asyncio.to_thread(store.write_files, name, package.files)
+    try:
+        if body.files:
+            package = resolve_skill_package(
+                slug=name,
+                files=_files_from_skill_body(content=body.content or "", files=body.files),
+                source="manual",
+            )
+        else:
+            content_text = body.content or ""
+            package = resolve_skill_package(
+                slug=name,
+                files=_files_from_skill_body(content=content_text, files=None),
+                source="manual",
+            )
+    except SkillPackageTooLarge as exc:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc)) from exc
+    except SkillPackageError as exc:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc)) from exc
+    if body.files:
+        await asyncio.to_thread(store.write_files, name, package.files)
+    else:
+        # Content-only edit (the dashboard editor edits SKILL.md): keep sibling
+        # files and directories intact, matching the workspace/package editors.
+        await asyncio.to_thread(store.write_manifest, name, body.content or "")
     _sync_user_library_reload(server, int(user.id))
     skill_md = next(
         (content for path, content in package.files if path == "SKILL.md"),
@@ -2031,11 +2146,12 @@ async def delete_user_skill(
     server: Any = Depends(get_server),
 ) -> None:
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(slug)
+    name = _valid_skill_slug_or_400(slug)
     await asyncio.to_thread(store.delete_skill, name)
     _sync_user_library_reload(server, int(user.id))
     # Also drop the legacy per-workspace copies this user owns — otherwise the
-    # still-mounted workspace copy would resurrect the deleted skill.
+    # still-mounted workspace copy would resurrect the deleted skill. Locked
+    # package copies stay protected by the same guard as other workspace writes.
     registry = server.app_runtime.agent_registry
     for row in registry.list_agents(int(user.id)):
         if (row.kind or "expert") != "expert":
@@ -2044,8 +2160,13 @@ async def delete_user_skill(
             workspace = registry.workspace_for_agent(row.agent_id)
             if workspace is None:
                 continue
+            await _guard_package_only_skill_write(
+                workspace, registry.get_config(row.agent_id), server, name, user
+            )
             await workspace.adelete(f"skills/{name}")
             await workspace.adelete(f".octop/skills/{name}")
+        except OctopError:
+            continue
         except Exception:  # noqa: BLE001 - one unreachable workspace must not block
             continue
 
@@ -2057,9 +2178,9 @@ async def enable_user_skill(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(slug)
+    name = _valid_skill_slug_or_400(slug)
     await asyncio.to_thread(store.enable, name)
-    _sync_user_library_disabled(server, int(user.id), set(store.get_disabled()))
+    _sync_user_library_disabled(server, int(user.id))
     return {"slug": name, "enabled": True}
 
 
@@ -2070,9 +2191,9 @@ async def disable_user_skill(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(slug)
+    name = _valid_skill_slug_or_400(slug)
     await asyncio.to_thread(store.disable, name)
-    _sync_user_library_disabled(server, int(user.id), set(store.get_disabled()))
+    _sync_user_library_disabled(server, int(user.id))
     return {"slug": name, "enabled": False}
 
 
@@ -2158,30 +2279,64 @@ async def import_user_skill_from_url(
 )
 async def install_market_skill_to_user_library(
     body: UserLibraryHubInstallBody,
-    user: Any = Depends(require_permission("skills")),
+    user: Any = Depends(require_any_permission("skills", "skill_market")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     from octop.infra.skills.install import (
         SkillAlreadyExistsError,  # noqa: PLC0415
         install_skill_from_skillhub,  # noqa: PLC0415
+        valid_skillhub_icon_url,  # noqa: PLC0415
+    )
+    from octop.infra.skills.skillhub_market import (  # noqa: PLC0415
+        SkillHubMarketError,
+        SkillHubPackageError,
+        SkillHubPackageTooLarge,
+        download_skillhub_package,
+        skill_market_failure_status,
     )
     from octop.infra.skills.user_library import UserLibraryInstallTarget  # noqa: PLC0415
 
     locale = resolve_request_locale(None)
+    try:
+        skill_name = validate_skill_slug(body.skill_name)
+    except SkillPackageError:
+        raise HTTPException(
+            status_code=400,
+            detail="skill_name is required and must not contain path separators or start with .",
+        ) from None
+    display_name = (body.display_name or "").strip()
+    icon_url = (body.icon_url or "").strip()
+    label = (
+        {key: value.strip() for key, value in (body.label or {}).items() if value and value.strip()}
+    )
+    summary = (
+        {
+            key: value.strip()
+            for key, value in (body.summary or {}).items()
+            if value and value.strip()
+        }
+    )
+    if len(display_name) > 200:
+        raise HTTPException(status_code=400, detail="display_name is too long")
+    if any(len(value) > 200 for value in label.values()):
+        raise HTTPException(status_code=400, detail="localized skill label is too long")
+    if any(len(value) > 1024 for value in summary.values()):
+        raise HTTPException(status_code=400, detail="localized skill summary is too long")
+    if len(icon_url) > 2048 or (icon_url and not valid_skillhub_icon_url(icon_url)):
+        raise HTTPException(status_code=400, detail="icon_url must be an HTTP(S) URL")
+
     store = await _ensure_user_library(user, server)
     target = UserLibraryInstallTarget(store)
-    from octop.infra.skills.skillhub_market import download_skillhub_package  # noqa: PLC0415
-
     try:
-        files = await download_skillhub_package(body.skill_name)
+        files = await download_skillhub_package(skill_name)
         package = await install_skill_from_skillhub(
             target,
-            skill_name=body.skill_name,
+            skill_name=skill_name,
             files=files,
-            display_name=body.display_name or "",
-            icon_url=body.icon_url or "",
-            label=body.label or None,
-            summary=body.summary or None,
+            display_name=display_name,
+            icon_url=icon_url,
+            label=label or None,
+            summary=summary or None,
             overwrite=body.overwrite,
             enable=body.enable,
         )
@@ -2190,6 +2345,15 @@ async def install_market_skill_to_user_library(
             ErrorCode.SKILL_ALREADY_EXISTS,
             locale,
             name=exc.slug,
+        ) from exc
+    except SkillHubPackageTooLarge as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except SkillHubPackageError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except SkillHubMarketError as exc:
+        raise HTTPException(
+            status_code=skill_market_failure_status(exc),
+            detail=str(exc),
         ) from exc
     except SkillPackageError as exc:
         raise OctopError.localized(
@@ -2230,7 +2394,7 @@ async def export_user_library_zip(
         packed = []
         missing = []
         for slug in list(dict.fromkeys(body.slugs)):
-            name = validate_skill_slug(slug)
+            name = _valid_skill_slug_or_400(slug)
             try:
                 packed.append((name, store.read_files(name)))
             except FileNotFoundError:
@@ -2269,7 +2433,7 @@ async def publish_user_library_skill(
     )
 
     store = await _ensure_user_library(user, server)
-    name = validate_skill_slug(slug)
+    name = _valid_skill_slug_or_400(slug)
     if not store.skill_exists(name):
         raise OctopError(ErrorCode.NOT_FOUND, f"skill {name!r} not found")
     source = store.get_source(name)

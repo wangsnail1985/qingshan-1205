@@ -155,6 +155,13 @@ async def publish_library_skill(
     ``source_agent_id=None`` and the library slug, so refresh re-snapshots
     from the publisher's library.
     """
+    existing = repo.get_by_library_source(str(user.id), library_slug)
+    if existing is not None:
+        raise OctopError.localized(
+            ErrorCode.PUBLISHED_SKILL_ALREADY_EXISTS,
+            name=existing.name,
+            details={"name": existing.name},
+        )
     display = (name or library_slug).strip() or library_slug
     slug = _resolve_published_skill_slug(repo, display)
     skill_id = new_ulid()

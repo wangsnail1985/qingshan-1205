@@ -34,7 +34,7 @@ def open_knowledge_index(services: Any, kb_id: str) -> KnowledgeIndex | PgVector
     """SQLite sidecar index, or pgvector when the control plane is PostgreSQL."""
     database = postgres_database(services)
     if database is None:
-        return KnowledgeIndex(kb_id)
+        return KnowledgeIndex(kb_id, paths=getattr(services, "paths", None))
     return PgVectorKnowledgeIndex(kb_id, database)
 
 
@@ -42,5 +42,5 @@ def open_page_index(services: Any, kb_id: str) -> PageIndexStore:
     """Page-index tree in the sidecar, or the PG table on PostgreSQL."""
     database = postgres_database(services)
     if database is None:
-        return SqlitePageIndex(kb_id)
+        return SqlitePageIndex(kb_id, paths=getattr(services, "paths", None))
     return PgPageIndex(kb_id, database)

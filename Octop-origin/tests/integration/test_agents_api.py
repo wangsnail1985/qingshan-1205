@@ -679,3 +679,24 @@ async def test_portable_memory_guard_follows_the_scope_setting():
     assert raised.value.status == 501
     assert "account-level memory" in raised.value.localized_message("en")
     assert "账号级记忆" in raised.value.localized_message("zh")
+
+
+async def test_portable_sources_require_admin_and_agent_scope(env):
+    c, srv, admin_auth = env
+    member = await create_user(c, admin_auth, username="portable-member")
+
+    denied = await c.get("/api/memory/portable/sources", headers=member)
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["error"]["code"] == "FORBIDDEN"
+
+    refused = await c.get("/api/memory/portable/sources", headers=admin_auth)
+    assert refused.status_code == 501, refused.text
+    assert refused.json()["error"]["code"] == "MEMORY_ACCOUNT_SCOPE"
+
+    srv.services.settings_repo.set("memory_scope", "agent")
+    try:
+        allowed = await c.get("/api/memory/portable/sources", headers=admin_auth)
+        assert allowed.status_code == 200, allowed.text
+        assert isinstance(allowed.json().get("sources"), list)
+    finally:
+        srv.services.settings_repo.set("memory_scope", "user")

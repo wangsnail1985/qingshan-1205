@@ -704,9 +704,24 @@ class UserManager:
         role_id = str(role)
         self._services.user_repo.set_role(row.id, role_id)
         from octop.infra.users.role_groups import sync_user_membership
+        from octop.infra.users.permissions import USER_MANAGEMENT_PERMISSIONS
 
         sync_user_membership(self._services.repos, user_id=row.id, role_id=role_id)
-        keys = self._role_permission_keys(role_id)
+        if role_id == Role.ADMIN:
+            keys: builtins.list[str] = []
+        else:
+            # Role assignment refreshes business permissions from the template,
+            # but management permissions are explicit grants and must not be
+            # silently gained or lost by moving a user between departments.
+            business = [
+                k for k in self._role_permission_keys(role_id)
+                if k not in USER_MANAGEMENT_PERMISSIONS
+            ]
+            kept_management = [
+                k for k in (row.permissions or [])
+                if k in USER_MANAGEMENT_PERMISSIONS
+            ]
+            keys = list(dict.fromkeys([*business, *kept_management]))
         self._services.user_repo.set_permissions(row.id, keys)
         async with self._lock:
             current = self._users.get(username)

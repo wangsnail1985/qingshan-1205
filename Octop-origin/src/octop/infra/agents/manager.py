@@ -747,6 +747,7 @@ class AgentManager:
                 self._harness_manager.team,
                 load_agent=self.get_row,
                 load_user=self._repos.user_repo.get,
+                repos=self._repos,
             )
             self._harness_manager.set_security_policy(self._security.harness_policy())
 
@@ -3422,54 +3423,86 @@ class AgentManager:
         )
 
     def sync_skill_package_dirs(self, agent_id: str) -> None:
-        """Hot-update ``skills_dir`` on the running harness agent (no rebuild)."""
-        try:
-            agent = self.get_agent(agent_id)
-        except OctopError:
-            return
-        row = self._repos.agent_repo.get(agent_id)
-        if row is None:
-            return
-        cfg = self.get_config(agent_id)
-        backend = self._backend_spec_for_row(row)
-        workspace_dir = self.resolve_workspace_dir(agent_id)
-        supports_packages = self._backend_supports_host_skill_packages(
-            backend,
-            workspace_dir=workspace_dir,
-        )
-        configured = self._normalize_skills_dir_config(cfg.get("skills"))
-        package_dirs = self._resolve_skill_package_dirs(agent_id) if supports_packages else []
-        if getattr(row, "kind", None) == "managed":
-            from octop.infra.agents.managed import managed_skill_dir  # noqa: PLC0415
+        """Hot-update ``skills_dir`` after package mounts/visibility change.
 
-            runner = cfg.get("managed_runner")
-            runner_dir = (
-                managed_skill_dir(runner.strip())
-                if isinstance(runner, str) and runner.strip()
-                else ""
+        Delegates to :meth:`sync_user_library_dirs` so package, user-library
+        view and disabled-set state stay consistent on one hot-sync path.
+        """
+        self.sync_user_library_dirs(agent_id)
+
+    def _user_library_view_mount(
+        self,
+        row: Any,
+        cfg: dict[str, Any],
+        workspace_dir: Path,
+    ) -> tuple[list[str], set[str]]:
+        """Mirror the owner's library into the in-workspace view dir.
+
+        Shared by ``_build_harness_config`` and the hot-sync path so both use
+        the same view directory + ``user_skill_slugs`` whitelist semantics.
+        Returns ``(mount_dirs, library_disabled_slugs)``.
+        """
+        from octop.infra.agents.teams import is_team_agent
+        from octop.infra.agents.workspace.dir import system_files_path_from_config
+        from octop.infra.skills.user_library import (
+            UserSkillStore,
+            read_library_disabled,
+            sync_user_library_view,
+            user_skills_dir,
+        )
+
+        if is_team_agent(row) or not getattr(row, "user_id", None):
+            return [], set()
+        user_library_dir = user_skills_dir(row.user_id, root=self._paths.root)
+        if not user_library_dir.is_dir():
+            return [], set()
+        selected = cfg.get("user_skill_slugs")
+        view_dir = (
+            workspace_dir
+            / (system_files_path_from_config(cfg) or ".octop")
+            / "user-library"
+        )
+        try:
+            sync_user_library_view(
+                UserSkillStore(user_library_dir),
+                selected if isinstance(selected, list) else None,
+                view_dir,
             )
-            skill_dirs = [runner_dir, *package_dirs] if runner_dir else list(package_dirs)
-        else:
-            skill_dirs = configured + package_dirs
-        config = getattr(agent, "config", None)
-        if config is None:
-            config = getattr(agent, "_config", None)
-        if config is not None and hasattr(config, "skills_dir"):
-            config.skills_dir = skill_dirs or None
-        reload = getattr(agent, "reload_subagents", None)
-        if callable(reload):
-            reload()
-        else:
-            init_graph = getattr(agent, "_init_graph", None)
-            if callable(init_graph):
-                init_graph()
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "user library view sync failed for %s",
+                row.agent_id,
+                exc_info=True,
+            )
+            return [], set()
+        return [str(view_dir)], read_library_disabled(self._paths.root, row.user_id)
+
+    def _plugin_skills_disabled_for_cfg(self, cfg: dict[str, Any]) -> set[str]:
+        disabled: set[str] = set()
+        if self._plugin_manager is None:
+            return disabled
+        from octop.infra.agents.plugins.plugin_tool_defaults import (  # noqa: PLC0415
+            agent_plugin_enabled,
+        )
+
+        raw = cfg.get("plugins")
+        plugins_map = raw if isinstance(raw, dict) else {}
+        for plugin_item in self._plugin_manager.list_installed():
+            plugin_id = str(plugin_item.get("id") or "")
+            if plugin_id and (
+                plugin_item.get("enabled", True) is False
+                or not agent_plugin_enabled(plugins_map, plugin_id)
+            ):
+                disabled.update(self._plugin_manager.plugin_skill_names(plugin_id))
+        return disabled
 
     def sync_user_library_dirs(self, agent_id: str) -> None:
-        """Hot-update ``skills_dir`` to include the owner's user library.
+        """Hot-update the user-library view, ``skills_dir`` and disabled set.
 
         Called after user-library writes (create / update / delete / import /
         install) so a running expert immediately sees the new library state
-        without a full agent restart.
+        without a full agent restart. Uses the same in-workspace view dir and
+        ``user_skill_slugs`` whitelist as ``_build_harness_config``.
         """
         try:
             agent = self.get_agent(agent_id)
@@ -3487,15 +3520,8 @@ class AgentManager:
         )
         configured = self._normalize_skills_dir_config(cfg.get("skills"))
         package_dirs = self._resolve_skill_package_dirs(agent_id) if supports_host else []
-        from octop.infra.skills.user_library import (  # noqa: PLC0415
-            library_skill_dir_for,
-        )
+        from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
 
-        user_dir = (
-            library_skill_dir_for(self._paths.root, row.user_id)
-            if supports_host
-            else None
-        )
         if getattr(row, "kind", None) == "managed":
             from octop.infra.agents.managed import managed_skill_dir  # noqa: PLC0415
 
@@ -3506,15 +3532,27 @@ class AgentManager:
                 else ""
             )
             skill_dirs = [runner_dir, *package_dirs] if runner_dir else list(package_dirs)
+            user_library_disabled: set[str] = set()
         else:
-            skill_dirs = configured + package_dirs + (
-                [str(user_dir)] if user_dir is not None else []
+            library_dirs, user_library_disabled = self._user_library_view_mount(
+                row, cfg, workspace_dir
             )
+            skill_dirs = configured + package_dirs + library_dirs
         config = getattr(agent, "config", None)
         if config is None:
             config = getattr(agent, "_config", None)
         if config is not None and hasattr(config, "skills_dir"):
             config.skills_dir = skill_dirs or None
+        plugin_skills_disabled = (
+            set() if is_team_agent(row) else self._plugin_skills_disabled_for_cfg(cfg)
+        )
+        agent.set_skills_disabled(
+            frozenset(
+                skills_disabled_set(cfg)
+                | plugin_skills_disabled
+                | user_library_disabled
+            )
+        )
         reload = getattr(agent, "reload_subagents", None)
         if callable(reload):
             reload()
@@ -4615,6 +4653,11 @@ class AgentManager:
                 )
                 if key in _HARNESS_AGENT_CONFIG_FIELDS
             }
+        memory_scope_kwargs = memory_scope_harness_kwargs(
+            self._repos.settings_repo.get,
+            paths=self._paths,
+            supported_fields=_HARNESS_AGENT_CONFIG_FIELDS,
+        )
         built = HarnessAgentConfig(
             name=_memory_namespace(row.agent_id),
             workspace_dir=harness_workspace,
@@ -4628,10 +4671,12 @@ class AgentManager:
             acp_runners=acp_config.runners,
             acp_delegate_enabled=False,
             default_timezone=self._config.default_timezone,
-            **memory_scope_harness_kwargs(
-                self._repos.settings_repo.get,
-                paths=self._paths,
-                supported_fields=_HARNESS_AGENT_CONFIG_FIELDS,
+            **memory_scope_kwargs,
+            **_resolve_memory_backend_kwargs(
+                cfg,
+                workspace_dir=harness_workspace,
+                config=self._config,
+                user_scope=memory_scope_kwargs.get("memory_scope") == MEMORY_SCOPE_USER,
             ),
             **memory_settings,
         )
@@ -4926,58 +4971,15 @@ class AgentManager:
             # Owner's personal skill library rides along as one extra source
             # root (same pattern as package mounts): every expert of a user
             # automatically offers the whole user library, last-one-wins over
-            # legacy per-workspace copies.
-            from octop.infra.skills.user_library import (  # noqa: PLC0415
-                UserSkillStore,
-                read_library_disabled,
-                sync_user_library_view,
-                user_skills_dir,
+            # legacy per-workspace copies. The view directory lives inside the
+            # workspace (``.octop/user-library``) so the workspace-scoped
+            # backend can read it; ``user_skill_slugs`` narrows the mirrored
+            # subset (absent key = whole library).
+            library_dirs, user_library_disabled = self._user_library_view_mount(
+                row, cfg, workspace_dir
             )
-
-            # Owner's personal skill library is mirrored into a view directory
-            # INSIDE the expert workspace (``.octop/user-library``): mounting
-            # the library directory itself would put it outside the
-            # workspace-scoped backend, which rejects every read. The view
-            # mirrors the whole library, or only the slugs selected via
-            # ``user_skill_slugs`` in the agent config (per-expert white
-            # list; absent key = whole library).
-            if row.user_id and not team_host:
-                user_library_dir = user_skills_dir(
-                    row.user_id, root=self._paths.root
-                )
-                if user_library_dir.is_dir():
-                    selected = cfg.get("user_skill_slugs")
-                    view_dir = (
-                        workspace_dir
-                        / (system_files_path_from_config(cfg) or ".octop")
-                        / "user-library"
-                    )
-                    try:
-                        mirrored = sync_user_library_view(
-                            UserSkillStore(user_library_dir),
-                            selected if isinstance(selected, list) else None,
-                            view_dir,
-                        )
-                        skill_dirs = skill_dirs + [str(view_dir)]
-                        user_library_disabled = read_library_disabled(
-                            self._paths.root, row.user_id
-                        )
-                    except Exception:  # noqa: BLE001
-                        logger.warning(
-                            "user library view sync failed for %s",
-                            row.agent_id,
-                            exc_info=True,
-                        )
-            if self._plugin_manager is not None:
-                for plugin_item in self._plugin_manager.list_installed():
-                    plugin_id = str(plugin_item.get("id") or "")
-                    if plugin_id and (
-                        plugin_item.get("enabled", True) is False
-                        or not agent_plugin_enabled(agent_plugins_map, plugin_id)
-                    ):
-                        plugin_skills_disabled.update(
-                            self._plugin_manager.plugin_skill_names(plugin_id)
-                        )
+            skill_dirs = skill_dirs + library_dirs
+            plugin_skills_disabled = self._plugin_skills_disabled_for_cfg(cfg)
 
         from octop.infra.agents.workspace.execute_env import (
             inject_agent_execute_env,  # noqa: PLC0415

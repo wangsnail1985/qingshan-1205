@@ -92,3 +92,24 @@ export function listAgentSubagents(
     `/agents/${encodeURIComponent(agentId)}/subagents`,
   );
 }
+
+export function saveAgentSubagent(
+  agentId: string,
+  slug: string,
+  content: string,
+): Promise<{ saved: boolean; slug: string; path: string }> {
+  return request(`/agents/${encodeURIComponent(agentId)}/subagents`, {
+    method: "POST",
+    body: JSON.stringify({ slug, content }),
+  });
+}
+
+export function deleteAgentSubagent(
+  agentId: string,
+  slug: string,
+): Promise<void> {
+  return request(
+    `/agents/${encodeURIComponent(agentId)}/subagents/${encodeURIComponent(slug)}`,
+    { method: "DELETE" },
+  );
+}

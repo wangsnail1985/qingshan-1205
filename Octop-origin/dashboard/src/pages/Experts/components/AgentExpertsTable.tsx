@@ -535,7 +535,7 @@ export default function AgentExpertsTable({
                     </button>
                   </Tooltip>
                 </Popconfirm>
-                {onPublishedChange && (
+                {onPublishedChange && row.is_owner !== false && (
                   <PublishTemplateButton
                     agent={row}
                     published={publishedByAgentId[row.agent_id] ?? null}

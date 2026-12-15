@@ -29,6 +29,7 @@ import { TextAssistBar } from "@/components/TextAssistBar";
 import { message } from "@/utils/antdMessage";
 import { request } from "../../../api/request";
 import {
+  manualUserGroups,
   userGroupsApi,
   type GroupAccessItem,
   type GroupAccessSummary,
@@ -321,7 +322,7 @@ export default function GroupsPanel() {
         userGroupsApi.list(),
         request<Account[]>("/users"),
       ]);
-      setRows(groups);
+      setRows(manualUserGroups(groups));
       setUsers(accounts);
     } catch (error) {
       message.error(apiErrorMessage(error, t("adminUsers.groupLoadFailed"), t));

@@ -18,6 +18,20 @@ class UserGroupMemberRepo:
             ).fetchall()
         return {str(row["user_group_id"]) for row in rows}
 
+    def enabled_group_ids_for_user(self, user_id: int) -> set[str]:
+        """Groups the user belongs to that are currently enabled.
+
+        Disabled groups suspend every grant they carry until re-enabled.
+        """
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT m.user_group_id FROM user_group_member m"
+                " JOIN user_group g ON g.user_group_id = m.user_group_id"
+                " AND g.enabled = 1 WHERE m.user_id = ?",
+                (user_id,),
+            ).fetchall()
+        return {str(row["user_group_id"]) for row in rows}
+
     def user_ids_for_group(self, user_group_id: str) -> list[int]:
         with self._db.connect() as conn:
             rows = conn.execute(

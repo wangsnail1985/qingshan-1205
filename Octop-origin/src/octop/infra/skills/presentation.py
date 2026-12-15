@@ -27,6 +27,8 @@ def _localized_text(value: object, locale: Locale) -> str:
 
 
 def _valid_icon_url(value: str) -> bool:
+    if value.startswith("/") and not value.startswith("//"):
+        return ".." not in value.split("/")
     parsed = urlparse(value)
     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 

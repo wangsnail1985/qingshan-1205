@@ -28,9 +28,12 @@ from octop.api.common.agent import (
     user_owns_agent,
 )
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
-from octop.api.common.validators import assert_user_backend_root_dirs
+from octop.api.common.validators import (
+    assert_user_backend_root_dirs,
+    validate_user_skill_slugs,
+)
 from octop.api.common.visibility import resolve_department_visibility
-from octop.api.deps import current_user, get_server
+from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.experts.avatar import (
     display_published_expert_icon_url,
     public_portrait_icon_url,
@@ -677,7 +680,7 @@ async def get_published_expert(
 async def publish_agent_expert(
     agent_id: str,
     body: PublishExpertBody,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Snapshot an owned agent workspace into a globally installable expert template."""
@@ -730,7 +733,7 @@ async def publish_agent_expert(
 async def refresh_published_expert(
     expert_id: str,
     body: RefreshPublishedExpertBody | None = None,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Replace a published snapshot using its still-owned source agent workspace."""
@@ -774,7 +777,7 @@ async def refresh_published_expert(
 )
 async def unpublish_expert(
     expert_id: str,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> Response:
     """Remove a published expert's listing and snapshot without deleting installed forks."""
@@ -812,7 +815,7 @@ async def unpublish_expert(
 async def install_published_expert(
     expert_id: str,
     body: InstallPublishedExpertBody,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Create a private agent and seed it from the immutable published snapshot."""
@@ -842,6 +845,12 @@ async def install_published_expert(
         from octop.infra.users.groups import GroupAccess  # noqa: PLC0415
 
         GroupAccess(server.services.repos).validate_visibility(vis, gids)
+    published_manifest = await asyncio.to_thread(
+        read_snapshot_manifest,
+        server.services.control_file_repo,
+        expert_id,
+    )
+    user_skill_slugs = validate_user_skill_slugs(body.user_skill_slugs)
     result = await install_published_expert_agent(
         services=server.services,
         registry=server.app_runtime.agent_registry,
@@ -855,11 +864,12 @@ async def install_published_expert(
             backend=body.backend,
             workspace_dir=body.workspace_dir,
             skill_package_ids=body.skill_package_ids,
-            user_skill_slugs=body.user_skill_slugs,
+            user_skill_slugs=user_skill_slugs,
             knowledge_base_ids=kb_ids,
             mcp_servers=servers,
             color=body.color,
             agent_id=body.agent_id,
+            icon_url=_manifest_icon_url(published_manifest),
             welcome_message=body.welcome_message,
             runtime_config=persisted_agent_settings(body, exclude_unset=True),
             enable_trajectory=body.enable_trajectory,
@@ -963,7 +973,7 @@ async def get_expert_hub_item(
 async def install_expert_hub_item(
     slug: str,
     body: FromExpertBody,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Create an agent from a bundled market expert package."""
@@ -999,6 +1009,7 @@ async def install_expert_hub_item(
         from octop.infra.users.groups import GroupAccess  # noqa: PLC0415
 
         GroupAccess(server.services.repos).validate_visibility(vis, gids)
+    user_skill_slugs = validate_user_skill_slugs(body.user_skill_slugs)
     try:
         result = await create_skillhub_market_agent(
             server=server,
@@ -1015,7 +1026,7 @@ async def install_expert_hub_item(
                 agent_id=body.agent_id,
                 welcome_message=body.welcome_message,
                 skill_package_ids=package_ids,
-                user_skill_slugs=body.user_skill_slugs,
+                user_skill_slugs=user_skill_slugs,
                 knowledge_base_ids=kb_ids,
                 mcp_servers=servers,
                 enable_trajectory=body.enable_trajectory,
@@ -1080,7 +1091,7 @@ async def get_expert(
 async def create_agent_from_expert(
     expert_id: str,
     body: FromExpertBody,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Create an agent with the expert template workspace files."""
@@ -1135,9 +1146,10 @@ async def create_agent_from_expert(
     )
 
     config_extra: dict[str, Any] = {}
-    if body.user_skill_slugs is not None:
+    user_skill_slugs = validate_user_skill_slugs(body.user_skill_slugs)
+    if user_skill_slugs is not None:
         # Per-expert white list over the owner's user skill library.
-        config_extra["user_skill_slugs"] = list(body.user_skill_slugs)
+        config_extra["user_skill_slugs"] = user_skill_slugs
     if body.providers:
         config_extra["providers"] = list(body.providers)
     if body.backend:

@@ -2585,6 +2585,7 @@ def _usable_shared_entry(
     exclude_agent_id: str | None,
     viewer: Any,
     load_agent: Callable[[str], AgentRow | None],
+    repos: Any | None = None,
 ) -> Any | None:
     if not agent_id or agent_id == exclude_agent_id:
         return None
@@ -2595,7 +2596,7 @@ def _usable_shared_entry(
     if entry.agent_id == exclude_agent_id:
         return None
     row = load_agent(entry.agent_id)
-    if row is None or is_team_agent(row) or not _user_may_use_member(row, viewer):
+    if row is None or is_team_agent(row) or not _user_may_use_member(row, viewer, repos=repos):
         return None
     return entry
 
@@ -2605,6 +2606,7 @@ def wire_shared_member_peers(
     *,
     load_agent: Callable[[str], AgentRow | None],
     load_user: Callable[[int], Any],
+    repos: Any | None = None,
 ) -> None:
     """Let a team allowlist see shared experts owned by other accounts.
 
@@ -2655,6 +2657,7 @@ def wire_shared_member_peers(
                 exclude_agent_id=exclude_agent_id,
                 viewer=viewer,
                 load_agent=load_agent,
+                repos=repos,
             )
             if entry is None or entry.agent_id in seen:
                 continue
@@ -2686,6 +2689,7 @@ def wire_shared_member_peers(
             exclude_agent_id=from_agent_id,
             viewer=_peer_viewer(user_id, load_user),
             load_agent=load_agent,
+            repos=repos,
         )
         if entry is None:
             raise ValueError(f"agent {to_agent_id!r} not owned by user")

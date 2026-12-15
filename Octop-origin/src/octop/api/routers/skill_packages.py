@@ -609,6 +609,12 @@ async def update_skill_package(
             visibility,
             group_ids,
         )
+    if server.app_runtime is not None and (
+        body.shared is not None or body.visibility is not None
+    ):
+        # Visibility / group grants changed: re-resolve mounted package dirs
+        # on running experts so revoked access takes effect without a restart.
+        await server.app_runtime.agent_registry.refresh_agents_for_package(package_id)
     updated = _package_or_404(store, package_id, locale=locale)
     return {
         **_package_payload_with_creator(

@@ -485,9 +485,9 @@ def _most_common(counter: Counter[str]) -> str:
 class SqliteKnowledgeGraphStore(KnowledgeGraphStore):
     """``graph.sqlite`` beside the knowledge base's vector index."""
 
-    def __init__(self, kb_id: str) -> None:
+    def __init__(self, kb_id: str, *, paths: PathLayout | None = None) -> None:
         super().__init__(kb_id)
-        self._path = PathLayout.from_env().knowledge_dir / kb_id / "graph.sqlite"
+        self._path = (paths or PathLayout.from_env()).knowledge_dir / kb_id / "graph.sqlite"
 
     @property
     def path(self) -> Path:

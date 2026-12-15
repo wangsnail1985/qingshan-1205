@@ -62,17 +62,22 @@ def _get_cron_manager(server: Any) -> Any:
     return server.app_runtime.cron_manager
 
 
-def _user_may_manage_agent_cron(*, agent_row: Any, user: Any) -> bool:
-    return user_owns_agent(agent_row, user)
+def _manages_all_agent_cron(*, agent_row: Any, user: Any) -> bool:
+    """Agent owner (or admin) manages every cron job on the expert."""
+    return bool(getattr(user, "is_admin", False)) or user_owns_agent(agent_row, user)
 
 
 def _assert_cron_manage(
     *, agent_id: str, agent_row: Any, user: Any, row: Any | None = None
 ) -> None:
+    """Owner/admin manage all jobs; shared viewers manage only their own jobs."""
     if row is not None and row.agent_id != agent_id:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
-    if not _user_may_manage_agent_cron(agent_row=agent_row, user=user):
-        raise OctopError(ErrorCode.FORBIDDEN, "cron job not accessible to user")
+    if _manages_all_agent_cron(agent_row=agent_row, user=user):
+        return
+    if row is not None and int(getattr(row, "user_id", -1)) == int(user.id):
+        return
+    raise OctopError(ErrorCode.FORBIDDEN, "cron job not accessible to user")
 
 
 @router.get("/cron/settings", summary="Cron server settings")
@@ -112,13 +117,17 @@ async def list_cron(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    """List scheduled jobs for an agent."""
+    """List scheduled jobs for an agent.
+
+    The expert owner (and admins) sees every job on the agent; a shared viewer
+    sees only the jobs they created there.
+    """
     agent_row = require_agent_row(agent_id, user=user, as_user=None, server=server)
-    if not _user_may_manage_agent_cron(agent_row=agent_row, user=user):
-        return []
+    mgr = _get_cron_manager(server)
+    owner_scope = None if _manages_all_agent_cron(agent_row=agent_row, user=user) else user.id
     return [
         r.to_public_dict(include_agent=True)
-        for r in _get_cron_manager(server).list_by_agent(agent_id)
+        for r in mgr.list_by_agent(agent_id, user_id=owner_scope)
     ]
 
 
@@ -133,8 +142,7 @@ async def create_cron(
     from octop.api.common.validators import validate_chat_mcp_servers  # noqa: PLC0415
     from octop.infra.cron.manager import CronCreateSpec  # noqa: PLC0415
 
-    agent_row = require_agent_row(agent_id, user=user, as_user=None, server=server)
-    _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user)
+    require_agent_row(agent_id, user=user, as_user=None, server=server)
     prompt = require_cron_prompt(body.prompt)
     cron_id = new_cron_id()
     mcp_servers = (

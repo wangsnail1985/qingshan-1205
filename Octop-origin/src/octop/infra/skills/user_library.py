@@ -15,6 +15,8 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from octop.infra.skills.presentation import apply_skill_presentation
+from octop.infra.skills.skill_packages import SkillPackageError, validate_skill_slug
 from octop.infra.utils.frontmatter import parse_frontmatter
 
 DISABLED_FILENAME = ".disabled.json"
@@ -58,6 +60,15 @@ def library_slugs(root: Path, user_id: int | None) -> set[str]:
 
 
 
+def _safe_skill_slug(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    try:
+        return validate_skill_slug(raw)
+    except SkillPackageError:
+        return None
+
+
 def sync_user_library_view(
     store: "UserSkillStore",
     selected: Sequence[str] | None,
@@ -70,28 +81,46 @@ def sync_user_library_view(
     ``users/<uid>/skills``. ``selected=None`` mirrors the whole library
     (legacy experts without a white list). Returns the number of skills
     mirrored.
+
+    Every slug is validated again here (defense in depth: the value comes from
+    agent config) and resolved paths must stay inside *view_dir*.
     """
-    slugs: set[str]
+    slugs: set[str] = set()
     if selected is None:
-        slugs = {
-            p.name
-            for p in store.root.iterdir()
-            if p.is_dir() and not p.name.startswith(".") and (p / MANIFEST_FILENAME).is_file()
-        } if store.root.is_dir() else set()
+        if store.root.is_dir():
+            for entry in store.root.iterdir():
+                if not entry.is_dir() or entry.name.startswith("."):
+                    continue
+                slug = _safe_skill_slug(entry.name)
+                if slug and slug == entry.name and store.skill_exists(slug):
+                    slugs.add(slug)
     else:
-        slugs = {s for s in selected if store.skill_exists(s)}
+        for raw in selected:
+            slug = _safe_skill_slug(raw)
+            if slug and store.skill_exists(slug):
+                slugs.add(slug)
     view_dir.mkdir(parents=True, exist_ok=True)
-    keep = set()
-    for slug in slugs:
+    view_root = view_dir.resolve()
+    keep: set[str] = set()
+    for slug in sorted(slugs):
         target = view_dir / slug
+        if target.is_symlink():
+            continue
+        target_resolved = target.resolve()
+        if target_resolved.parent != view_root:
+            continue
         keep.add(slug)
-        target.mkdir(parents=True, exist_ok=True)
+        target_resolved.mkdir(parents=True, exist_ok=True)
         for rel, data in store.read_files(slug):
-            target_file = target / rel
+            target_file = (target_resolved / rel).resolve()
+            if target_resolved not in target_file.parents:
+                continue
             target_file.parent.mkdir(parents=True, exist_ok=True)
             target_file.write_bytes(data)
     for child in view_dir.iterdir():
-        if child.is_dir() and child.name not in keep:
+        if child.is_symlink() or not child.is_dir():
+            continue
+        if child.name not in keep:
             shutil.rmtree(child, ignore_errors=True)
     return len(keep)
 
@@ -126,7 +155,7 @@ class UserSkillStore:
     # --- paths ------------------------------------------------------------
 
     def skill_root(self, slug: str) -> Path:
-        return self._root / slug
+        return self._root / validate_skill_slug(slug)
 
     @property
     def disabled_path(self) -> Path:
@@ -211,21 +240,28 @@ class UserSkillStore:
             if meta.get("removed"):
                 continue
             out.append(
-                {
-                    "slug": entry.name,
-                    "name": str(meta.get("name") or entry.name),
-                    "description": str(meta.get("description") or ""),
-                    "enabled": entry.name not in disabled,
-                    "kind": "workspace",
-                    "source": self.get_source(entry.name),
-                }
+                apply_skill_presentation(
+                    {
+                        "slug": entry.name,
+                        "name": str(meta.get("name") or entry.name),
+                        "description": str(meta.get("description") or ""),
+                        "enabled": entry.name not in disabled,
+                        "kind": "workspace",
+                        "source": self.get_source(entry.name),
+                    },
+                    meta,
+                )
             )
         return out
 
     # --- single skill -----------------------------------------------------
 
     def skill_exists(self, slug: str) -> bool:
-        return (self.skill_root(slug) / MANIFEST_FILENAME).is_file()
+        try:
+            safe = validate_skill_slug(slug)
+        except SkillPackageError:
+            return False
+        return (self.skill_root(safe) / MANIFEST_FILENAME).is_file()
 
     def read_manifest(self, slug: str) -> tuple[dict[str, Any], str]:
         raw = (self.skill_root(slug) / MANIFEST_FILENAME).read_text(
@@ -259,6 +295,12 @@ class UserSkillStore:
             target = skill_root / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
+
+    def write_manifest(self, slug: str, content: str) -> None:
+        """Overwrite only SKILL.md, preserving sibling files and directories."""
+        root = self.skill_root(slug)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / MANIFEST_FILENAME).write_text(content, encoding="utf-8")
 
     def delete_skill(self, slug: str) -> None:
         root = self.skill_root(slug)

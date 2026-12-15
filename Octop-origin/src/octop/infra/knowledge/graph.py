@@ -71,7 +71,7 @@ def open_knowledge_graph(services: Any, kb_id: str) -> KnowledgeGraphStore:
     """SQLite sidecar graph, or PostgreSQL tables on a PostgreSQL control plane."""
     database = postgres_database(services)
     if database is None:
-        return SqliteKnowledgeGraphStore(kb_id)
+        return SqliteKnowledgeGraphStore(kb_id, paths=getattr(services, "paths", None))
     return PgKnowledgeGraphStore(kb_id, database)
 
 

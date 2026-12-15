@@ -1291,3 +1291,24 @@ async def test_delete_graph_requires_write_access(monkeypatch: pytest.MonkeyPatc
         )
 
     assert raised.value.code == ErrorCode.KNOWLEDGE_FORBIDDEN
+
+
+def test_map_knowledge_error_covers_invalid_paths_and_extensions() -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.errors import ErrorCode
+
+    invalid = knowledge_bases._map_knowledge_error(
+        ValueError("invalid knowledge document path"), locale="en"
+    )
+    assert invalid.code == ErrorCode.KNOWLEDGE_NAME_INVALID
+    assert invalid.status == 400
+
+    folder = knowledge_bases._map_knowledge_error(
+        ValueError("invalid knowledge folder path"), locale="en"
+    )
+    assert folder.code == ErrorCode.KNOWLEDGE_NAME_INVALID
+
+    extension = knowledge_bases._map_knowledge_error(
+        ValueError("unsupported knowledge document extension: .exe"), locale="en"
+    )
+    assert extension.code == ErrorCode.KNOWLEDGE_UNSUPPORTED_TYPE

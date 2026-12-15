@@ -227,3 +227,43 @@ def test_disable_role_group_hides_share_without_widening(repos: RepoBundle) -> N
     with pytest.raises(OctopError) as excinfo:
         resolve_department_group(repos, role_id="jwc")
     assert excinfo.value.code is ErrorCode.FORBIDDEN
+
+
+def test_role_change_migrates_exclusive_department_grants(repos: RepoBundle) -> None:
+    _role(repos, "jwc", "教务处")
+    _role(repos, "fin", "财务处")
+    owner_id = _user(repos, "ada", "jwc")
+    sync_user_membership(repos, user_id=owner_id, role_id="jwc")
+    old_group = resolve_department_group(repos, role_id="jwc")
+    new_group = _synced_group_for_role(repos, role_id="fin")
+    assert new_group is not None
+
+    access = GroupAccess(repos)
+    dept_kb = repos.knowledge_repo.create_base(owner_user_id=owner_id, name="Dept KB")
+    access.set_visibility(
+        RESOURCE_KNOWLEDGE_BASE, dept_kb.id, "groups", [old_group.user_group_id]
+    )
+    manual = repos.user_group_repo.create(name="项目组", description=None)
+    custom_kb = repos.knowledge_repo.create_base(owner_user_id=owner_id, name="Custom KB")
+    access.set_visibility(
+        RESOURCE_KNOWLEDGE_BASE,
+        custom_kb.id,
+        "groups",
+        [old_group.user_group_id, manual.user_group_id],
+    )
+    other_kb = repos.knowledge_repo.create_base(owner_user_id=_user(repos, "bob", "jwc"), name="Other")
+    access.set_visibility(
+        RESOURCE_KNOWLEDGE_BASE, other_kb.id, "groups", [old_group.user_group_id]
+    )
+
+    sync_user_membership(repos, user_id=owner_id, role_id="fin")
+
+    assert repos.resource_group_grant_repo.group_ids(
+        RESOURCE_KNOWLEDGE_BASE, dept_kb.id
+    ) == {new_group.user_group_id}
+    assert repos.resource_group_grant_repo.group_ids(
+        RESOURCE_KNOWLEDGE_BASE, custom_kb.id
+    ) == {old_group.user_group_id, manual.user_group_id}
+    assert repos.resource_group_grant_repo.group_ids(
+        RESOURCE_KNOWLEDGE_BASE, other_kb.id
+    ) == {old_group.user_group_id}

@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from tests.support.auth import TEST_PASSWORD, auth_header
+from tests.support.auth import TEST_PASSWORD, auth_header, resolve_user_id
 
 
 def _enable_kb_feature(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -191,3 +191,103 @@ async def test_knowledge_base_payload_exposes_access_flags(
     assert seen["is_owner"] is False
     assert seen["can_edit"] is False
     assert seen["can_delete"] is False
+
+
+@pytest.mark.anyio
+async def test_disabled_group_revokes_direct_knowledge_access(
+    env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable_kb_feature(monkeypatch)
+    client, _server, admin_auth = env
+    role = await _make_role(client, admin_auth, "kb_disabled_group")
+    mgr = await _make_user(client, admin_auth, username="kb_dis_mgr", role=role)
+    owner = await _make_user(client, mgr, username="kb_dis_owner", role=role)
+    peer = await _make_user(client, mgr, username="kb_dis_peer", role=role)
+    peer_id = await resolve_user_id(client, admin_auth, "kb_dis_peer")
+
+    group = await client.post(
+        "/api/user-groups",
+        headers=admin_auth,
+        json={"name": "KB Disabled Group"},
+    )
+    assert group.status_code == 201, group.text
+    group_id = group.json()["user_group_id"]
+    put_members = await client.put(
+        f"/api/user-groups/{group_id}/members",
+        headers=admin_auth,
+        json={"user_ids": [peer_id]},
+    )
+    assert put_members.status_code == 200, put_members.text
+
+    created = await client.post(
+        "/api/knowledge-bases",
+        headers=owner,
+        json={"name": "gated", "visibility": "groups", "group_ids": [group_id]},
+    )
+    assert created.status_code == 201, created.text
+    kb_id = created.json()["id"]
+    assert (await client.get(f"/api/knowledge-bases/{kb_id}", headers=peer)).status_code == 200
+
+    disabled = await client.patch(
+        f"/api/user-groups/{group_id}",
+        headers=admin_auth,
+        json={"enabled": False},
+    )
+    assert disabled.status_code == 200, disabled.text
+
+    listed_ids = {
+        row["id"] for row in (await client.get("/api/knowledge-bases", headers=peer)).json()
+    }
+    assert kb_id not in listed_ids, "disabled group should hide the base from the list"
+    assert (await client.get(f"/api/knowledge-bases/{kb_id}", headers=peer)).status_code == 403
+    assert (
+        await client.get(f"/api/knowledge-bases/{kb_id}/documents", headers=peer)
+    ).status_code == 403
+
+
+@pytest.mark.anyio
+async def test_non_owner_cannot_change_knowledge_sharing(
+    env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable_kb_feature(monkeypatch)
+    client, _server, admin_auth = env
+    role = await _make_role(client, admin_auth, "kb_share_guard")
+    mgr = await _make_user(client, admin_auth, username="kb_guard_mgr", role=role)
+    owner = await _make_user(client, mgr, username="kb_guard_owner", role=role)
+
+    dept_kb = await _make_kb(client, owner, "guard_dept", "department")
+    all_kb = await _make_kb(client, owner, "guard_all", "all")
+
+    # Department admin may edit content/settings and re-submit the same
+    # visibility from the edit drawer.
+    same = await client.patch(
+        f"/api/knowledge-bases/{dept_kb}",
+        headers=mgr,
+        json={"name": "guard_dept_renamed", "visibility": "department"},
+    )
+    assert same.status_code == 200, same.text
+
+    for payload in (
+        {"visibility": "all"},
+        {"visibility": "owner"},
+        {"shared": False},
+    ):
+        denied = await client.patch(
+            f"/api/knowledge-bases/{dept_kb}", headers=mgr, json=payload
+        )
+        assert denied.status_code == 403, (payload, denied.text)
+        assert denied.json()["error"]["code"] == "FORBIDDEN"
+
+    # A system admin may edit an all-visible base without flipping its sharing.
+    same_admin = await client.patch(
+        f"/api/knowledge-bases/{all_kb}",
+        headers=admin_auth,
+        json={"name": "guard_all_admin", "visibility": "all", "group_ids": []},
+    )
+    assert same_admin.status_code == 200, same_admin.text
+    denied_admin = await client.patch(
+        f"/api/knowledge-bases/{all_kb}",
+        headers=admin_auth,
+        json={"visibility": "owner"},
+    )
+    assert denied_admin.status_code == 403, denied_admin.text

@@ -712,9 +712,25 @@ async def patch_user(
         if "role_name" not in body.model_fields_set:
             server.services.user_repo.set_role_name(user_id, template_name)
         if body.permissions is None:
+            if role_id == Role.ADMIN:
+                new_permissions: list[str] = []
+            else:
+                business = [
+                    key
+                    for key in template_perms
+                    if key not in USER_MANAGEMENT_PERMISSIONS
+                ]
+                kept_management = [
+                    key
+                    for key in (row.permissions or [])
+                    if key in USER_MANAGEMENT_PERMISSIONS
+                ]
+                new_permissions = list(
+                    dict.fromkeys([*business, *kept_management])
+                )
             await server.user_manager.set_permissions(
                 row.username,
-                [] if role_id == Role.ADMIN else template_perms,
+                new_permissions,
             )
         # Always replace policies from the new template; body fields overlay below.
         await server.user_manager.set_resource_policy(

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
+from tests.support.auth import create_user, resolve_user_id
+
 _LEAD = "/experts/avatars/team-lead.svg"
 _CIRCLE = "/experts/avatars/team-circle.svg"
 
@@ -92,3 +95,48 @@ async def test_team_workspace_dir_on_host_root(env):
     assert patched.status_code == 200, patched.text
     again = (await c.get(f"/api/agents/{team_id}", headers=auth)).json()
     assert again["config"]["workspace_dir"] == str(picked)
+
+
+async def test_team_member_must_see_group_restricted_shared_expert(env) -> None:
+    """Shared experts narrowed to a user group cannot be pulled into a team
+    by an outsider who merely knows the agent id."""
+    c, srv, admin_auth = env
+    owner_auth = await create_user(c, admin_auth, username="team_vis_owner")
+    outsider_auth = await create_user(c, admin_auth, username="team_vis_outsider")
+    outsider_id = await resolve_user_id(c, admin_auth, "team_vis_outsider")
+
+    restricted = await _expert(c, owner_auth, "restricted-shared")
+    published = await c.post(
+        f"/api/agents/{restricted}/publish-expert",
+        headers=owner_auth,
+        json={"name": "restricted-shared"},
+    )
+    assert published.status_code == 201, published.text
+    group = srv.services.repos.user_group_repo.create(
+        name="team-visibility-group", description=None
+    )
+    GroupAccess(srv.services.repos).set_visibility(
+        RESOURCE_EXPERT,
+        restricted,
+        "groups",
+        [group.user_group_id],
+    )
+
+    own_member = await _expert(c, outsider_auth, "outsider-own")
+    denied = await c.post(
+        "/api/teams",
+        headers=outsider_auth,
+        json={"name": "outsider-team", "member_ids": [restricted, own_member]},
+    )
+    assert denied.status_code in (400, 403), denied.text
+    assert denied.json()["error"]["code"] == "TEAM_MEMBER_INVALID"
+
+    # Once admitted to the granting group, the shared expert is usable again.
+    srv.services.repos.user_group_member_repo.add(group.user_group_id, outsider_id)
+    allowed = await c.post(
+        "/api/teams",
+        headers=outsider_auth,
+        json={"name": "outsider-team", "member_ids": [restricted, own_member]},
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert set(allowed.json()["member_ids"]) == {restricted, own_member}

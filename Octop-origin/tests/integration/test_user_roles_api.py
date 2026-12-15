@@ -581,3 +581,64 @@ async def test_allowed_backend_types_limit_expert_create(env):
     )
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["allowed_backend_types"] is None
+
+
+async def test_user_group_list_marks_role_synced_departments(env):
+    """Admin groups page can hide department groups (role-synced) while the
+    shared catalog still carries them for visibility pickers."""
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={"user_role_name": "同步测试部", "permissions": []},
+    )
+    assert created.status_code == 201, created.text
+    role_id = created.json()["user_role_id"]
+    manual = await c.post(
+        "/api/user-groups",
+        headers=auth,
+        json={"name": "手工分组"},
+    )
+    assert manual.status_code == 201, manual.text
+
+    rows = (await c.get("/api/user-groups", headers=auth)).json()
+    by_id = {row["user_group_id"]: row for row in rows}
+    assert by_id[manual.json()["user_group_id"]]["sync_role_id"] is None
+    synced = next(row for row in rows if row.get("sync_role_id") == role_id)
+    assert synced["name"] == "同步测试部"
+    assert any(row.get("sync_role_id") == "admin" for row in rows)
+
+
+async def test_user_group_catalog_hides_details_from_non_managers(env):
+    from tests.support.auth import create_user
+
+    c, _srv, auth = env
+    member = await create_user(c, auth, username="groups-catalog-member")
+    admin_rows = (await c.get("/api/user-groups", headers=auth)).json()
+    member_rows = (await c.get("/api/user-groups", headers=member)).json()
+    assert admin_rows
+    assert all("access" in row for row in admin_rows)
+    assert member_rows
+    for row in member_rows:
+        assert "access" not in row
+        assert row["member_ids"] == []
+
+
+async def test_synced_group_members_cannot_be_replaced(env):
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={"user_role_name": "同步成员测试部", "permissions": []},
+    )
+    assert created.status_code == 201, created.text
+    role_id = created.json()["user_role_id"]
+    rows = (await c.get("/api/user-groups", headers=auth)).json()
+    synced = next(row for row in rows if row.get("sync_role_id") == role_id)
+    denied = await c.put(
+        f"/api/user-groups/{synced['user_group_id']}/members",
+        headers=auth,
+        json={"user_ids": []},
+    )
+    assert denied.status_code == 400, denied.text
+    assert denied.json()["error"]["code"] == "FORBIDDEN"

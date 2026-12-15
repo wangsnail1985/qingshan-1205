@@ -544,3 +544,49 @@ def test_manual_documents_stay_owner_maintained_in_user_scope() -> None:
     assert effective_manual_document_policy(scope="user", policy="auto") == "user"
     assert effective_manual_document_policy(scope="agent", policy="agent") == "agent"
     assert effective_manual_document_policy(scope="agent", policy="auto") == "auto"
+
+
+def test_turn_memory_user_requires_positive_numeric_ids() -> None:
+    for bad in ("abc", "../7", "7.0", "-1", "0", " ", None):
+        assert turn_memory_user({"user": bad}) is None
+    assert turn_memory_user({"user": " 7 "}) == "7"
+    assert turn_memory_user({"user": "7", "memory_user": "9"}) == "9"
+
+
+def test_manual_docs_resolver_follows_memory_user() -> None:
+    runtime = _user_runtime(tmp_path := __import__("pathlib").Path(__import__("tempfile").mkdtemp()))
+    try:
+        _write_dossier(tmp_path, "7", "USER.md", "seven profile")
+        _write_dossier(tmp_path, "9", "USER.md", "nine profile")
+        middleware = runtime.build_middleware()
+        assert middleware is not None
+        assert middleware._manual_docs_resolver(
+            {"user": "7", "memory_user": "9"}
+        ) == {"USER.md": "nine profile"}
+        # The session owner's dossier must not be served when memory is closed.
+        _write_dossier(tmp_path, "owner", "USER.md", "owner profile")
+        assert middleware._manual_docs_resolver(
+            {"user": "owner", "memory_user": None}
+        ) == {}
+    finally:
+        runtime.close()
+
+
+def test_memory_disabled_in_user_scope_mounts_no_structured_memory(tmp_path: Path) -> None:
+    config = HarnessAgentConfig(
+        name="expert",
+        workspace_dir=tmp_path,
+        memory_scope="user",
+        memory_user_store_dir=str(tmp_path / "users"),
+        memory_enabled=False,
+        memory_aux_model_enabled=False,
+        session_log_enabled=False,
+    )
+    runtime = MemoryRuntime(config=config, workspace_path=tmp_path, model_factory=None)  # type: ignore[arg-type]
+    try:
+        assert runtime.build_tools() == []
+        assert runtime.service_for_user("7") is None
+        assert runtime.build_middleware() is None
+        assert not (tmp_path / "users").exists()
+    finally:
+        runtime.close()

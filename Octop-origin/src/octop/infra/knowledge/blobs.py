@@ -26,14 +26,20 @@ from octop.infra.knowledge.plane import postgres_database
 class KnowledgeBlobs:
     """Read and write one document's original bytes."""
 
-    def __init__(self, database: DatabaseConfig | None) -> None:
+    def __init__(
+        self,
+        database: DatabaseConfig | None,
+        *,
+        paths: Any | None = None,
+    ) -> None:
+        self._paths = paths
         self._backend: PostgresBackend | None = None
         if database is not None and database.is_postgresql:
             self._backend = open_postgres_files(database, schema="public", table=KNOWLEDGE_FILES)
 
     @classmethod
     def from_services(cls, services: Any) -> KnowledgeBlobs:
-        return cls(postgres_database(services))
+        return cls(postgres_database(services), paths=getattr(services, "paths", None))
 
     def _key(self, kb_id: str, doc_id: str, filename: str) -> str:
         suffix = Path(filename).suffix.lower()
@@ -53,7 +59,7 @@ class KnowledgeBlobs:
         return content if isinstance(content, bytes) else None
 
     def write(self, kb_id: str, doc_id: str, filename: str, content: bytes) -> Path:
-        path = write_document(kb_id, doc_id, filename, content)
+        path = write_document(kb_id, doc_id, filename, content, paths=self._paths)
         backend = self._backend
         if backend is not None:
             results = backend.upload_files([(self._key(kb_id, doc_id, filename), content)])
@@ -64,7 +70,7 @@ class KnowledgeBlobs:
 
     def ensure_local(self, kb_id: str, doc_id: str, filename: str) -> Path:
         """Return a local path whose bytes match the source of truth."""
-        path = document_path(kb_id, doc_id, filename)
+        path = document_path(kb_id, doc_id, filename, paths=self._paths)
         if self._backend is None:
             return path
         payload = self._read_remote(kb_id, doc_id, filename)
@@ -76,7 +82,7 @@ class KnowledgeBlobs:
 
     def exists(self, kb_id: str, doc_id: str, filename: str) -> bool:
         if self._backend is None:
-            return document_path(kb_id, doc_id, filename).is_file()
+            return document_path(kb_id, doc_id, filename, paths=self._paths).is_file()
         return self._read_remote(kb_id, doc_id, filename) is not None
 
     def read_bytes(self, kb_id: str, doc_id: str, filename: str) -> bytes:
@@ -85,10 +91,10 @@ class KnowledgeBlobs:
             if payload is None:
                 raise FileNotFoundError("knowledge document original file not found")
             return payload
-        return document_path(kb_id, doc_id, filename).read_bytes()
+        return document_path(kb_id, doc_id, filename, paths=self._paths).read_bytes()
 
     def delete(self, kb_id: str, doc_id: str, filename: str) -> None:
-        delete_document_file(kb_id, doc_id, filename)
+        delete_document_file(kb_id, doc_id, filename, paths=self._paths)
         backend = self._backend
         if backend is not None:
             backend.delete_object(self._key(kb_id, doc_id, filename))
@@ -97,4 +103,4 @@ class KnowledgeBlobs:
         backend = self._backend
         if backend is not None:
             backend.delete_prefix(f"/{kb_id}")
-        delete_knowledge_base_files(kb_id)
+        delete_knowledge_base_files(kb_id, paths=self._paths)

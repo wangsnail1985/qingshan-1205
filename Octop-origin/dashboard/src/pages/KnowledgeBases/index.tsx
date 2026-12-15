@@ -3509,6 +3509,15 @@ export default function KnowledgeBasesPage() {
                 <ResourceVisibilityFields
                   allowOwner
                   allowDepartment
+                  disabled={Boolean(
+                    editingBaseId &&
+                      !isKnowledgeOwner(
+                        bases.find((base) => base.id === editingBaseId) ?? {
+                          owner_user_id: -1,
+                        },
+                        user,
+                      ),
+                  )}
                   visibility={baseVisibility}
                   groupIds={baseGroupIds}
                   onChange={(next) => {

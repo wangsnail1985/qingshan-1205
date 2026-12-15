@@ -105,6 +105,14 @@ async def test_peer_cannot_mutate_shared_agent_workspace_or_skills(env) -> None:
     )
     assert response.status_code == 403
 
+    response = await client.put(
+        f"/api/agents/{agent_id}/workspace/doc",
+        headers=peer_auth,
+        params={"path": "/report.docx"},
+        json={"content": "# peer mutation\n"},
+    )
+    assert response.status_code == 403
+
     response = await client.post(
         f"/api/agents/{agent_id}/skills/example/disable",
         headers=peer_auth,

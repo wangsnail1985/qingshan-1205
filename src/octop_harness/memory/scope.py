@@ -28,13 +28,10 @@ def normalize_memory_user(raw: Any) -> str | None:
     shared ``user_0`` store, so non-positive integers count as missing.
     """
     text = str(raw).strip() if raw is not None else ""
-    if not text:
+    if not text or not text.isascii() or not text.isdigit():
         return None
-    try:
-        if int(text) <= 0:
-            return None
-    except ValueError:
-        pass
+    if int(text) <= 0:
+        return None
     return text
 
 

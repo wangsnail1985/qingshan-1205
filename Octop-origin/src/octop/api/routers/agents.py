@@ -16,10 +16,13 @@ from octop.api.common.agent import (
     drop_audience_fields,
 )
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
-from octop.api.common.validators import assert_user_backend_root_dirs
+from octop.api.common.validators import (
+    assert_user_backend_root_dirs,
+    validate_user_skill_slugs,
+)
 from octop.api.common.visibility import resolve_department_visibility
 from octop.api.common.workspace import require_agent_workspace
-from octop.api.deps import current_user, get_server
+from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.experts.avatar import (
     agent_avatar_api_path,
     delete_workspace_avatar,
@@ -187,6 +190,53 @@ def _same_user_id(left: Any, right: Any) -> bool:
         return False
 
 
+def _display_backend_spec(spec: Any) -> Any:
+    """Strip host paths and credentials from a backend spec for read-only lists."""
+    if not isinstance(spec, dict):
+        return None
+    out: dict[str, Any] = {}
+    for key in ("type", "name", "kind"):
+        value = spec.get(key)
+        if isinstance(value, str) and value:
+            out[key] = value
+    nested = spec.get("default")
+    if isinstance(nested, dict):
+        safe_nested = _display_backend_spec(nested)
+        if safe_nested:
+            out["default"] = safe_nested
+    routes = spec.get("routes")
+    if isinstance(routes, list):
+        safe_routes: list[Any] = []
+        for item in routes:
+            if not isinstance(item, dict):
+                continue
+            safe = _display_backend_spec(item)
+            if safe:
+                safe_routes.append(safe)
+        if safe_routes:
+            out["routes"] = safe_routes
+    return out or None
+
+
+def _redact_agent_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Field projection for cross-user ``scope=all`` lists (non-admin)."""
+    out = dict(payload)
+    out["system_prompt"] = None
+    cfg = out.get("config")
+    safe_cfg: dict[str, Any] = {}
+    if isinstance(cfg, dict):
+        backend = _display_backend_spec(cfg.get("backend"))
+        if backend:
+            safe_cfg["backend"] = backend
+        if isinstance(cfg.get("managed_runner"), str):
+            safe_cfg["managed_runner"] = cfg["managed_runner"]
+    out["config"] = safe_cfg
+    out["skill_package_ids"] = []
+    out["knowledge_base_ids"] = []
+    out["mcp_servers"] = []
+    return out
+
+
 def _row_dict(
     row: Any,
     *,
@@ -294,22 +344,37 @@ async def list_agents(
     registry = server.app_runtime.agent_registry
     if scope == "all":
         rows = registry.list_rows()
-        user_ids = {r.user_id for r in rows if r.user_id is not None}
         username_by_id: dict[int, str] = {}
-        for uid in user_ids:
+        for uid in {r.user_id for r in rows if r.user_id is not None}:
             owner = server.services.user_repo.get(uid)
             if owner is not None:
                 username_by_id[uid] = owner.username
-        payloads = [
-            _row_dict(
+        if not user.is_admin:
+            # Department managers only see experts owned by their own department
+            # (same role), matching ``GET /api/users`` scoping.
+            actor_role = str(getattr(user, "role", "") or "")
+            owner_role: dict[int, str] = {}
+
+            def _same_department(row: Any) -> bool:
+                uid = row.user_id
+                if uid is None:
+                    return False
+                if uid not in owner_role:
+                    owner = server.services.user_repo.get(uid)
+                    owner_role[uid] = str(getattr(owner, "role", "") or "") if owner else ""
+                return owner_role[uid] == actor_role
+
+            rows = [r for r in rows if _same_department(r)]
+        payloads = []
+        for r in rows:
+            payload = _row_dict(
                 r,
                 viewer_user_id=user.id,
                 owner_username=username_by_id.get(r.user_id) if r.user_id is not None else None,
                 bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
                 server=server,
             )
-            for r in rows
-        ]
+            payloads.append(payload if user.is_admin else _redact_agent_payload(payload))
         return _attach_viewer_stats(server, user.id, payloads)
 
     owned = registry.list_agents(user.id)
@@ -346,7 +411,7 @@ async def list_agents(
 @router.post("", status_code=201, summary="Create agent")
 async def create_agent(
     body: AgentCreateBody,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Create a new agent from a template or custom config for the current user."""
@@ -361,6 +426,13 @@ async def create_agent(
             body.config.get("backend"),
             policy_repo=server.services.user_policy_repo,
         )
+        if "user_skill_slugs" in body.config:
+            body.config = {
+                **body.config,
+                "user_skill_slugs": validate_user_skill_slugs(
+                    body.config.get("user_skill_slugs")
+                ),
+            }
     knowledge_ids = (
         server.app_runtime.agent_registry.validate_knowledge_base_ids(
             user.id, body.knowledge_base_ids
@@ -373,6 +445,15 @@ async def create_agent(
         if body.mcp_servers is not None
         else None
     )
+    skill_package_ids = (
+        server.app_runtime.agent_registry.validate_skill_package_ids(body.skill_package_ids)
+        if body.skill_package_ids is not None
+        else None
+    )
+    if skill_package_ids:
+        server.app_runtime.agent_registry.assert_backend_supports_skill_packages(
+            body.config.get("backend") if isinstance(body.config, dict) else None
+        )
     spec = AgentCreateSpec(
         name=body.name,
         user_id=user.id,
@@ -388,7 +469,7 @@ async def create_agent(
         color=body.color,
         icon_name=body.icon_name,
         icon_url=body.icon_url,
-        skill_package_ids=body.skill_package_ids,
+        skill_package_ids=skill_package_ids,
         welcome_message=body.welcome_message,
         knowledge_base_ids=knowledge_ids,
         mcp_servers=mcp_servers,
@@ -465,7 +546,7 @@ _assert_agent_owner = assert_agent_owner
 async def patch_agent(
     agent_id: str,
     body: AgentPatchBody,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Partially update agent fields. Owner or admin only."""
@@ -482,6 +563,13 @@ async def patch_agent(
             body.config.get("backend"),
             policy_repo=server.services.user_policy_repo,
         )
+        if "user_skill_slugs" in body.config:
+            body.config = {
+                **body.config,
+                "user_skill_slugs": validate_user_skill_slugs(
+                    body.config.get("user_skill_slugs")
+                ),
+            }
     updates = {
         key: value
         for key, value in body.model_dump(exclude_unset=True).items()
@@ -548,7 +636,7 @@ async def patch_agent(
 @router.delete("/{agent_id}", status_code=204, summary="Delete agent")
 async def delete_agent(
     agent_id: str,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> None:
     """Permanently remove an agent and its runtime. Owner or admin."""
@@ -564,7 +652,7 @@ async def delete_agent(
 async def upload_agent_avatar(
     agent_id: str,
     file: UploadFile = File(...),  # noqa: B008
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> dict[str, str]:
     """Store an uploaded image in the agent workspace and set ``icon_url``."""
@@ -606,7 +694,7 @@ async def get_agent_avatar(
 @router.delete("/{agent_id}/avatar", status_code=204, summary="Delete expert avatar")
 async def delete_agent_avatar(
     agent_id: str,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> Response:
     """Remove the workspace avatar file and clear ``icon_url``."""
@@ -620,7 +708,7 @@ async def delete_agent_avatar(
 @router.post("/{agent_id}/start", status_code=204, summary="Start agent")
 async def start_agent(
     agent_id: str,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> None:
     """Load a stopped agent into the harness runtime."""
@@ -635,7 +723,7 @@ async def start_agent(
 @router.post("/{agent_id}/stop", status_code=204, summary="Stop agent")
 async def stop_agent(
     agent_id: str,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> None:
     """Unload agent from harness runtime; persists ``last_state=stopped``."""
@@ -650,7 +738,7 @@ async def stop_agent(
 @router.post("/{agent_id}/reload", status_code=204, summary="Reload agent")
 async def reload_agent(
     agent_id: str,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("experts")),
     server: Any = Depends(get_server),
 ) -> None:
     """Hot-reload agent config, skills, and MCP connectors without restarting the server."""

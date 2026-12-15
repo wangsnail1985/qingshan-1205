@@ -509,7 +509,7 @@ export const AgentCard = memo(function AgentCard({
                 </Tooltip>
               </Popconfirm>
 
-              {onPublishedChange && (
+              {onPublishedChange && agent.is_owner !== false && (
                 <PublishTemplateButton
                   agent={agent}
                   published={publishedExpert}

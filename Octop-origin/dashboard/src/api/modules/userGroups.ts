@@ -28,9 +28,17 @@ export interface UserGroup {
   avatar_url?: string | null;
   member_count: number;
   member_ids?: number[];
+  /** Set for groups projected from a role (department); null for manual groups. */
+  sync_role_id?: string | null;
   access?: GroupAccessSummary;
   created_at: number;
   updated_at: number;
+}
+
+/** The admin user-groups list shows manual groups only; role-synced departments
+ * live under 部门管理 and stay available to resource visibility pickers. */
+export function manualUserGroups(groups: UserGroup[]): UserGroup[] {
+  return groups.filter((group) => !group.sync_role_id);
 }
 
 export interface UserGroupWrite {

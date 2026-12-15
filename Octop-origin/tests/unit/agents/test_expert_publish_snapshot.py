@@ -142,6 +142,56 @@ async def test_export_snapshot_writes_manifest_and_seed_files(tmp_path: Path) ->
 
 
 @pytest.mark.asyncio
+async def test_export_snapshot_excludes_user_docs_and_keeps_reference_docs(tmp_path: Path) -> None:
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    source = _workspace(source_dir)
+    await source.aupload_many(
+        [
+            ("SOUL.md", b"# Soul"),
+            ("RUNBOOK-common-issues.md", b"# Runbook"),
+            ("USER.md", b"# Owner profile"),
+            ("MEMORY.md", b"# Strong memory"),
+            ("BOOTSTRAP.md", b"# Bootstrap"),
+            ("kb/01-sop.md", b"# SOP"),
+            ("kb/assets/diagram.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 8),
+            ("references/extra.json", b"{}"),
+        ]
+    )
+
+    destination = tmp_path / "published"
+    exported = await export_agent_workspace_to_dir(
+        workspace=source,
+        dest=destination,
+        metadata=PublishedExpertSnapshotMeta(
+            name="Reference Expert",
+            description="desc",
+            icon_name=None,
+            color=None,
+            label_zh="专家",
+            label_en="Expert",
+            welcome_message_zh="",
+            welcome_message_en="",
+        ),
+        manifest_id="reference-expert",
+    )
+
+    assert set(exported) == {
+        MANIFEST_FILENAME,
+        "SOUL.md",
+        "RUNBOOK-common-issues.md",
+        "kb/01-sop.md",
+        "kb/assets/diagram.png",
+    }
+    assert not (destination / "USER.md").exists()
+    assert not (destination / "MEMORY.md").exists()
+    assert not (destination / "BOOTSTRAP.md").exists()
+    assert not (destination / "references").exists()
+    manifest = json.loads((destination / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest["prompt_files"] == ["RUNBOOK-common-issues.md", "SOUL.md"]
+
+
+@pytest.mark.asyncio
 async def test_export_snapshot_rejects_invalid_manifest(tmp_path: Path) -> None:
     source_dir = tmp_path / "source"
     source_dir.mkdir()

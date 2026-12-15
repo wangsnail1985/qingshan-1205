@@ -161,3 +161,23 @@ async def test_set_role_to_unknown_role_yields_empty_snapshot(
     await manager.set_role("ada", "no-such-role")
 
     assert repos.user_repo.get(user_id).permissions == []
+
+
+async def test_set_role_preserves_existing_management_permissions(
+    repos: RepoBundle,
+) -> None:
+    _role(repos, "jwc", ["experts", "users"])
+    _role(repos, "design", ["tools", "users", "user_groups"])
+    user_id = repos.user_repo.create(username="ada", role="jwc")
+    repos.user_repo.set_permissions(user_id, ["experts", "users"])
+    manager = UserManager(_services(repos))
+    await manager.boot()
+
+    await manager.set_role("ada", "design")
+
+    row = repos.user_repo.get(user_id)
+    # Business permissions follow the new template; management permissions are
+    # explicit grants and neither gained nor lost by a role transfer.
+    assert row.permissions == ["tools", "users"]
+    cached = manager.get_by_id(user_id)
+    assert cached is not None and cached.permissions == ["tools", "users"]

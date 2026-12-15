@@ -138,19 +138,13 @@ export interface MemoryPanelProps {
  */
 export const ACCOUNT_MEMORY_AGENT_ID = "current-user";
 
-let scopeRequest: Promise<MemoryScope> | null = null;
-function requestMemoryScope(): Promise<MemoryScope> {
-  if (!scopeRequest) {
-    scopeRequest = memoryDashboardApi
-      .getScope()
-      .then((res): MemoryScope => (res.scope === "user" ? "user" : "agent"))
-      .catch(() => {
-        // A failed lookup must not pin the scope for the rest of the session.
-        scopeRequest = null;
-        return "agent";
-      });
+async function requestMemoryScope(): Promise<MemoryScope> {
+  try {
+    const res = await memoryDashboardApi.getScope();
+    return res.scope === "user" ? "user" : "agent";
+  } catch {
+    return "agent";
   }
-  return scopeRequest;
 }
 
 /** Memory tabs. Managed experts use the same pages; memory stays off until enabled. */

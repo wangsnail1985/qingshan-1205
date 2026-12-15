@@ -124,6 +124,8 @@ class KnowledgeService:
         assert_knowledge_usable(
             self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
         )
+        if not (name or "").strip():
+            raise ValueError("invalid knowledge base name")
         if max_documents < 0 or max_documents > MAX_KB_MAX_DOCUMENTS:
             raise ValueError(f"max_documents must be between 0 and {MAX_KB_MAX_DOCUMENTS}")
         mode = self._validated_retrieval_mode(retrieval_mode)
@@ -184,6 +186,8 @@ class KnowledgeService:
         is_admin: bool = False,
     ) -> KnowledgeBaseRow:
         self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        if name is not None and not name.strip():
+            raise ValueError("invalid knowledge base name")
         if max_documents is not None and (
             max_documents < 0 or max_documents > MAX_KB_MAX_DOCUMENTS
         ):
@@ -410,9 +414,19 @@ class KnowledgeService:
         row = repos.user_repo.get(int(actor_user_id))
         permissions = list(getattr(row, "permissions", []) or []) if row is not None else []
         department_groups = self._department_group_ids(actor_user_id)
-        member_groups = frozenset(
-            repos.user_group_member_repo.group_ids_for_user(int(actor_user_id))
-        )
+        member_repo = repos.user_group_member_repo
+        if hasattr(member_repo, "enabled_group_ids_for_user"):
+            raw_member_groups = member_repo.enabled_group_ids_for_user(int(actor_user_id))
+        else:  # pragma: no cover - compatibility with minimal test doubles
+            enabled = {
+                g.user_group_id for g in repos.user_group_repo.list_all() if g.enabled
+            }
+            raw_member_groups = {
+                group_id
+                for group_id in member_repo.group_ids_for_user(int(actor_user_id))
+                if group_id in enabled
+            }
+        member_groups = frozenset(raw_member_groups)
         return KnowledgeActor.build(
             user_id=int(actor_user_id),
             is_admin=is_admin,
@@ -498,8 +512,11 @@ class KnowledgeService:
         name = path_basename(rel)
         if not name:
             raise ValueError("invalid knowledge document filename")
+        suffix = Path(name).suffix.lower()
+        if suffix not in _EXT_TO_CONTENT_TYPE:
+            raise ValueError(f"unsupported knowledge document content type: {suffix or name}")
         if (
-            Path(name).suffix.lower() in OCR_IMAGE_SUFFIXES
+            suffix in OCR_IMAGE_SUFFIXES
             and not load_ocr_config(self._services.settings_repo.get).enabled
         ):
             raise ValueError("knowledge OCR must be enabled for image documents")
@@ -571,9 +588,23 @@ class KnowledgeService:
         if document is None or document.kb_id != kb_id:
             raise LookupError("knowledge document not found")
         cleaned = (new_name or "").strip()
-        if not cleaned or "/" in cleaned or "\\" in cleaned:
+        if (
+            not cleaned
+            or "/" in cleaned
+            or "\\" in cleaned
+            or cleaned in {".", ".."}
+        ):
             raise ValueError("invalid knowledge document name")
+        if not document.is_dir:
+            old_suffix = Path(document.path).suffix.lower()
+            new_suffix = Path(cleaned).suffix.lower()
+            if new_suffix != old_suffix:
+                raise ValueError(
+                    "invalid knowledge document name: changing file extension is not supported"
+                )
         new_path = normalize_kb_path(f"{path_parent(document.path)}/{cleaned}")
+        if not new_path or path_basename(new_path) != cleaned:
+            raise ValueError("invalid knowledge document name")
         if new_path == document.path:
             return cast(KnowledgeDocumentRow, document)
         if self._repo.get_document_by_path(kb_id, new_path) is not None:
@@ -619,6 +650,13 @@ class KnowledgeService:
         blobs = self._blobs()
         source_index = open_knowledge_index(self._services, source.id)
         dest_index = open_knowledge_index(self._services, dest.id)
+        source_page = open_page_index(self._services, source.id)
+        dest_page = open_page_index(self._services, dest.id)
+        source_graph = open_knowledge_graph(self._services, source.id)
+        dest_graph = open_knowledge_graph(self._services, dest.id)
+        source_graph_existed = source_graph.exists()
+        dest_graph_existed = dest_graph.exists()
+        page_nodes = {row.id: source_page.doc_node_rows(row.id) for row in files}
         same_model = source.embedding_model == dest.embedding_model
         reindex: list[str] = []
         copied: list[KnowledgeDocumentRow] = []
@@ -628,6 +666,9 @@ class KnowledgeService:
                 if blobs.exists(source.id, row.id, row.filename):
                     content = blobs.read_bytes(source.id, row.id, row.filename)
                     blobs.write(dest.id, row.id, row.filename, content)
+                nodes = page_nodes.get(row.id) or []
+                if nodes:
+                    dest_page.replace_doc_nodes(row.id, nodes)
                 chunks = (
                     source_index.read_doc_chunks(row.id)
                     if same_model and row.status == "ready"
@@ -662,6 +703,15 @@ class KnowledgeService:
         if result is None:
             raise LookupError("knowledge document not found")
         self._discard_copies(source.id, files)
+        if source_graph_existed:
+            for row in files:
+                source_graph.delete_document(row.id)
+        if dest_graph_existed:
+            from octop.infra.knowledge.graph_store import STATUS_PENDING  # noqa: PLC0415
+
+            for row in files:
+                if row.status == "ready":
+                    dest_graph.mark_document(row.id, STATUS_PENDING)
         dimension = source.embedding_dim if same_model else 0
         if dimension and not dest.embedding_dim:
             self._repo.update_base(dest.id, embedding_dim=dimension)
@@ -670,10 +720,12 @@ class KnowledgeService:
     def _discard_copies(self, kb_id: str, rows: list[KnowledgeDocumentRow]) -> None:
         """Best-effort removal of originals and chunks a base no longer owns."""
         index = open_knowledge_index(self._services, kb_id)
+        page_index = open_page_index(self._services, kb_id)
         blobs = self._blobs()
         for row in rows:
             try:
                 index.delete_doc(row.id)
+                page_index.delete_doc(row.id)
                 blobs.delete(kb_id, row.id, row.filename)
             except Exception:
                 logger.warning(
@@ -686,6 +738,14 @@ class KnowledgeService:
             row.id
             for row in self._repo.list_subtree(document)
             if not row.is_dir and row.status == "pending"
+        ]
+
+    def ready_file_ids(self, document: KnowledgeDocumentRow) -> list[str]:
+        """Files of a document or folder whose indexed chunks are reusable."""
+        return [
+            row.id
+            for row in self._repo.list_subtree(document)
+            if not row.is_dir and row.status == "ready"
         ]
 
     def move_document(

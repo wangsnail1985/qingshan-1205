@@ -319,9 +319,19 @@ def _row_payload(
             if callable(checker):
                 has_original = checker(row)
             else:
-                has_original = document_path(row.kb_id, row.id, row.filename).is_file()
+                has_original = document_path(
+                    row.kb_id,
+                    row.id,
+                    row.filename,
+                    paths=getattr(server.services, "paths", None),
+                ).is_file()
         else:
-            has_original = document_path(row.kb_id, row.id, row.filename).is_file()
+            has_original = document_path(
+                row.kb_id,
+                row.id,
+                row.filename,
+                paths=getattr(getattr(server, "services", None), "paths", None),
+            ).is_file()
     payload["has_original"] = bool(has_original)
     return payload
 
@@ -454,7 +464,7 @@ def _map_knowledge_error(
         )
     if "at most" in text and "knowledge bases" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_BASE_LIMIT, locale)
-    if "unsupported knowledge document content type" in text:
+    if "unsupported knowledge document content type" in text or "unsupported knowledge document extension" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_UNSUPPORTED_TYPE, locale)
     if "knowledge rerank" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_RERANK_NOT_READY, locale)
@@ -462,7 +472,12 @@ def _map_knowledge_error(
         return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
     if "unique constraint" in text or "duplicate key" in text or "already exists" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_TAKEN, locale)
-    if "invalid knowledge document name" in text:
+    if (
+        "invalid knowledge document name" in text
+        or "invalid knowledge document path" in text
+        or "invalid knowledge folder path" in text
+        or "invalid knowledge base name" in text
+    ):
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_INVALID, locale)
     if "prerequisite" in text or "embedding model" in text or "embedding_model" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
@@ -929,12 +944,41 @@ async def update_base(
                 owner_user_id=(int(existing.owner_user_id) if existing is not None else user.id),
             )
         if visibility is not None and access is not None:
-            access.validate_visibility(visibility, group_ids)
+            group_ids = access.validate_visibility(visibility, group_ids)
         shared = body.shared
         if visibility == "owner":
             shared = False
         elif visibility in {"all", "groups"}:
             shared = True
+        if existing is not None and int(existing.owner_user_id) != int(user.id) and access is not None:
+            # Editing content/settings is allowed for a writable non-owner
+            # (department admin on a department base, admin on an all-visible
+            # base), but changing who can see the base is an owner decision.
+            current_state = access.visibility(
+                RESOURCE_KNOWLEDGE_BASE,
+                kb_id,
+                shared=bool(existing.shared),
+            )
+            if visibility is not None:
+                desired_state = {
+                    "visibility": visibility,
+                    "group_ids": [] if visibility != "groups" else sorted(group_ids or []),
+                }
+            else:
+                proposed_shared = (
+                    bool(shared) if shared is not None else bool(existing.shared)
+                )
+                desired_state = access.visibility(
+                    RESOURCE_KNOWLEDGE_BASE,
+                    kb_id,
+                    shared=proposed_shared,
+                )
+            if desired_state != current_state:
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    "only the knowledge base owner can change sharing",
+                    status=403,
+                )
         updated = _knowledge_service(server).update_base(
             kb_id,
             actor_user_id=user.id,
@@ -1378,6 +1422,22 @@ async def move_document(
         if document.kb_id != kb_id and server.services is not None:
             for pending_id in service.pending_file_ids(document):
                 enqueue_index_document(server.services, document.kb_id, pending_id)
+            # Reusable vector chunks moved as-is; the target graph, if it has
+            # been built, needs fresh extraction because graph rows are per KB.
+            from octop.infra.knowledge.graph import (  # noqa: PLC0415
+                enqueue_document_graph,
+                get_graph_capability,
+                open_knowledge_graph,
+            )
+
+            target_graph = open_knowledge_graph(server.services, document.kb_id)
+            capability = get_graph_capability(
+                server.services.settings_repo.get,
+                getattr(server.services, "provider_repo", None),
+            )
+            if target_graph.exists() and capability["usable"]:
+                for ready_id in service.ready_file_ids(document):
+                    enqueue_document_graph(server.services, document.kb_id, ready_id)
         return _row_payload(document, server=server)
     except Exception as exc:
         raise _map_knowledge_error(
