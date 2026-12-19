@@ -32,7 +32,10 @@ _UPDATE_DESC = (
     "Edit a Word .docx file in the workspace. `mode='replace'` rebuilds the document "
     "body from Markdown `content` (simple formatting only; images/colors are lost). "
     "`mode='append'` adds the Markdown `content` to the end while keeping existing "
-    "content and formatting. Read the document with office_read_docx first."
+    "content and formatting. Read the document with office_read_docx first. When the "
+    "system context names a WordCraft document that is currently open and the user asks "
+    "you to write or revise a document/essay/report, write the result into that exact "
+    "file path with this tool so the editor refreshes instead of only replying with the text."
 )
 
 

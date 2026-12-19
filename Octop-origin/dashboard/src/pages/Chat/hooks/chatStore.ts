@@ -9,6 +9,7 @@
 
 import { getApiUrl } from "../../../api/config";
 import { getAuthToken } from "../../../api/request";
+import { getActiveWordCraftDoc } from "../../../utils/activeWordCraftDoc";
 import type { TokenUsage } from "../../../api/types";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { buildDashboardChatWsUrl } from "../../../api/modules/wsChat";
@@ -3278,6 +3279,11 @@ async function sendTurnWebSocket(
       if (conversationMode) payload.conversation_mode = conversationMode;
       if (sessionMode) payload.session_mode = sessionMode;
       if (hitlPolicy) payload.hitl_policy = hitlPolicy;
+      // WordCraft open on a workspace .docx: let the agent write into that file.
+      const activeOfficeDoc = getActiveWordCraftDoc();
+      if (activeOfficeDoc && activeOfficeDoc.agentId === agentId) {
+        payload.office_document = activeOfficeDoc.path;
+      }
       ws.send(JSON.stringify(payload));
     };
 

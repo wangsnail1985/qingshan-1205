@@ -68,6 +68,11 @@ class ChatTurnBody(BaseModel):
         default=None,
         description="Skill names to enable for this request (empty list disables all skills).",
     )
+    office_document: str | None = Field(
+        default=None,
+        max_length=512,
+        description="Workspace .docx path currently open in the dashboard WordCraft editor.",
+    )
     default_model: str | None = Field(
         default=None,
         description="Model ref override, e.g. `openai/gpt-4o`. Uses the agent default when omitted.",
@@ -131,6 +136,12 @@ class ChatTurnBody(BaseModel):
             skills=payload.get("skills")
             if isinstance(payload.get("skills"), list)
             else payload.get("skills"),
+            office_document=(
+                str(payload["office_document"]).strip()[:512]
+                if isinstance(payload.get("office_document"), str)
+                and str(payload["office_document"]).strip()
+                else None
+            ),
             default_model=str(model).strip()
             if isinstance(model, str) and str(model).strip()
             else None,
@@ -187,6 +198,7 @@ class UserTurnWsFrame(BaseModel):
     mcp_servers: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     skills: list[str] | None = None
+    office_document: str | None = None
     messages: list[dict[str, Any]] | None = None
     target_agent_ids: list[str] | None = None
     delivery: Literal["auto", "steer", "follow_up"] | None = None

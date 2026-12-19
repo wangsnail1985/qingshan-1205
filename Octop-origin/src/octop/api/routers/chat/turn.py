@@ -390,6 +390,9 @@ def build_dashboard_inbound(
         metadata["session_mode"] = turn.session_mode
     if turn.hitl_policy is not None:
         metadata["hitl_policy"] = turn.hitl_policy.model_dump()
+    if turn.office_document:
+        # Workspace .docx open in the dashboard WordCraft editor (per-turn UI context).
+        metadata["office_document"] = turn.office_document.strip()[:512]
     if prepared.composer_context:
         metadata[COMPOSER_CTX_KEY] = prepared.composer_context
     if prepared.inbound_attachments:

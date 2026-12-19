@@ -30,6 +30,10 @@ import { getApiUrl } from "../api/config";
 import { getAuthToken, requestBlob } from "../api/request";
 import { withFromWorkspace } from "../utils/fromWorkspace";
 import { publicUrl } from "../utils/publicUrl";
+import {
+  clearActiveWordCraftDoc,
+  setActiveWordCraftDoc,
+} from "../utils/activeWordCraftDoc";
 
 export interface WordCraftEditorProps {
   agentId: string;
@@ -288,6 +292,18 @@ export default function WordCraftEditor({
   // Latest save handler for the stable window message listener.
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
+
+  // Expose the open document so chat turns pass office_document to the agent.
+  useEffect(() => {
+    if (!agentId || !currentRel) return;
+    const docPath = `/${currentRel}`;
+    setActiveWordCraftDoc({
+      agentId,
+      path: docPath,
+      name: basename(currentRel),
+    });
+    return () => clearActiveWordCraftDoc(agentId, docPath);
+  }, [agentId, currentRel]);
 
   // Initial / path-change load.
   useEffect(() => {

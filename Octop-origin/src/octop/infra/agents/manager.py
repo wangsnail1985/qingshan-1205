@@ -4876,6 +4876,7 @@ class AgentManager:
             WorkspaceImageMaterializeMiddleware,
         )
         from octop.infra.knowledge.hint import KnowledgeSearchHintMiddleware
+        from octop.infra.office.middleware import OfficeHintMiddleware
 
         # FilesystemGuard + ModelSettings live in octop-harness (auto-mounted).
         # BinaryReadGuard stays Octop-specific (inbound/attachment product policy).
@@ -4893,6 +4894,7 @@ class AgentManager:
             ReasoningRequestMiddleware(),
             TeamDispatchBriefingMiddleware(),
             KnowledgeSearchHintMiddleware(),
+            OfficeHintMiddleware(),
             BrowserProfileMiddleware(),
             BinaryReadGuardMiddleware(),
             *(() if harness_handles_mcp_tool_errors() else (McpOutputSchemaMiddleware(),)),
