@@ -159,6 +159,14 @@ function ChatPageInner() {
   useEffect(() => {
     if (!embedMode) return;
     document.documentElement.setAttribute("data-office-embed", "1");
+    try {
+      window.parent?.postMessage(
+        { type: "octop:embed-ready" },
+        window.location.origin,
+      );
+    } catch {
+      /* cross-origin or detached parent */
+    }
     return () => document.documentElement.removeAttribute("data-office-embed");
   }, [embedMode]);
   const [browserRecording, setBrowserRecording] = useState(false);

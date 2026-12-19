@@ -26,6 +26,7 @@ import {
   selectEnabledExperts,
   useAgent,
 } from "../../context/AgentContext";
+import { useTheme } from "../../context/ThemeContext";
 import { publicUrl } from "../../utils/publicUrl";
 
 const EXPANDED_HEIGHT = "min(560px, calc(100vh - 160px))";
@@ -39,6 +40,7 @@ export default function FloatingChat({ agentId }: { agentId: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { agents } = useAgent();
+  const { mode, palette, customColor } = useTheme();
 
   const [selectedAgentId, setSelectedAgentId] = useState(agentId);
   const [collapsed, setCollapsed] = useState(true);
@@ -48,6 +50,41 @@ export default function FloatingChat({ agentId }: { agentId: string }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const composerObserverRef = useRef<ResizeObserver | null>(null);
   const setupTimerRef = useRef<number | null>(null);
+
+  // The embedded ChatPage is a separate document and keeps its own theme
+  // state. Tell it to re-read the (already updated) stored appearance
+  // whenever the host theme changes or the iframe becomes ready, so the
+  // composer never stays dark in light mode (or vice versa).
+  const syncEmbeddedTheme = useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage({ type: "octop:appearance-sync" }, window.location.origin);
+    } catch {
+      /* iframe navigating */
+    }
+  }, []);
+
+  useEffect(() => {
+    syncEmbeddedTheme();
+    const first = window.setTimeout(syncEmbeddedTheme, 150);
+    const second = window.setTimeout(syncEmbeddedTheme, 600);
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(second);
+    };
+  }, [mode, palette, customColor, selectedAgentId, syncEmbeddedTheme]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const data = event.data as { type?: unknown } | null;
+      if (data?.type === "octop:embed-ready") syncEmbeddedTheme();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [syncEmbeddedTheme]);
 
   useEffect(() => {
     setSelectedAgentId(agentId);
@@ -145,6 +182,9 @@ export default function FloatingChat({ agentId }: { agentId: string }) {
       window.clearTimeout(setupTimerRef.current);
       setupTimerRef.current = null;
     }
+    syncEmbeddedTheme();
+    window.setTimeout(syncEmbeddedTheme, 250);
+    window.setTimeout(syncEmbeddedTheme, 900);
     let attempts = 0;
     const setup = () => {
       setupTimerRef.current = null;
@@ -164,7 +204,12 @@ export default function FloatingChat({ agentId }: { agentId: string }) {
       }
     };
     setup();
-  }, [applyEmbedState, measureComposer, observeComposer]);
+  }, [
+    applyEmbedState,
+    measureComposer,
+    observeComposer,
+    syncEmbeddedTheme,
+  ]);
 
   const handleReturnWorkspace = useCallback(() => {
     const from = (location.state as { from?: unknown } | null)?.from;
@@ -219,7 +264,7 @@ export default function FloatingChat({ agentId }: { agentId: string }) {
         borderRadius: 12,
         overflow: "hidden",
         background: "var(--fn-bg-elevated, #fff)",
-        color: "var(--fn-text, #111827)",
+        color: "var(--fn-text-primary, #111827)",
         border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
         boxShadow: "0 12px 36px rgba(0, 0, 0, 0.28)",
       }}

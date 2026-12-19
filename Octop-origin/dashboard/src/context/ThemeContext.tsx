@@ -119,6 +119,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setCustomColorState(stored.customColor ?? "");
   }, []);
 
+  // Embedded pages (e.g. the Office floating chat iframe) follow their host:
+  // when the host theme changes it posts a message and we re-read the stored
+  // appearance for the bound user so light/dark + palette stay in sync.
+  const syncAppearance = useCallback(() => {
+    const stored = readStoredAppearance(userIdRef.current);
+    setPreferenceState(stored.preference);
+    setPaletteState(stored.palette);
+    setCustomColorState(stored.customColor ?? "");
+  }, []);
+
+  useEffect(() => {
+    if (window.parent === window) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.source !== window.parent) return;
+      const data = event.data as { type?: unknown } | null;
+      if (!data || data.type !== "octop:appearance-sync") return;
+      syncAppearance();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [syncAppearance]);
+
   // Listen for system color scheme changes when preference is "system"
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
