@@ -82,7 +82,15 @@ async def wordcraft_root_redirect(request: Request) -> RedirectResponse:
 async def wordcraft_static(file_path: str) -> FileResponse:
     root = wordcraft_web_dir()
     if root is None:
-        raise HTTPException(status_code=404, detail="WordCraft web build is not installed")
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "WordCraft web build is not installed. Run "
+                "scripts/fetch-wordcraft-web.sh on an internet-connected machine "
+                "and place the wordcraft-web directory under OCTOP_HOME "
+                "(wordcraft-web/), then restart the service."
+            ),
+        )
     relative = file_path.lstrip("/")
     if not relative or relative.endswith("/"):
         relative = f"{relative}index.html"

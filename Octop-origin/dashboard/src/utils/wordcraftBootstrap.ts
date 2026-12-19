@@ -159,3 +159,23 @@ export function ensureWordCraftBootstrap(): Promise<void> {
   })();
   return bootstrapPromise;
 }
+
+let availabilityPromise: Promise<boolean> | null = null;
+
+/**
+ * Whether the server actually serves the WordCraft static build.
+ *
+ * `vendor/wordcraft-web/` is not committed, so a deployment without the
+ * resource step returns 404 and the iframe would render a bare JSON error.
+ * Callers gate the iframe behind this check and show a setup hint instead
+ * (issue list §2.6). Cached; pass `force` to re-probe (retry button).
+ */
+export function checkWordCraftAvailable(force = false): Promise<boolean> {
+  if (availabilityPromise && !force) return availabilityPromise;
+  availabilityPromise = fetch(publicUrl("wordcraft/index.html"), {
+    cache: "no-store",
+  })
+    .then((res) => res.ok)
+    .catch(() => false);
+  return availabilityPromise;
+}

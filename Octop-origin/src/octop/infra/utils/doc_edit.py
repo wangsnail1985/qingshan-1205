@@ -193,9 +193,9 @@ def _render_paragraph(paragraph: Paragraph) -> str:
             parts.append(f"`{text}`")
         else:
             parts.append(text)
-    for link in getattr(paragraph, "hyperlinks", None) or []:
-        if link.text:
-            parts.append(link.text)
+    # python-docx >= 1.0 already includes hyperlink runs in ``paragraph.runs``,
+    # so the link text is rendered above. Appending ``hyperlinks`` here as well
+    # duplicated every link's text (issue list §6.2).
     return "".join(parts)
 
 

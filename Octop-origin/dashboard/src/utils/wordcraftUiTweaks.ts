@@ -5,47 +5,60 @@
  * Developer / Citations / Help tabs and the Discord entries (see
  * wordcraftBootstrap.ts), but a few hard-coded controls remain (the Share
  * button, the Home "Paragraph Tools" group and the Backstage "About" row).
- * This helper overlays colour-matched DOM masks over those exact regions and
- * tracks the active tab / Backstage state through `window.wordcraft.uiInspect`.
+ * This helper overlays DOM masks over those regions and tracks the active
+ * tab / Backstage state through `window.wordcraft.uiInspect`.
+ *
+ * Robustness rules (issue list §2.1 / §2.2 — replacing the old fixed-pixel,
+ * fixed-colour masks that could cover unrelated controls):
+ *  - Masks are **visual only** (`pointer-events: none`), so a misplaced mask
+ *    can never block a real control.
+ *  - Masks deactivate when the canvas is narrower than their verified layout
+ *    regime: WordCraft re-flows its ribbon below ~1100px, where the fixed
+ *    offsets are no longer trustworthy.
+ *  - Mask colours are **sampled from WordCraft's own rendering** (canvas
+ *    screenshot) instead of guessing from the host theme, so a theme mismatch
+ *    shows a colour-matched patch rather than a bright rectangle.
  */
 
 import { installWordCraftFileRibbon } from "./wordcraftFileRibbon";
 
-const COLORS = {
+/** Fallback colours, only used until the first screenshot sample succeeds. */
+const FALLBACK_COLORS = {
   light: { tab: "#f0f0f0", body: "#f9f9f9", side: "#3b5bdb" },
   dark: { tab: "#1f1f1f", body: "#2c2c2c", side: "#3b5bdb" },
 } as const;
 
+/**
+ * Canvas widths below which each mask's verified layout no longer holds
+ * (WordCraft re-flows its title bar / ribbon as the window narrows). Beyond
+ * the threshold the mask is hidden — showing the control is better than
+ * covering the wrong one.
+ */
+const MIN_WIDTH = {
+  share: 0, // right-anchored; tracks any width
+  titleSearch: 1000, // title bar "gives way" and shrinks the search box
+  titleUser: 0, // right-anchored
+  paragraphTools: 1150, // ribbon groups re-flow left below this
+} as const;
+
 interface InspectResult {
-  ui?: { tab?: unknown; backstage?: unknown };
+  ui?: { tab?: unknown; backstage?: unknown; theme?: unknown };
+  canvasRect?: number[];
+  dirty?: boolean;
 }
 
 interface WordCraftApi {
   uiInspect?: (params: Record<string, unknown>) => Promise<InspectResult>;
+  screenshot?: (
+    params: Record<string, unknown>,
+  ) => Promise<{ data?: string } | null>;
 }
 
-function makeMask(
-  doc: Document,
-  key: string,
-  position: {
-    left?: string;
-    right?: string;
-    top?: string;
-    bottom?: string;
-    width: string;
-    height: string;
-  },
-): HTMLDivElement {
+function makeMask(doc: Document, key: string): HTMLDivElement {
   const el = doc.createElement("div");
   el.setAttribute("data-octop-wc-mask", key);
   el.style.position = "absolute";
-  el.style.left = position.left ?? "auto";
-  el.style.right = position.right ?? "auto";
-  el.style.top = position.top ?? "auto";
-  el.style.bottom = position.bottom ?? "auto";
-  el.style.width = position.width;
-  el.style.height = position.height;
-  el.style.pointerEvents = "auto";
+  el.style.pointerEvents = "none"; // visual only — never block real controls
   el.style.zIndex = "2147483000";
   return el;
 }
@@ -76,45 +89,36 @@ export function installWordCraftUiTweaks(
   overlay.style.pointerEvents = "none";
   overlay.style.zIndex = "2147483000";
 
-  // Top-right Share button in the ribbon trailing strip (local coordinates; iframe is full page).
-  const share = makeMask(ownerDoc, "share", {
-    right: "0",
-    top: "30px",
-    width: "64px",
-    height: "34px",
-  });
+  // Top-right Share button in the ribbon trailing strip (local coordinates).
+  const share = makeMask(ownerDoc, "share");
+  share.style.right = "0";
+  share.style.top = "30px";
+  share.style.width = "64px";
+  share.style.height = "34px";
   // Top-right title bar: command search box and user avatar.
-  const titleSearch = makeMask(ownerDoc, "title-search", {
-    right: "46px",
-    top: "2px",
-    width: "198px",
-    height: "26px",
-  });
-  const titleUser = makeMask(ownerDoc, "title-user", {
-    right: "12px",
-    top: "2px",
-    width: "32px",
-    height: "26px",
-  });
+  const titleSearch = makeMask(ownerDoc, "title-search");
+  titleSearch.style.right = "46px";
+  titleSearch.style.top = "2px";
+  titleSearch.style.width = "198px";
+  titleSearch.style.height = "26px";
+  const titleUser = makeMask(ownerDoc, "title-user");
+  titleUser.style.right = "12px";
+  titleUser.style.top = "2px";
+  titleUser.style.width = "32px";
+  titleUser.style.height = "26px";
   // Home tab "Paragraph Tools" group.
-  const paragraph = makeMask(ownerDoc, "paragraph-tools", {
-    left: "772px",
-    top: "60px",
-    width: "100px",
-    height: "100px",
-  });
-  // Backstage left menu footer "About" row.
-  const about = makeMask(ownerDoc, "about", {
-    left: "0",
-    bottom: "0",
-    width: "206px",
-    height: "56px",
-  });
-  overlay.appendChild(share);
-  overlay.appendChild(titleSearch);
-  overlay.appendChild(titleUser);
-  overlay.appendChild(paragraph);
-  overlay.appendChild(about);
+  const paragraph = makeMask(ownerDoc, "paragraph-tools");
+  paragraph.style.left = "772px";
+  paragraph.style.top = "60px";
+  paragraph.style.width = "100px";
+  paragraph.style.height = "100px";
+  // Backstage left menu footer "About" row (backstage is full-page, no reflow).
+  const about = makeMask(ownerDoc, "about");
+  about.style.left = "0";
+  about.style.bottom = "0";
+  about.style.width = "206px";
+  about.style.height = "56px";
+  overlay.append(share, titleSearch, titleUser, paragraph, about);
   ownerDoc.body.appendChild(overlay);
 
   // Replace WordCraft's full-page Backstage with an in-place File ribbon.
@@ -123,26 +127,143 @@ export function installWordCraftUiTweaks(
   let activeTab = "Home";
   let backstage = false;
   let dark = getDark();
+  let canvasWidth = 0;
+  let wcTheme = "";
+  /** Which mask colour set is currently applied (avoid redundant sampling). */
+  let sampledFor = "";
 
-  const applyColors = () => {
-    const palette = dark ? COLORS.dark : COLORS.light;
+  const applyFallbackColors = () => {
+    const palette = dark ? FALLBACK_COLORS.dark : FALLBACK_COLORS.light;
     share.style.background = palette.tab;
     titleSearch.style.background = palette.tab;
     titleUser.style.background = palette.tab;
     paragraph.style.background = palette.body;
     about.style.background = palette.side;
   };
+
+  /**
+   * Sample the live canvas under each visible mask and paint the mask with the
+   * actual background colour (issue §2.2). Falls back to the static palette
+   * until the first successful sample.
+   */
+  const sampleColors = async () => {
+    const api = (
+      iframe.contentWindow as unknown as { wordcraft?: WordCraftApi } | null
+    )?.wordcraft;
+    if (!api?.screenshot) {
+      applyFallbackColors();
+      return;
+    }
+    try {
+      const shot = await Promise.race([
+        api.screenshot({}),
+        new Promise<null>((resolve) =>
+          window.setTimeout(() => resolve(null), 1500),
+        ),
+      ]);
+      const data = shot?.data;
+      if (!data) {
+        applyFallbackColors();
+        return;
+      }
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const sampler = ownerDoc.createElement("canvas");
+      sampler.width = image.naturalWidth;
+      sampler.height = image.naturalHeight;
+      const ctx = sampler.getContext("2d");
+      if (!ctx || !sampler.width || !sampler.height) {
+        applyFallbackColors();
+        return;
+      }
+      ctx.drawImage(image, 0, 0);
+      // The screenshot is canvas pixel space; the DOM rects are CSS space.
+      // Map via the ratio between them (canvasRect[2] is the logical width).
+      const logicalWidth = canvasWidth || image.naturalWidth;
+      const ratio = sampler.width / logicalWidth;
+      // A pure-background sample can grab an icon/glyph pixel; prefer points
+      // just OUTSIDE the mask (gap between controls = real background), then
+      // an inside run of identical pixels.
+      const stableAt = (el: HTMLElement): string | null => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return null;
+        const readPx = (cssX: number, cssY: number): string | null => {
+          const px = ctx.getImageData(
+            Math.min(Math.max(Math.round(cssX * ratio), 0), sampler.width - 1),
+            Math.min(Math.max(Math.round(cssY * ratio), 0), sampler.height - 1),
+            1,
+            1,
+          ).data;
+          return `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
+        };
+        const stablePair = (cssX: number, cssY: number, step: number) => {
+          const a = readPx(cssX, cssY);
+          const b = readPx(cssX + step, cssY);
+          return a && a === b ? a : null;
+        };
+        const cy = rect.top + rect.height / 2;
+        const candidates: Array<[number, number, number]> = [
+          [rect.left - 8, cy, 2], // gap to the left
+          [rect.right + 4, cy, 2], // gap to the right
+          [rect.left + rect.width / 2, rect.top - 4, 2], // just above
+          [rect.left + rect.width / 2, rect.bottom + 4, 2], // just below
+          [rect.left + 4, cy, 4], // inside edge run
+        ];
+        for (const [x, y, step] of candidates) {
+          const color = stablePair(x, y, step);
+          if (color) return color;
+        }
+        return readPx(rect.left + rect.width / 2, cy);
+      };
+      const colors: Array<[HTMLElement, string | null]> = [
+        [share, backstage ? null : stableAt(share)],
+        [titleSearch, backstage ? null : stableAt(titleSearch)],
+        [titleUser, backstage ? null : stableAt(titleUser)],
+        [
+          paragraph,
+          !backstage && activeTab === "Home" ? stableAt(paragraph) : null,
+        ],
+        [about, backstage ? stableAt(about) : null],
+      ];
+      let applied = 0;
+      for (const [el, color] of colors) {
+        if (color) {
+          el.style.background = color;
+          applied += 1;
+        }
+      }
+      if (applied === 0) applyFallbackColors();
+    } catch {
+      applyFallbackColors();
+    }
+  };
+
   const applyVisibility = () => {
-    const chromeVisible = backstage ? "none" : "block";
-    share.style.display = chromeVisible;
-    titleSearch.style.display = chromeVisible;
-    titleUser.style.display = chromeVisible;
+    const wideEnough = (min: number) => (canvasWidth > 0 && canvasWidth >= min);
+    share.style.display =
+      !backstage && wideEnough(MIN_WIDTH.share) ? "block" : "none";
+    titleSearch.style.display =
+      !backstage && wideEnough(MIN_WIDTH.titleSearch) ? "block" : "none";
+    titleUser.style.display =
+      !backstage && wideEnough(MIN_WIDTH.titleUser) ? "block" : "none";
     paragraph.style.display =
-      !backstage && activeTab === "Home" ? "block" : "none";
+      !backstage && activeTab === "Home" && wideEnough(MIN_WIDTH.paragraphTools)
+        ? "block"
+        : "none";
     about.style.display = backstage ? "block" : "none";
   };
-  applyColors();
+
+  applyFallbackColors();
   applyVisibility();
+
+  /** Sample colours when the thing under the masks could have changed. */
+  const requestSample = () => {
+    const key = `${dark ? "d" : "l"}|${wcTheme}|${activeTab}|${backstage ? "b" : "e"}|${canvasWidth}`;
+    if (key === sampledFor) return;
+    sampledFor = key;
+    void sampleColors();
+  };
 
   let busy = false;
   const poll = async () => {
@@ -150,7 +271,7 @@ export function installWordCraftUiTweaks(
     const nextDark = getDark();
     if (nextDark !== dark) {
       dark = nextDark;
-      applyColors();
+      requestSample();
     }
     busy = true;
     try {
@@ -169,10 +290,23 @@ export function installWordCraftUiTweaks(
           ? result.ui.tab
           : "Home";
       const nextBackstage = !!result.ui.backstage;
-      if (nextTab !== activeTab || nextBackstage !== backstage) {
+      const nextWidth = Array.isArray(result.canvasRect)
+        ? Math.round(Number(result.canvasRect[2]) || 0)
+        : 0;
+      const nextTheme =
+        typeof result.ui.theme === "string" ? result.ui.theme : "";
+      const changed =
+        nextTab !== activeTab ||
+        nextBackstage !== backstage ||
+        nextWidth !== canvasWidth ||
+        nextTheme !== wcTheme;
+      if (changed) {
         activeTab = nextTab;
         backstage = nextBackstage;
+        canvasWidth = nextWidth;
+        wcTheme = nextTheme;
         applyVisibility();
+        requestSample();
       }
     } catch {
       /* transient when the app is reloading */
@@ -182,6 +316,7 @@ export function installWordCraftUiTweaks(
   };
 
   const timer = window.setInterval(poll, 400);
+  requestSample();
 
   return () => {
     window.clearInterval(timer);

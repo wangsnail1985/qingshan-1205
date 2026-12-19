@@ -37,7 +37,7 @@ import {
   setActiveWordCraftSelectionReader,
   type WordCraftSelection,
 } from "../utils/activeWordCraftDoc";
-import { ensureWordCraftBootstrap } from "../utils/wordcraftBootstrap";
+import { ensureWordCraftBootstrap, checkWordCraftAvailable } from "../utils/wordcraftBootstrap";
 import { installWordCraftUiTweaks } from "../utils/wordcraftUiTweaks";
 
 interface WordCraftDocInspectResult {
@@ -184,6 +184,14 @@ export default function WordCraftEditor({
   const [activeDocUnbound, setActiveDocUnbound] = useState(false);
   const [activeDocLabel, setActiveDocLabel] = useState("");
   const boundRef = useRef(true);
+  // Whether the server serves the WordCraft static build at all (§2.6). When
+  // false we show a setup hint instead of an iframe rendering a bare 404.
+  const [wcAvailable, setWcAvailable] = useState<boolean | null>(null);
+  // "保留我的修改" (issue §1.2): remember the on-disk sha the user chose to
+  // keep working past, so the conflict banner stays quiet until the file
+  // changes again (another AI write) or the user saves over it.
+  const externalShaRef = useRef("");
+  const dismissedExternalShaRef = useRef("");
 
   const iframeSrc = useMemo(() => {
     const params = new URLSearchParams({ host: "parent" });
@@ -250,9 +258,16 @@ export default function WordCraftEditor({
       return;
     }
     setNotice(null);
+    dismissedExternalShaRef.current = "";
     const ok = await loadFile({ silent: true });
     if (ok) setNotice(t("office.reloaded", "已重新加载"));
   }, [loadFile, t]);
+
+  /** Keep editing past the AI write without reloading (issue §1.2). */
+  const keepLocalEdits = useCallback(() => {
+    dismissedExternalShaRef.current = externalShaRef.current;
+    setExternalChange(false);
+  }, []);
 
   const handleSave = useCallback(
     async (data: WordCraftSaveMessage) => {
@@ -435,12 +450,28 @@ export default function WordCraftEditor({
   // Seed WordCraft prefs + CJK font before its iframe starts.
   useEffect(() => {
     let alive = true;
-    void ensureWordCraftBootstrap().finally(() => {
-      if (alive) setBootReady(true);
+    void checkWordCraftAvailable().then((ok) => {
+      if (!alive) return;
+      setWcAvailable(ok);
+      if (ok) {
+        void ensureWordCraftBootstrap().finally(() => {
+          if (alive) setBootReady(true);
+        });
+      }
     });
     return () => {
       alive = false;
     };
+  }, []);
+
+  const retryWordCraft = useCallback(() => {
+    setWcAvailable(null);
+    void checkWordCraftAvailable(true).then((ok) => {
+      setWcAvailable(ok);
+      if (ok) {
+        void ensureWordCraftBootstrap().finally(() => setBootReady(true));
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -629,7 +660,12 @@ export default function WordCraftEditor({
           // workspace file untouched and wait until the bound file is active.
           if (!boundRef.current) return;
           if (dirtyRef.current) {
-            setExternalChange(true);
+            externalShaRef.current = info.sha256;
+            // Quiet while the user chose to keep their edits over this exact
+            // on-disk version; re-arm when AI writes a different version.
+            if (info.sha256 !== dismissedExternalShaRef.current) {
+              setExternalChange(true);
+            }
             return;
           }
           const bytes = await fetchFile(rel);
@@ -733,25 +769,86 @@ export default function WordCraftEditor({
             </button>
           )}
           {externalChange && !activeDocUnbound && (
-            <button
-              type="button"
-              onClick={() => void reload()}
-              style={{
-                border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
-                background: "transparent",
-                color: "inherit",
-                borderRadius: 6,
-                padding: "2px 8px",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              {t("office.reloadNow", "重新加载")}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => void reload()}
+                style={{
+                  border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+                  background: "transparent",
+                  color: "inherit",
+                  borderRadius: 6,
+                  padding: "2px 8px",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                {t("office.reloadNow", "重新加载")}
+              </button>
+              <button
+                type="button"
+                onClick={keepLocalEdits}
+                title={t(
+                  "office.keepLocalHint",
+                  "继续编辑当前内容；保存时若文件已被再次修改会重新提示",
+                )}
+                style={{
+                  border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+                  background: "transparent",
+                  color: "inherit",
+                  borderRadius: 6,
+                  padding: "2px 8px",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                {t("office.keepLocal", "保留我的修改")}
+              </button>
+            </>
           )}
         </div>
       )}
-      {bootReady ? (
+      {wcAvailable === false ? (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 10,
+            padding: "0 32px",
+            textAlign: "center",
+            color: "var(--fn-text-secondary, rgba(0,0,0,0.6))",
+            fontSize: 13,
+            lineHeight: 1.7,
+          }}
+        >
+          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--fn-text-primary, #111827)" }}>
+            {t("office.notInstalledTitle", "WordCraft 编辑器未安装到本服务器")}
+          </div>
+          <div>
+            {t(
+              "office.notInstalledHint",
+              "请在能访问 GitHub 的机器上运行 scripts/fetch-wordcraft-web.sh，把生成的 wordcraft-web 目录放到服务端数据目录（OCTOP_HOME/wordcraft-web）后重启服务。",
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={retryWordCraft}
+            style={{
+              border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+              background: "transparent",
+              color: "inherit",
+              borderRadius: 6,
+              padding: "4px 14px",
+              cursor: "pointer",
+            }}
+          >
+            {t("common.retry", "重试")}
+          </button>
+        </div>
+      ) : bootReady ? (
         <iframe
           ref={iframeRef}
           title="WordCraft"

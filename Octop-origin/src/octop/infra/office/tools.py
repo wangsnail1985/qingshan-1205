@@ -5,10 +5,22 @@ The dashboard's WordCraft editor reads/writes the same workspace files through
 ``.odt``, ``.rtf``, ``.html``, ``.md``, ``.tex`` and ``.txt`` (and imports
 legacy ``.doc``); these tools expose any of those files to the chat agent as
 Markdown so AI edits and manual edits converge on the same file.
+
+Safety (issue list §1.1 / §1.2):
+
+- ``mode`` defaults to ``append`` — it never drops existing content.
+- ``mode="rewrite"`` rebuilds the document from Markdown and loses pictures,
+  headers/footers, comments and complex styling; the tool description warns
+  about it and every rewrite result carries a ``warning`` field.
+- ``base_sha256`` gives the update an optimistic lock: the tool re-downloads
+  the file, compares the hash with the one ``office_read_docx`` reported, and
+  refuses to write when the file changed in between (user saved meanwhile),
+  so the model must re-read and merge instead of silently overwriting.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from typing import Annotated, Any
@@ -31,23 +43,31 @@ OFFICE_UPDATE_DOCX = "office_update_docx"
 
 _MAX_READ_CHARS = 200_000
 
+_REWRITE_WARNING = (
+    "rewrite rebuilt the document from Markdown: pictures, headers/footers, "
+    "comments, tracked changes and complex styling that the Markdown form "
+    "cannot express have been dropped."
+)
+
 _READ_DESC = (
     "Read a WordCraft-openable document in the workspace (.docx, .odt, .rtf, "
     ".html, .md, .tex, .txt; legacy .doc is read-only) and return its content as "
     "Markdown (headings, lists, tables, bold/italic where supported). Use this "
     "instead of read_file for those document formats. Always read a document "
     "before editing it, because the user may have changed it in the WordCraft "
-    "editor."
+    "editor. The result includes a `sha256` — pass it as `base_sha256` to "
+    "office_update_docx so concurrent user edits are detected."
 )
 _UPDATE_DESC = (
     "Edit a WordCraft document in the workspace (.docx, .odt, .rtf, .html, .md, "
-    ".tex, .txt). `mode='replace'` rebuilds the document from Markdown `content` "
-    "(simple formatting only; images/colors may be simplified). `mode='append'` "
-    "adds the Markdown `content` to the end while keeping existing content. "
-    "Legacy .doc is import-only in WordCraft: read works, but updating it is "
-    "refused; ask the user to save it as .docx first. Read the document with "
-    "office_read_docx first. When the system context names a WordCraft document "
-    "that is currently open and the user asks you to write or revise a "
+    ".tex, .txt). Modes: `append` (default) adds Markdown `content` to the end "
+    "and keeps everything; `rewrite` rebuilds the whole document from `content` "
+    "and LOSES pictures, headers/footers, comments and complex styling — use it "
+    "only when the user explicitly asks to replace the entire content. Pass "
+    "`base_sha256` from the office_read_docx result: when the file changed since "
+    "the read (user saved in the editor), the write is refused and you must "
+    "re-read and merge. When the system context names a WordCraft document that "
+    "is currently open and the user asks you to write or revise a "
     "document/essay/report, write the result into that exact file path with this "
     "tool so the editor refreshes instead of only replying with the text."
 )
@@ -108,6 +128,37 @@ def _office_rel_path(path: str, *, agent_id: str) -> str:
     return rel
 
 
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _docx_rich_content(data: bytes) -> list[str]:
+    """Names of rich features a Markdown rebuild cannot preserve (best effort)."""
+    features: list[str] = []
+    if extension_of("x.docx") != "docx":
+        return features
+    try:
+        from docx import Document
+        from io import BytesIO
+
+        document = Document(BytesIO(data))
+        if document.inline_shapes:
+            features.append("pictures")
+        if document.parts and any(
+            part.partname.endswith(("/header1.xml", "/footer1.xml"))
+            or "/header" in str(part.partname)
+            or "/footer" in str(part.partname)
+            for part in document.parts
+        ):
+            features.append("headers/footers")
+        comments_part = getattr(document, "comments", None)
+        if comments_part is not None and len(list(comments_part)) > 0:
+            features.append("comments")
+    except Exception:  # noqa: BLE001 - pre-check is best effort
+        return features
+    return features
+
+
 def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[StructuredTool]:
     """Return WordCraft document read/update tools wired via ``HarnessAgentConfig.tools``."""
 
@@ -137,6 +188,7 @@ def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[Structure
                     "path": f"/{rel}",
                     "format": extension_of(rel),
                     "size": len(data),
+                    "sha256": _sha256(data),
                     "markdown": markdown,
                     "truncated": truncated,
                 }
@@ -161,31 +213,73 @@ def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[Structure
         mode: Annotated[
             str,
             Field(
-                description="'replace' rewrites the document from content; 'append' adds content to the end"
+                description=(
+                    "'append' (default) adds content to the end keeping everything; "
+                    "'rewrite' rebuilds the whole document from content and loses "
+                    "pictures/headers/comments — only on explicit user request"
+                )
             ),
-        ] = "replace",
+        ] = "append",
+        base_sha256: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "sha256 from the office_read_docx result; the write is refused "
+                    "when the file changed since that read"
+                )
+            ),
+        ] = None,
     ) -> str:
         try:
             ws, agent_id = _tool_ctx(workspace_for)
             rel = _office_rel_path(path, agent_id=agent_id)
-            picked = (mode or "replace").strip().lower()
+            picked = (mode or "append").strip().lower()
             if picked == "replace":
+                # Legacy alias from earlier prompts/models: same semantics as rewrite.
+                picked = "rewrite"
+            if picked not in ("append", "rewrite"):
+                return _err("mode must be 'append' or 'rewrite'")
+
+            # Optimistic lock (issue §1.2): compare against the current on-disk
+            # bytes right before writing so a user save in the editor in between
+            # is detected instead of silently overwritten.
+            current = await ws.adownload_bytes(rel)
+            current_sha = _sha256(current) if current is not None else ""
+            if base_sha256 and current and base_sha256.strip() != current_sha:
+                return _err(
+                    "conflict: the file changed since your office_read_docx "
+                    f"(base_sha256={base_sha256.strip()!r}, current={current_sha!r}). "
+                    "Re-read it with office_read_docx and merge your changes into "
+                    "the latest content instead of overwriting."
+                )
+
+            warning: str | None = None
+            if picked == "rewrite":
+                if current and extension_of(rel) == "docx":
+                    lost = _docx_rich_content(current)
+                    if lost:
+                        warning = (
+                            f"rewrite dropped {', '.join(lost)} present in the "
+                            "original document. " + _REWRITE_WARNING
+                        )
+                    else:
+                        warning = _REWRITE_WARNING
+                else:
+                    warning = _REWRITE_WARNING
                 new_bytes = from_markdown(rel, content)
-            elif picked == "append":
-                existing = await ws.adownload_bytes(rel)
-                new_bytes = append_markdown(rel, existing or b"", content)
             else:
-                return _err("mode must be 'replace' or 'append'")
+                new_bytes = append_markdown(rel, current or b"", content)
             await ws.aupload_bytes(rel, new_bytes)
-            return _ok(
-                {
-                    "ok": True,
-                    "path": f"/{rel}",
-                    "format": extension_of(rel),
-                    "mode": picked,
-                    "size": len(new_bytes),
-                }
-            )
+            result: dict[str, Any] = {
+                "ok": True,
+                "path": f"/{rel}",
+                "format": extension_of(rel),
+                "mode": picked,
+                "size": len(new_bytes),
+            }
+            if warning:
+                result["warning"] = warning
+            return _ok(result)
         except Exception as exc:  # noqa: BLE001 - tool errors are returned to the model
             return _err(str(exc))
 

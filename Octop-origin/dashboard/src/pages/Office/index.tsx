@@ -8,7 +8,7 @@ import PageShell from "../../layouts/PageShell";
 import AgentSelector from "../../components/AgentSelector";
 import WordCraftEditor from "../../components/WordCraftEditor";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { ensureWordCraftBootstrap } from "../../utils/wordcraftBootstrap";
+import { ensureWordCraftBootstrap, checkWordCraftAvailable } from "../../utils/wordcraftBootstrap";
 import { installWordCraftUiTweaks } from "../../utils/wordcraftUiTweaks";
 import FloatingChat from "./FloatingChat";
 import styles from "./index.module.less";
@@ -45,21 +45,39 @@ const APPS = [
 ] as const;
 
 function StandaloneWordCraft() {
+  const { t } = useTranslation();
   const { isDark } = useTheme();
   const isDarkRef = useRef(isDark);
   isDarkRef.current = isDark;
   const [ready, setReady] = useState(false);
+  const [wcAvailable, setWcAvailable] = useState<boolean | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let alive = true;
-    void ensureWordCraftBootstrap().finally(() => {
-      if (alive) setReady(true);
+    void checkWordCraftAvailable().then((ok) => {
+      if (!alive) return;
+      setWcAvailable(ok);
+      if (ok) {
+        void ensureWordCraftBootstrap().finally(() => {
+          if (alive) setReady(true);
+        });
+      }
     });
     return () => {
       alive = false;
     };
+  }, []);
+
+  const retryWordCraft = useCallback(() => {
+    setWcAvailable(null);
+    void checkWordCraftAvailable(true).then((ok) => {
+      setWcAvailable(ok);
+      if (ok) {
+        void ensureWordCraftBootstrap().finally(() => setReady(true));
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -104,6 +122,50 @@ function StandaloneWordCraft() {
     applyTheme();
     window.setTimeout(applyTheme, 600);
   }, [applyTheme]);
+
+  if (wcAvailable === false) {
+    return (
+      <div
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 10,
+          padding: "0 32px",
+          textAlign: "center",
+          color: "var(--fn-text-secondary, rgba(0,0,0,0.6))",
+          fontSize: 13,
+          lineHeight: 1.7,
+        }}
+      >
+        <div style={{ fontSize: 15, fontWeight: 600, color: "var(--fn-text-primary, #111827)" }}>
+          {t("office.notInstalledTitle", "WordCraft 编辑器未安装到本服务器")}
+        </div>
+        <div>
+          {t(
+            "office.notInstalledHint",
+            "请在能访问 GitHub 的机器上运行 scripts/fetch-wordcraft-web.sh，把生成的 wordcraft-web 目录放到服务端数据目录（OCTOP_HOME/wordcraft-web）后重启服务。",
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={retryWordCraft}
+          style={{
+            border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+            background: "transparent",
+            color: "inherit",
+            borderRadius: 6,
+            padding: "4px 14px",
+            cursor: "pointer",
+          }}
+        >
+          {t("common.retry", "重试")}
+        </button>
+      </div>
+    );
+  }
 
   if (!ready) {
     return (
