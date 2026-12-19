@@ -69,6 +69,10 @@ import {
 } from "./FilePreview";
 import { getMediaKind } from "../utils/mediaKind";
 import { getDocKind, isEditableDoc } from "../utils/docKind";
+import {
+  buildAiEditPath,
+  getAiEditRoute,
+} from "../../../../utils/aiEditApp";
 import { isProbablyText } from "../utils/fileKind";
 import { resolveWorkspaceMoveDest } from "../utils/workspaceMove";
 import styles from "../index.module.less";
@@ -1055,10 +1059,8 @@ export default function WorkspaceDrawer({
     selected &&
     !selected.is_dir &&
     (isProbablyText(selected.path) || isEditableDoc(selected.path));
-  const isWordcraftDoc =
-    !!selected &&
-    !selected.is_dir &&
-    selected.path.toLowerCase().endsWith(".docx");
+  const aiEditRoute =
+    selected && !selected.is_dir ? getAiEditRoute(selected.path) : null;
   const showPreviewToggle = previewKind !== null && !editMode && content !== "";
 
   const drawerTitle = (
@@ -1474,16 +1476,18 @@ export default function WorkspaceDrawer({
                           </button>
                         </Popconfirm>
                       )}
-                      {isWordcraftDoc && (
+                      {aiEditRoute && (
                         <button
                           type="button"
                           className={styles.toolBtn}
                           onClick={() => {
                             setEditMode(false);
                             navigate(
-                              `/office/word?agent=${encodeURIComponent(
+                              buildAiEditPath(
+                                aiEditRoute,
                                 agentId,
-                              )}&file=${encodeURIComponent(selected.path)}`,
+                                selected.path,
+                              ),
                               {
                                 state: {
                                   from: `${location.pathname}${location.search}`,
@@ -1493,7 +1497,7 @@ export default function WorkspaceDrawer({
                           }}
                         >
                           <FilePen size={14} />
-                          {t("office.wordcraftEdit", "WordCraft 编辑")}
+                          {t("office.aiAssistEdit", "AI辅助编辑")}
                         </button>
                       )}
                       {showEditButton &&

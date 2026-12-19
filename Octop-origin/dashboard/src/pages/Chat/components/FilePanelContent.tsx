@@ -27,6 +27,10 @@ import { isNotFoundApiError } from "../../../utils/apiError";
 import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import FileViewer from "../../Agent/Workspace/components/FileViewer";
 import { getDocKind } from "../../Agent/Workspace/utils/docKind";
+import {
+  buildAiEditPath,
+  getAiEditRoute,
+} from "../../../utils/aiEditApp";
 import { isProbablyText } from "../../Agent/Workspace/utils/fileKind";
 import { getMediaKind } from "../../Agent/Workspace/utils/mediaKind";
 import {
@@ -76,8 +80,7 @@ export default function FilePanelContent({
   const mediaKind = resolvedPath ? getMediaKind(resolvedPath) : null;
   const previewKind = resolvedPath ? getPreviewKind(resolvedPath) : null;
   const isText = resolvedPath ? isProbablyText(resolvedPath) : false;
-  const isWordcraftDoc =
-    !!resolvedPath && resolvedPath.toLowerCase().endsWith(".docx");
+  const aiEditRoute = resolvedPath ? getAiEditRoute(resolvedPath) : null;
   const showEditButton = isText && !fileMissing;
   const showPreviewToggle =
     isText &&
@@ -275,21 +278,19 @@ export default function FilePanelContent({
             <ArrowDownToLine size={16} strokeWidth={2} />
           </button>
         </Tooltip>
-        {isWordcraftDoc && !fileMissing && (
-          <Tooltip title={t("office.openInWordcraft", "用 WordCraft 编辑")}>
+        {aiEditRoute && !fileMissing && (
+          <Tooltip title={t("office.aiAssistEdit", "AI辅助编辑")}>
             <button
               type="button"
               className={styles.fileModalIconBtn}
               onClick={() => {
                 setEditMode(false);
                 navigate(
-                  `/office/word?agent=${encodeURIComponent(
-                    agentId,
-                  )}&file=${encodeURIComponent(resolvedPath)}`,
+                  buildAiEditPath(aiEditRoute, agentId, resolvedPath),
                   { state: { from: `${location.pathname}${location.search}` } },
                 );
               }}
-              aria-label={t("office.openInWordcraft", "用 WordCraft 编辑")}
+              aria-label={t("office.aiAssistEdit", "AI辅助编辑")}
             >
               <FilePen size={16} strokeWidth={2} />
             </button>
@@ -343,7 +344,7 @@ export default function FilePanelContent({
     showEditButton,
     editMode,
     saving,
-    isWordcraftDoc,
+    aiEditRoute,
     resolvedPath,
     agentId,
     navigate,

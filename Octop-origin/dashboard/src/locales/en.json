@@ -7173,6 +7173,9 @@
     },
     "menuHint": "↑↓ navigate · Enter confirm · Esc close"
   },
+  "office": {
+    "aiAssistEdit": "AI-assisted edit"
+  },
   "pageShell": {
     "office": {
       "title": "Documents",
