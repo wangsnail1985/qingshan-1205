@@ -27,12 +27,44 @@ let selectionReader: { agentId: string; read: WordCraftSelectionReader } | null 
   null;
 const listeners = new Set<() => void>();
 
+interface OfficeBridgeHost {
+  __octopActiveWordCraftDoc?: ActiveWordCraftDoc | null;
+  __octopActiveWordCraftSelectionReader?: {
+    agentId: string;
+    read: WordCraftSelectionReader;
+  } | null;
+}
+
+/** Expose the active document/reader on `window` so the embedded chat iframe (same origin) can read it. */
+function exposeBridgeState(): void {
+  try {
+    const host = window as unknown as OfficeBridgeHost;
+    host.__octopActiveWordCraftDoc = activeDoc;
+    host.__octopActiveWordCraftSelectionReader = selectionReader;
+  } catch {
+    /* ignore */
+  }
+}
+
+function parentOfficeBridge(): OfficeBridgeHost | null {
+  try {
+    if (window.parent && window.parent !== window) {
+      return window.parent as unknown as OfficeBridgeHost;
+    }
+  } catch {
+    /* cross-origin parent */
+  }
+  return null;
+}
+
 function emit(): void {
   for (const listener of listeners) listener();
 }
 
 export function getActiveWordCraftDoc(): ActiveWordCraftDoc | null {
-  return activeDoc;
+  if (activeDoc) return activeDoc;
+  const parent = parentOfficeBridge();
+  return parent?.__octopActiveWordCraftDoc ?? null;
 }
 
 export function setActiveWordCraftDoc(doc: ActiveWordCraftDoc | null): void {
@@ -41,15 +73,18 @@ export function setActiveWordCraftDoc(doc: ActiveWordCraftDoc | null): void {
     activeDoc?.path === doc?.path &&
     activeDoc?.name === doc?.name
   ) {
+    exposeBridgeState();
     return;
   }
   activeDoc = doc;
+  exposeBridgeState();
   emit();
 }
 
 export function clearActiveWordCraftDoc(agentId: string, path: string): void {
   if (activeDoc && activeDoc.agentId === agentId && activeDoc.path === path) {
     activeDoc = null;
+    exposeBridgeState();
     emit();
   }
 }
@@ -60,6 +95,7 @@ export function setActiveWordCraftSelectionReader(
   read: WordCraftSelectionReader,
 ): void {
   selectionReader = { agentId, read };
+  exposeBridgeState();
 }
 
 export function clearActiveWordCraftSelectionReader(
@@ -72,6 +108,7 @@ export function clearActiveWordCraftSelectionReader(
     selectionReader.read === read
   ) {
     selectionReader = null;
+    exposeBridgeState();
   }
 }
 
@@ -86,8 +123,16 @@ export async function readActiveWordCraftSelection(
   agentId: string,
   timeoutMs = 1500,
 ): Promise<WordCraftSelection | null> {
-  const reader = selectionReader;
-  if (!reader || reader.agentId !== agentId) return null;
+  const local =
+    selectionReader && selectionReader.agentId === agentId
+      ? selectionReader
+      : null;
+  const parentReader =
+    parentOfficeBridge()?.__octopActiveWordCraftSelectionReader;
+  const reader =
+    local ??
+    (parentReader && parentReader.agentId === agentId ? parentReader : null);
+  if (!reader) return null;
   const pending = reader.read().catch(() => null);
   const timeout = new Promise<null>((resolve) => {
     window.setTimeout(() => resolve(null), timeoutMs);

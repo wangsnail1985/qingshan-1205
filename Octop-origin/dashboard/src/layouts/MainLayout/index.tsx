@@ -224,6 +224,36 @@ export default function MainLayout() {
     };
   }, [isChatRoute]);
 
+  // Embedded chat iframe (Office floating chat): render only the route body,
+  // without the global navigation rail / header chrome. Same-origin child
+  // frames stay embedded even after in-app navigation drops `?embed=1`.
+  const isFramed = (() => {
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  })();
+  const isEmbedRoute =
+    isFramed || new URLSearchParams(location.search).get("embed") === "1";
+  if (isEmbedRoute) {
+    return (
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          background: "var(--fn-bg-elevated, #fff)",
+        }}
+      >
+        {routes}
+      </div>
+    );
+  }
+
   return (
     <ServiceRestartProvider>
       <BackupOperationProvider>

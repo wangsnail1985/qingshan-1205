@@ -28,6 +28,7 @@ import { RefreshCw } from "lucide-react";
 
 import { getApiUrl } from "../api/config";
 import { getAuthToken, requestBlob } from "../api/request";
+import { useTheme } from "../context/ThemeContext";
 import { withFromWorkspace } from "../utils/fromWorkspace";
 import { publicUrl } from "../utils/publicUrl";
 import {
@@ -131,6 +132,7 @@ export default function WordCraftEditor({
   style,
 }: WordCraftEditorProps) {
   const { t } = useTranslation();
+  const { isDark } = useTheme();
   const initialRel = useMemo(
     () => toWorkspaceRel(path, agentId),
     [path, agentId],
@@ -357,8 +359,10 @@ export default function WordCraftEditor({
     return () => clearActiveWordCraftSelectionReader(agentId, readSelection);
   }, [agentId, readSelection]);
 
-  // WordCraft follows the system light/dark appearance (ui.theme = system).
-  const applySystemTheme = useCallback(() => {
+  // WordCraft follows the host app's resolved light/dark theme (system or user choice).
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
+  const applyWordCraftTheme = useCallback((dark: boolean) => {
     const api = (
       iframeRef.current?.contentWindow as unknown as
         | {
@@ -373,18 +377,14 @@ export default function WordCraftEditor({
         | undefined
     )?.wordcraft;
     if (!api?.execute) return;
-    void Promise.resolve(api.execute("ui.theme", { value: "system" })).catch(
-      () => {},
-    );
+    void Promise.resolve(
+      api.execute("ui.theme", { value: dark ? "dark" : "light" }),
+    ).catch(() => {});
   }, []);
 
   useEffect(() => {
-    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
-    if (!media?.addEventListener) return;
-    const onChange = () => applySystemTheme();
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, [applySystemTheme]);
+    if (iframeReadyRef.current) applyWordCraftTheme(isDark);
+  }, [applyWordCraftTheme, isDark]);
 
   // Initial / path-change load.
   useEffect(() => {
@@ -412,7 +412,7 @@ export default function WordCraftEditor({
       switch (data.type) {
         case "wordcraft:ready": {
           iframeReadyRef.current = true;
-          applySystemTheme();
+          applyWordCraftTheme(isDarkRef.current);
           if (pendingBytesRef.current) {
             postOpen(pendingBytesRef.current, basename(relRef.current));
             setStatus("ready");
@@ -438,7 +438,7 @@ export default function WordCraftEditor({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [applySystemTheme, loadFile, postOpen]);
+  }, [applyWordCraftTheme, loadFile, postOpen]);
 
   // Poll the workspace file; reload automatically when clean, prompt when dirty.
   useEffect(() => {

@@ -140,12 +140,27 @@ function ChatPageInner() {
     threadId: threadId ?? null,
   });
   const isMobile = useIsMobile();
+  const isFramed = useMemo(() => {
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  }, []);
+  const embedMode =
+    isFramed ||
+    new URLSearchParams(location.search).get("embed") === "1";
   const user = useCurrentUser();
   const { layoutMode } = useLayoutMode();
   const isMinimalLayout = layoutMode === "minimal";
   const canTerminal = userCan(user, "terminal");
   const canConfigureModels = navAllowed(user, "models");
   const chatHistoryRail = useChatHistoryRail();
+  useEffect(() => {
+    if (!embedMode) return;
+    document.documentElement.setAttribute("data-office-embed", "1");
+    return () => document.documentElement.removeAttribute("data-office-embed");
+  }, [embedMode]);
   const [browserRecording, setBrowserRecording] = useState(false);
   const [browserRecordingId, setBrowserRecordingId] = useState<string | null>(
     null,
@@ -1366,10 +1381,11 @@ function ChatPageInner() {
     return name;
   }, [activeSession, t]);
 
+  const embedSidebarOpen = embedMode ? true : sidebarOpen;
   const chatSidebarPanel = (
     <ChatSidebarPanel
-      isMobile={isMobile}
-      sidebarOpen={sidebarOpen}
+      isMobile={embedMode ? false : isMobile}
+      sidebarOpen={embedSidebarOpen}
       sidebarWidth={sidebarWidth}
       isSidebarResizing={isSidebarResizing}
       sidebarElRef={sidebarElRef}
@@ -1403,8 +1419,8 @@ function ChatPageInner() {
       forkDisabledHint={sessionForkDisabledHint}
       onSidebarOpenChange={setSidebarOpen}
       onSidebarResizeStart={handleSidebarResizeStart}
-      layoutRail={!isMinimalLayout}
-      navEmbedded={isMinimalLayout}
+      layoutRail={embedMode ? false : !isMinimalLayout}
+      navEmbedded={embedMode ? false : isMinimalLayout}
     />
   );
 
@@ -1423,7 +1439,7 @@ function ChatPageInner() {
     ? t("chat.collapseHistorySidebar", "收起对话历史")
     : t("chat.expandHistorySidebar", "展开对话历史");
   const historyRailFold =
-    !isMobile && !isMinimalLayout && !sharedExpertViewer ? (
+    !embedMode && !isMobile && !isMinimalLayout && !sharedExpertViewer ? (
       <button
         type="button"
         className={styles.chatRailFoldBtn}
@@ -1464,7 +1480,18 @@ function ChatPageInner() {
         closeToolUiPanel={closeToolUiPanel}
         focusToolUiPanel={focusToolUiTab}
       >
-        {chatHistoryRail
+        {embedMode ? (
+          <style>{`
+            html[data-office-embed="1"] [class*="chatFloatActions"] { display: none !important; }
+            html[data-office-embed="1"] [class*="mobileToolbar"] { display: none !important; }
+            html[data-office-embed="1"] [class*="chatMain"] { min-width: 0 !important; }
+            html[data-office-embed-collapsed="1"] [class*="chatContent"] { visibility: hidden !important; }
+            html[data-office-embed-collapsed="1"] [class*="chatTitleBar"] { visibility: hidden !important; }
+            html[data-office-embed-collapsed="1"] [class*="sidebarWrapper"] { display: none !important; }
+            html[data-office-embed-collapsed="1"] [class*="askQuestionDock"] { visibility: hidden !important; }
+          `}</style>
+        ) : null}
+        {!embedMode && chatHistoryRail
           ? createPortal(chatSidebarPanel, chatHistoryRail)
           : null}
         <div
@@ -1478,6 +1505,18 @@ function ChatPageInner() {
               styles.chatPageWithRightDock,
           )}
         >
+          {embedMode ? (
+            <div
+              style={{
+                display: "flex",
+                minHeight: 0,
+                height: "100%",
+                flexShrink: 0,
+              }}
+            >
+              {chatSidebarPanel}
+            </div>
+          ) : null}
           {/* Main chat area */}
           <div
             className={cx(
