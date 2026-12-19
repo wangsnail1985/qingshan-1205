@@ -283,7 +283,8 @@ qingshan Backend (FastAPI)
 | `src/octop/api/routers/office.py` | 同源托管 `/wordcraft/*` 静态站点，MIME/缓存/路径穿越保护 |
 | `src/octop/api/app.py` | 挂载 office 路由器 |
 | `src/octop/api/routers/workspace.py` | 新增 `workspace/stat` 与 `workspace/binary` |
-| `src/octop/infra/office/tools.py` | `office_read_docx` / `office_update_docx` 工具 |
+| `src/octop/infra/office/tools.py` | `office_read_docx` / `office_update_docx` 工具（支持 WordCraft 可打开的全部格式） |
+| `src/octop/infra/office/formats.py` | 多格式 Markdown 往返转换（docx/odt/rtf/html/md/tex/txt，doc 只读；odt/rtf/doc 读用 anydoc） |
 | `src/octop/infra/office/middleware.py` | `OfficeHintMiddleware`（当前文档路径 + 选区提示注入） |
 | `src/octop/infra/utils/doc_edit.py` | `append_markdown_to_docx` 等 docx 转换辅助 |
 | `src/octop/infra/agents/manager.py` | 工具注册、中间件挂载 |
@@ -303,6 +304,7 @@ qingshan Backend (FastAPI)
 | `dashboard/src/utils/wordcraftUiTweaks.ts` | Canvas 遮罩：共享、标题栏搜索/头像、Paragraph Tools、关于 |
 | `dashboard/src/utils/wordcraftFileRibbon.ts` | 文件标签 → 自定义功能区 + 全部文件命令弹窗/交互 |
 | `dashboard/src/utils/activeWordCraftDoc.ts` | 活动文档、选区读取器与跨 iframe 桥接 |
+| `dashboard/src/utils/aiEditApp.ts` | 「AI辅助编辑」按文档类型分流：WordCraft/DeckCraft/GridCraft/PdfCraft |
 | `dashboard/src/pages/Office/index.tsx` | 文档 Hub、WordOfficePage（WordCraft + 悬浮聊天）、空白占位页 |
 | `dashboard/src/pages/Office/FloatingChat.tsx` | 悬浮聊天：顶部专家/返回/折叠，嵌入原 ChatPage |
 | `dashboard/src/pages/Office/index.module.less` | 文档 Hub 应用入口样式 |
@@ -397,7 +399,7 @@ qingshan Backend (FastAPI)
 
 ## 9. 已知限制与后续建议
 
-1. **仅 `.docx` 走 AI 工具链**：`office_read_docx` / `office_update_docx` 只处理 `.docx`；WordCraft 本身可打开其他格式，但 AI 编辑路径以 `.docx` 为主。
+1. **AI 文档工具支持 WordCraft 可打开的格式**：`office_read_docx` / `office_update_docx` 支持 `.docx`、`.odt`、`.rtf`、`.html/.htm`、`.md/.markdown`、`.tex`、`.txt`；legacy `.doc` 可读但不可写（WordCraft 本身也仅导入），更新时提示另存为 `.docx`。读写以 Markdown 为中间表示，复杂排版/图片/颜色在往返中会简化。
 2. **WordCraft 0.21.0 UI 坐标耦合**：DOM 遮罩与 File 标签拦截坐标依赖当前版本的 Canvas 布局（0.21.0）；升级 WordCraft 版本后需重新校准像素位置与配色。
 3. **自定义文件功能区为简化实现**：信息/恢复/选项为轻量弹窗（选项只覆盖常用设置项），不等同于原生完整 Backstage 页面；导出提供 PDF/PNG 两种。
 4. **本机打开文件与工作区绑定**：通过功能区「打开」打开本地文件后不会自动导入工作区，界面会显示「当前编辑器显示的不是工作区文档…」提示；需另存为工作区文件后才能被 AI 修改。
@@ -410,6 +412,7 @@ qingshan Backend (FastAPI)
 7. **DeckCraft / GridCraft / PdfCraft 未实现**：目前仅空白占位页。
 8. **文档首页图标数量**：需求文字提到「5 个图标」，但列出的应用为 Word、PPT、Excel、PDF 共 4 个；当前按 4 个实现，如确认第 5 个应用再补充。
 9. **部署依赖**：`vendor/wordcraft-web/` 不入库，部署时需执行 `scripts/fetch-wordcraft-web.sh` 或配置 `OCTOP_WORDCRAFT_WEB_DIR` / `{OCTOP_HOME}/wordcraft-web`；字体文件也需随静态目录提供。
+10. **WPS 格式评估**：WordCraft 0.21.0 支持 `.docx/.odt/.rtf/.html/.md/.tex/.txt`（`.doc` 仅导入），不支持 WPS 专有二进制格式 `.wps/.wpt/.et/.ett/.dps/.dpt`。WordCraft 按内容嗅探打开文件：实测将 `.docx` 改名为 `.wps` 可正常打开（内容为 OOXML），无法识别的二进制会退化为文本导入，但真正的 WPS 二进制文档会出现乱码/丢失格式，不能视为可用。建议 WPS 用户另存为 `.docx`（Word）后再使用 WordCraft 与 AI 编辑；WPS 的 `.xlsx/.pptx` 分别对应 GridCraft/DeckCraft（暂未实现）。`AI辅助编辑` 入口目前不映射 `.wps/.et/.dps`。
 
 ---
 
@@ -427,6 +430,9 @@ qingshan Backend (FastAPI)
 | `04c5f1ed` | 文件标签改为功能区，按功能区重排新建/打开/信息/恢复/保存/另存为/打印/导出/关闭/选项 |
 | `d857a4cd` | 聊天仅绑定当前显示的 WordCraft 文档；新建改为创建工作区文件；非绑定文档提示并可切回 |
 | `e83d520e` | 导航 Office 改为文档；文档首页展示文档应用入口；Word 进入空白文档；隐藏 WordCraft 右上角搜索与头像 |
+| `f9fdb32f` | 工作区入口改为 AI辅助编辑，按文档类型进入 WordCraft/DeckCraft/GridCraft/PdfCraft |
+| `ae7c079e` | docs: 新增 WordCraft 接入与改造说明 |
+| `f6b3a368` | AI 文档工具支持 WordCraft 可打开的全部格式（odt/rtf/html/md/tex/txt/doc 只读） |
 
 ---
 
