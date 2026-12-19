@@ -836,6 +836,82 @@ export function installWordCraftFileRibbon(
     });
   };
 
+  const openNewModal = () => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(
+      now.getDate(),
+    )}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    let submitNew: (() => Promise<void>) | null = null;
+    openModal("新建文档", {
+      body: (bodyEl) => {
+        const label = ownerDoc.createElement("label");
+        const labelText = ownerDoc.createElement("span");
+        labelText.className = "o-wc-file-field-label";
+        labelText.textContent = "文件名";
+        const input = ownerDoc.createElement("input");
+        input.className = "o-wc-file-input";
+        input.setAttribute("data-wc-file-new-input", "1");
+        input.value = `文档-${stamp}.docx`;
+        label.append(labelText, input);
+        const hint = ownerDoc.createElement("div");
+        hint.className = "o-wc-file-hint";
+        hint.textContent =
+          "将在当前文档所在的工作区目录创建空白文档，并立即绑定到悬浮聊天。";
+        const err = ownerDoc.createElement("div");
+        err.className = "o-wc-file-error";
+        err.style.display = "none";
+        bodyEl.append(label, hint, err);
+        input.focus();
+        input.select();
+        const submit = async () => {
+          let name = input.value.trim();
+          if (!name) {
+            err.textContent = "请输入文件名";
+            err.style.display = "";
+            input.focus();
+            return;
+          }
+          name = name.replace(/[\\/:*?"<>|]/g, "_");
+          if (!/\.[a-zA-Z0-9]+$/.test(name)) name += ".docx";
+          err.style.display = "none";
+          try {
+            await exec("file.new", { template: "blank" });
+            await exec("file.saveAs", { path: name });
+            closeModal();
+            closeRibbon();
+            showToast(`已新建 ${name}`);
+          } catch (errValue) {
+            err.textContent = errorText(errValue);
+            err.style.display = "";
+          }
+        };
+        input.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void submit();
+          }
+        });
+        submitNew = submit;
+      },
+      footer: (footerEl) => {
+        const cancel = ownerDoc.createElement("button");
+        cancel.type = "button";
+        cancel.className = "o-wc-file-btn-secondary";
+        cancel.textContent = "取消";
+        cancel.addEventListener("click", () => closeModal());
+        const ok = ownerDoc.createElement("button");
+        ok.type = "button";
+        ok.className = "o-wc-file-btn-primary";
+        ok.textContent = "创建";
+        ok.addEventListener("click", () => {
+          void submitNew?.();
+        });
+        footerEl.append(cancel, ok);
+      },
+    });
+  };
+
   const openSaveAsModal = () => {
     const modal = openModal("另存为", {
       body: (bodyEl) => {
@@ -1185,8 +1261,7 @@ export function installWordCraftFileRibbon(
       onClick: () =>
         runCommand(async () => {
           if (!(await confirmDiscardIfDirty())) return;
-          await exec("file.new", { template: "blank" });
-          closeRibbon();
+          openNewModal();
         }),
     },
     open: {

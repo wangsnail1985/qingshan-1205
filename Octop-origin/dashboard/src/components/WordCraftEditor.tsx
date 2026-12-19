@@ -48,10 +48,28 @@ interface WordCraftDocInspectResult {
   };
 }
 
+interface WordCraftUiInspectResult {
+  dirty?: boolean;
+  documents?: Array<{
+    id?: number;
+    active?: boolean;
+    path?: string | null;
+    title?: string;
+    dirty?: boolean;
+  }>;
+}
+
 interface WordCraftPageApi {
   docInspect?: (
     params: Record<string, unknown>,
   ) => Promise<WordCraftDocInspectResult>;
+  uiInspect?: (
+    params: Record<string, unknown>,
+  ) => Promise<WordCraftUiInspectResult>;
+  execute?: (
+    command: string,
+    params?: Record<string, unknown>,
+  ) => Promise<unknown>;
 }
 
 export interface WordCraftEditorProps {
@@ -160,6 +178,12 @@ export default function WordCraftEditor({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [externalChange, setExternalChange] = useState(false);
+  // True while the WordCraft canvas is showing a different document than the
+  // workspace file bound to this editor (e.g. an untitled "Document1" created
+  // inside WordCraft). Chat must not claim to edit the bound file meanwhile.
+  const [activeDocUnbound, setActiveDocUnbound] = useState(false);
+  const [activeDocLabel, setActiveDocLabel] = useState("");
+  const boundRef = useRef(true);
 
   const iframeSrc = useMemo(() => {
     const params = new URLSearchParams({ host: "parent" });
@@ -295,6 +319,24 @@ export default function WordCraftEditor({
           currentHashRef.current = newHash;
           relRef.current = targetRel;
           setCurrentRel(targetRel);
+          boundRef.current = true;
+          setActiveDocUnbound(false);
+          setActiveDocLabel("");
+          setExternalChange(false);
+          try {
+            const url = new URL(window.location.href);
+            if (url.pathname.startsWith("/office")) {
+              url.searchParams.set("agent", agentId);
+              url.searchParams.set("file", `/${targetRel}`);
+              window.history.replaceState(
+                window.history.state,
+                "",
+                `${url.pathname}${url.search}`,
+              );
+            }
+          } catch {
+            /* ignore URL update failures */
+          }
         }
         dirtyRef.current = false;
         setDirty(false);
@@ -316,8 +358,9 @@ export default function WordCraftEditor({
   handleSaveRef.current = handleSave;
 
   // Expose the open document so chat turns pass office_document to the agent.
+  // Only bind chat to it while WordCraft is actually showing this workspace file.
   useEffect(() => {
-    if (!agentId || !currentRel) return;
+    if (!agentId || !currentRel || activeDocUnbound) return;
     const docPath = `/${currentRel}`;
     setActiveWordCraftDoc({
       agentId,
@@ -325,7 +368,7 @@ export default function WordCraftEditor({
       name: basename(currentRel),
     });
     return () => clearActiveWordCraftDoc(agentId, docPath);
-  }, [agentId, currentRel]);
+  }, [agentId, currentRel, activeDocUnbound]);
 
   // Read the editor's live selection through its page command API.
   const readSelection = useCallback(async (): Promise<WordCraftSelection | null> => {
@@ -357,10 +400,10 @@ export default function WordCraftEditor({
   }, []);
 
   useEffect(() => {
-    if (!agentId) return;
+    if (!agentId || activeDocUnbound) return;
     setActiveWordCraftSelectionReader(agentId, readSelection);
     return () => clearActiveWordCraftSelectionReader(agentId, readSelection);
-  }, [agentId, readSelection]);
+  }, [agentId, readSelection, activeDocUnbound]);
 
   // WordCraft follows the host app's resolved light/dark theme (system or user choice).
   const isDarkRef = useRef(isDark);
@@ -432,6 +475,9 @@ export default function WordCraftEditor({
     setNotice(null);
     setSavedTick(0);
     setStatus("loading");
+    boundRef.current = true;
+    setActiveDocUnbound(false);
+    setActiveDocLabel("");
     void loadFile();
   }, [initialRel, loadFile]);
 
@@ -474,6 +520,46 @@ export default function WordCraftEditor({
     return () => window.removeEventListener("message", onMessage);
   }, [applyWordCraftTheme, installTweaks, loadFile, postOpen]);
 
+  // Switch WordCraft back to this editor's workspace document.
+  const activateWorkspaceDoc = useCallback(async () => {
+    const api = (
+      iframeRef.current?.contentWindow as unknown as
+        | { wordcraft?: WordCraftPageApi }
+        | null
+        | undefined
+    )?.wordcraft;
+    if (!api?.uiInspect) {
+      await loadFile({ silent: true });
+      return;
+    }
+    try {
+      const res = await Promise.race([
+        api.uiInspect({}),
+        new Promise<null>((resolve) =>
+          window.setTimeout(() => resolve(null), 800),
+        ),
+      ]);
+      const expected = basename(relRef.current).toLowerCase();
+      const match = (res?.documents || []).find(
+        (doc) =>
+          doc.path &&
+          basename(String(doc.path)).toLowerCase() === expected &&
+          doc.id != null,
+      );
+      if (match?.id != null && api.execute) {
+        await api.execute("view.switchWindows", { id: match.id });
+        boundRef.current = true;
+        setActiveDocUnbound(false);
+        setActiveDocLabel("");
+        setExternalChange(false);
+        return;
+      }
+    } catch {
+      /* fall through to loading the file again */
+    }
+    await loadFile({ silent: true });
+  }, [loadFile]);
+
   // Poll the workspace file; reload automatically when clean, prompt when dirty.
   useEffect(() => {
     let stopped = false;
@@ -484,6 +570,47 @@ export default function WordCraftEditor({
       if (!currentHashRef.current) return;
       void (async () => {
         try {
+          // First check which WordCraft document is actually on screen: after
+          // File > New/Open inside WordCraft the active canvas doc can differ
+          // from the workspace file bound to this editor.
+          const api = (
+            iframeRef.current?.contentWindow as unknown as
+              | { wordcraft?: WordCraftPageApi }
+              | null
+              | undefined
+          )?.wordcraft;
+          if (api?.uiInspect) {
+            const ui = await Promise.race([
+              api.uiInspect({}),
+              new Promise<null>((resolve) =>
+                window.setTimeout(() => resolve(null), 800),
+              ),
+            ]);
+            const active = ui?.documents?.find((doc) => doc.active);
+            if (active) {
+              const expected = basename(relRef.current).toLowerCase();
+              const activePath = active.path
+                ? basename(String(active.path)).toLowerCase()
+                : "";
+              const isBound = !!activePath && activePath === expected;
+              if (isBound !== boundRef.current) {
+                boundRef.current = isBound;
+                setActiveDocUnbound(!isBound);
+                setActiveDocLabel(
+                  isBound
+                    ? ""
+                    : active.title ||
+                        basename(String(active.path || "")) ||
+                        "未命名文档",
+                );
+                if (!isBound) setExternalChange(false);
+              }
+              if (typeof ui?.dirty === "boolean") {
+                dirtyRef.current = ui.dirty;
+                setDirty(ui.dirty);
+              }
+            }
+          }
           const rel = relRef.current;
           const response = await fetch(
             getApiUrl(
@@ -498,6 +625,9 @@ export default function WordCraftEditor({
           };
           if (!info.exists || !info.sha256) return;
           if (info.sha256 === currentHashRef.current) return;
+          // The canvas shows a different (untitled/other) document: leave the
+          // workspace file untouched and wait until the bound file is active.
+          if (!boundRef.current) return;
           if (dirtyRef.current) {
             setExternalChange(true);
             return;
@@ -516,7 +646,7 @@ export default function WordCraftEditor({
           /* transient poll errors are ignored */
         }
       })();
-    }, 2500);
+    }, 1500);
     return () => {
       stopped = true;
       window.clearInterval(timer);
@@ -530,6 +660,7 @@ export default function WordCraftEditor({
       data-wc-saved={savedTick}
       data-wc-dirty={dirty}
       data-wc-saving={saving}
+      data-wc-bound={activeDocUnbound ? "0" : "1"}
       style={{
         position: "relative",
         display: "flex",
@@ -541,7 +672,7 @@ export default function WordCraftEditor({
         ...style,
       }}
     >
-      {(externalChange || error || notice) && (
+      {(externalChange || error || notice || activeDocUnbound) && (
         <div
           style={{
             position: "absolute",
@@ -557,23 +688,51 @@ export default function WordCraftEditor({
             borderRadius: 8,
             fontSize: 12,
             boxShadow: "0 4px 16px rgba(0,0,0,0.16)",
-            color: error ? "#cf1322" : externalChange ? "#ad6800" : "inherit",
+            color: error
+              ? "#cf1322"
+              : activeDocUnbound
+                ? "#0958d9"
+                : externalChange
+                  ? "#ad6800"
+                  : "inherit",
             background: error
               ? "rgba(255,77,79,0.1)"
-              : externalChange
-                ? "rgba(250,173,20,0.16)"
-                : "rgba(82,196,26,0.12)",
+              : activeDocUnbound
+                ? "rgba(22,119,255,0.12)"
+                : externalChange
+                  ? "rgba(250,173,20,0.16)"
+                  : "rgba(82,196,26,0.12)",
           }}
         >
           <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-            {error ?? (externalChange
-              ? t(
-                  "office.externalChanged",
-                  "文件已被 AI 或其他窗口修改；当前有未保存的修改，重新加载会丢弃它们。",
-                )
-              : notice)}
+            {error ??
+              (activeDocUnbound
+                ? `当前编辑器显示的不是工作区文档「${activeDocLabel || "未命名文档"}」，悬浮聊天不会写入 /${currentRel}。`
+                : externalChange
+                  ? t(
+                      "office.externalChanged",
+                      "文件已被 AI 或其他窗口修改；当前有未保存的修改，重新加载会丢弃它们。",
+                    )
+                  : notice)}
           </span>
-          {externalChange && (
+          {activeDocUnbound && (
+            <button
+              type="button"
+              onClick={() => void activateWorkspaceDoc()}
+              style={{
+                border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+                background: "transparent",
+                color: "inherit",
+                borderRadius: 6,
+                padding: "2px 8px",
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              {t("office.backToWorkspaceDoc", "切回工作区文档")}
+            </button>
+          )}
+          {externalChange && !activeDocUnbound && (
             <button
               type="button"
               onClick={() => void reload()}
