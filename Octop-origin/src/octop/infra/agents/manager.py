@@ -4790,6 +4790,18 @@ class AgentManager:
                 workspace_for=_mobile_workspace_for,
             )
 
+        office_tools: list[Any] = []
+        if not team_host:
+            from octop.infra.office.tools import build_office_tools  # noqa: PLC0415
+
+            def _office_workspace_for(agent_id: str) -> Any:
+                if self._harness_manager is not None:
+                    with suppress(Exception):
+                        return self._harness_manager.get_agent(agent_id).agent.workspace
+                return ws if agent_id == row.agent_id else None
+
+            office_tools = build_office_tools(workspace_for=_office_workspace_for)
+
         from octop_harness.plugins import PluginRegistry, build_plugin_tools  # noqa: PLC0415
 
         from octop.infra.agents.plugins.plugin_tool_defaults import (  # noqa: PLC0415
@@ -4898,6 +4910,7 @@ class AgentManager:
             merged_tools.extend(cron_tools)
         merged_tools.extend(knowledge_tools)
         merged_tools.extend(mobile_tools)
+        merged_tools.extend(office_tools)
         merged_tools.extend(plugin_tools)
         # agent_list / ask_agent: PeerAgentMiddleware (team_enabled=True), not config.tools.
 

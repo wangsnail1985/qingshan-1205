@@ -15,6 +15,7 @@ import {
   ArrowDownToLine,
   RefreshCw,
   FileX,
+  FilePen,
   Eye,
   Code2,
 } from "lucide-react";
@@ -23,6 +24,8 @@ import cx from "classnames";
 import { probeAuthResource, request, requestBlob } from "../../../api/request";
 import { isNotFoundApiError } from "../../../utils/apiError";
 import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import WordCraftEditor from "../../../components/WordCraftEditor";
 import FileViewer from "../../Agent/Workspace/components/FileViewer";
 import { getDocKind } from "../../Agent/Workspace/utils/docKind";
 import { isProbablyText } from "../../Agent/Workspace/utils/fileKind";
@@ -59,9 +62,11 @@ export default function FilePanelContent({
   onActionsChange,
 }: FilePanelContentProps) {
   const { t } = useTranslation();
+  const currentUser = useCurrentUser();
   const resolvedPath = normalizeDockFilePath(filePath);
   const [content, setContent] = useState<string>("");
   const [editMode, setEditMode] = useState(false);
+  const [wordcraftMode, setWordcraftMode] = useState(false);
   const [previewMode, setPreviewMode] = useState(true);
   const [fileLoading, setFileLoading] = useState(false);
   const [fileMissing, setFileMissing] = useState(false);
@@ -72,6 +77,8 @@ export default function FilePanelContent({
   const mediaKind = resolvedPath ? getMediaKind(resolvedPath) : null;
   const previewKind = resolvedPath ? getPreviewKind(resolvedPath) : null;
   const isText = resolvedPath ? isProbablyText(resolvedPath) : false;
+  const isWordcraftDoc =
+    !!resolvedPath && resolvedPath.toLowerCase().endsWith(".docx");
   const showEditButton = isText && !fileMissing;
   const showPreviewToggle =
     isText &&
@@ -88,6 +95,7 @@ export default function FilePanelContent({
   useEffect(() => {
     if (!resolvedPath || !agentId) return;
     setEditMode(false);
+    setWordcraftMode(false);
     setPreviewMode(defaultPreviewMode(resolvedPath));
     setContent("");
     setFileMissing(false);
@@ -212,6 +220,7 @@ export default function FilePanelContent({
   const bodyFill =
     !fileMissing &&
     (editMode ||
+      wordcraftMode ||
       docKind !== null ||
       (previewMode && previewNeedsFillLayout(previewKind)));
 
@@ -269,6 +278,30 @@ export default function FilePanelContent({
             <ArrowDownToLine size={16} strokeWidth={2} />
           </button>
         </Tooltip>
+        {isWordcraftDoc && !fileMissing && (
+          <Tooltip
+            title={
+              wordcraftMode
+                ? t("common.preview", "预览")
+                : t("office.openInWordcraft", "用 WordCraft 编辑")
+            }
+          >
+            <button
+              type="button"
+              className={cx(
+                styles.fileModalIconBtn,
+                wordcraftMode && styles.fileModalIconBtnActive,
+              )}
+              onClick={() => {
+                setEditMode(false);
+                setWordcraftMode((v) => !v);
+              }}
+              aria-label={t("office.openInWordcraft", "用 WordCraft 编辑")}
+            >
+              <FilePen size={16} strokeWidth={2} />
+            </button>
+          </Tooltip>
+        )}
         {showEditButton &&
           (editMode ? (
             <Tooltip title={t("common.save")}>
@@ -317,6 +350,8 @@ export default function FilePanelContent({
     showEditButton,
     editMode,
     saving,
+    isWordcraftDoc,
+    wordcraftMode,
     t,
   ]);
 
@@ -357,6 +392,12 @@ export default function FilePanelContent({
               )}
             </p>
           </div>
+        ) : viewerPath && wordcraftMode && isWordcraftDoc ? (
+          <WordCraftEditor
+            agentId={agentId}
+            path={resolvedPath}
+            author={currentUser?.username}
+          />
         ) : (
           viewerPath && (
             <FileViewer

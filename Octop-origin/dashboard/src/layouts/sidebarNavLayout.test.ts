@@ -36,6 +36,7 @@ describe("sidebarNavLayout", () => {
     const editor = editorFromCatalog(sections, null);
     expect(editor.ungrouped).toEqual([
       "chat",
+      "office",
       "experts",
       "tasks",
       "token-usage",
@@ -68,7 +69,10 @@ describe("sidebarNavLayout", () => {
       "settings",
       "control",
     ]);
-    expect(applied[0]?.items.map((item) => item.key)).toEqual(["chat"]);
+    expect(applied[0]?.items.map((item) => item.key)).toEqual([
+      "chat",
+      "office",
+    ]);
     expect(applied[1]?.title).toBe("配置");
     expect(applied[1]?.items.map((item) => item.key)).toEqual([
       "personalization",

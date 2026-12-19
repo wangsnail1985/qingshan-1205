@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from octop_harness.backends.utils import BackendOperationNotSupportedError
 from pydantic import BaseModel
@@ -433,6 +434,78 @@ async def write_doc(
     except Exception as exc:
         raise _map_workspace_fs_error(exc, operation="write", path=path) from exc
     return {"path": path, "size": len(data)}
+
+
+@router.get("/agents/{agent_id}/workspace/stat")
+async def stat_workspace_file(
+    agent_id: str,
+    path: str,
+    from_workspace: bool = Query(default=True, description=_FROM_WORKSPACE_DESC),
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return existence, size and SHA-256 of a workspace file (change polling)."""
+    ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
+    io_path = _workspace_io_path(path, from_workspace=from_workspace)
+    try:
+        blob = await ws.adownload_bytes(io_path)
+    except PermissionError as exc:
+        raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}") from exc
+    if blob is None:
+        return {"path": path, "exists": False}
+    return {
+        "path": path,
+        "exists": True,
+        "size": len(blob),
+        "sha256": hashlib.sha256(blob).hexdigest(),
+    }
+
+
+@router.put("/agents/{agent_id}/workspace/binary")
+async def write_workspace_binary(
+    agent_id: str,
+    request: Request,
+    path: str,
+    expected_sha256: str | None = Query(
+        default=None,
+        description="When set, reject the write if the file's current SHA-256 differs.",
+    ),
+    from_workspace: bool = Query(
+        default=True,
+        description="Mutating endpoints always treat paths as workspace-relative.",
+    ),
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Overwrite *path* with the raw request body (binary editor saves, e.g. WordCraft)."""
+    _ = from_workspace  # Mutations always use workspace-relative paths.
+    rel = _assert_workspace_mutable(path)
+    ws = await require_running_workspace(
+        agent_id, user=user, as_user=as_user, server=server, owner_only=True
+    )
+    if expected_sha256:
+        try:
+            current = await ws.adownload_bytes(rel)
+        except PermissionError as exc:
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}") from exc
+        current_hash = hashlib.sha256(current).hexdigest() if current is not None else ""
+        if current_hash != expected_sha256.strip().lower():
+            raise HTTPException(
+                status_code=409,
+                detail="file changed since it was opened; reload before saving",
+            )
+    data = await request.body()
+    try:
+        await ws.aupload_bytes(rel, data)
+    except Exception as exc:
+        raise _map_workspace_fs_error(exc, operation="write", path=path) from exc
+    return {
+        "path": path,
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
 
 
 @router.get(

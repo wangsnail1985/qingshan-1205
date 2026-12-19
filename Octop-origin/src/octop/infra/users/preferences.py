@@ -28,6 +28,7 @@ PREFERENCES_KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 SIDEBAR_NAV_KEYS = frozenset(
     {
         "chat",
+        "office",
         "experts",
         "tasks",
         "token-usage",

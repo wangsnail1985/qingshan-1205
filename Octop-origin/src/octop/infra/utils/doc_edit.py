@@ -137,6 +137,21 @@ class DocxDocConverter:
         return buffer.getvalue()
 
 
+def append_markdown_to_docx(data: bytes, markdown: str) -> bytes:
+    """Append Markdown blocks to an existing ``.docx`` without dropping its content.
+
+    An empty/whitespace-only ``data`` builds a fresh document instead, which
+    lets an update tool append to a file that was only just created.
+    """
+    if not data.strip():
+        return DocxDocConverter.from_markdown(markdown)
+    document = Document(BytesIO(data))
+    _add_markdown_blocks(document, markdown)
+    buffer = BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
 def _paragraph_to_markdown(paragraph: Paragraph) -> str:
     text = _render_paragraph(paragraph)
     prefix = _style_prefix(paragraph)

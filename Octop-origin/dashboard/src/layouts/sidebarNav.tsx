@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   Monitor,
   MessageSquareText,
+  FileText,
   Timer,
   SlidersHorizontal,
   Waypoints,
@@ -75,6 +76,7 @@ export interface NavSection {
  */
 export const SIDEBAR_NAV_KEYS = [
   "chat",
+  "office",
   "experts",
   "tasks",
   "token-usage",
@@ -162,6 +164,12 @@ export function buildNavSections(
       path: "/chat",
       icon: <MessageSquareText size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.chat",
+    },
+    {
+      key: "office",
+      path: "/office",
+      icon: <FileText size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.office",
     },
   ];
   if (navAllowed(user, "experts")) {

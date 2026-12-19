@@ -31,6 +31,7 @@ import {
   Upload as UploadIcon,
   ArrowDownToLine,
   Pencil,
+  FilePen,
   Archive,
   Download,
   Trash2,
@@ -46,6 +47,8 @@ import { request, requestBlob, requestUpload } from "../../../../api/request";
 import { withFromWorkspace } from "../../../../utils/fromWorkspace";
 import { workspaceApi } from "../../../../api/modules/workspace";
 import { useAgent } from "../../../../context/AgentContext";
+import { useCurrentUser } from "../../../../hooks/useCurrentUser";
+import WordCraftEditor from "../../../../components/WordCraftEditor";
 import { useIsMobile } from "../../../../hooks/useIsMobile";
 import { useHorizontalResize } from "../../../../hooks/useHorizontalResize";
 import { useListPanelCollapsed } from "../../../../hooks/useListPanelCollapsed";
@@ -258,6 +261,7 @@ export default function WorkspaceDrawer({
   const { modal, message } = App.useApp();
   const isMobile = useIsMobile();
   const timeZone = useServerTimezone();
+  const currentUser = useCurrentUser();
   const { agents } = useAgent();
   const activeAgent = agents.find((a) => a.agent_id === agentId) ?? null;
   const workspaceReady = isAgentChatReady(activeAgent?.state);
@@ -267,6 +271,7 @@ export default function WorkspaceDrawer({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [content, setContent] = useState<string>("");
   const [editMode, setEditMode] = useState(false);
+  const [wordcraftMode, setWordcraftMode] = useState(false);
   const [fileLoading, setFileLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [previewMode, setPreviewMode] = useState(true);
@@ -742,6 +747,7 @@ export default function WorkspaceDrawer({
     const { path, is_dir } = pathFromKey(key);
     setSelectedKey(key);
     setEditMode(false);
+    setWordcraftMode(false);
     setPreviewMode(is_dir ? false : defaultPreviewMode(path));
     setContent("");
     if (is_dir) {
@@ -1051,6 +1057,10 @@ export default function WorkspaceDrawer({
     selected &&
     !selected.is_dir &&
     (isProbablyText(selected.path) || isEditableDoc(selected.path));
+  const isWordcraftDoc =
+    !!selected &&
+    !selected.is_dir &&
+    selected.path.toLowerCase().endsWith(".docx");
   const showPreviewToggle = previewKind !== null && !editMode && content !== "";
 
   const drawerTitle = (
@@ -1466,6 +1476,23 @@ export default function WorkspaceDrawer({
                           </button>
                         </Popconfirm>
                       )}
+                      {isWordcraftDoc && (
+                        <button
+                          type="button"
+                          className={
+                            wordcraftMode ? styles.toolBtnPrimary : styles.toolBtn
+                          }
+                          onClick={() => {
+                            setEditMode(false);
+                            setWordcraftMode((v) => !v);
+                          }}
+                        >
+                          <FilePen size={14} />
+                          {wordcraftMode
+                            ? t("common.preview", "预览")
+                            : t("office.wordcraftEdit", "WordCraft 编辑")}
+                        </button>
+                      )}
                       {showEditButton &&
                         (editMode ? (
                           <button
@@ -1494,6 +1521,7 @@ export default function WorkspaceDrawer({
                   <div
                     className={styles.viewerBody}
                     style={
+                      wordcraftMode ||
                       (showEditButton && editMode) ||
                       docKind !== null ||
                       (previewMode && previewNeedsFillLayout(previewKind))
@@ -1501,19 +1529,28 @@ export default function WorkspaceDrawer({
                             overflow: "hidden",
                             display: "flex",
                             flexDirection: "column",
+                            minHeight: 0,
                           }
                         : undefined
                     }
                   >
-                    <FileViewer
-                      agentId={agentId}
-                      path={selected.path}
-                      editMode={editMode}
-                      value={content}
-                      onChange={setContent}
-                      fileLoading={fileLoading}
-                      previewMode={previewMode}
-                    />
+                    {wordcraftMode && isWordcraftDoc ? (
+                      <WordCraftEditor
+                        agentId={agentId}
+                        path={selected.path}
+                        author={currentUser?.username}
+                      />
+                    ) : (
+                      <FileViewer
+                        agentId={agentId}
+                        path={selected.path}
+                        editMode={editMode}
+                        value={content}
+                        onChange={setContent}
+                        fileLoading={fileLoading}
+                        previewMode={previewMode}
+                      />
+                    )}
                   </div>
                 </>
               )}

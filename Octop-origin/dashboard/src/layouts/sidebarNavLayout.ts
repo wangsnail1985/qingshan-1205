@@ -191,6 +191,9 @@ function sectionForGroup(
   return null;
 }
 
+/** Keys that stay visible even under a saved layout; not user-customizable. */
+const PINNED_NAV_KEYS = ["office"] as const;
+
 /** Sidebar sections. Empty groups are omitted. `null` layout keeps the catalog. */
 export function sectionsFromLayout(
   sections: NavSection[],
@@ -210,6 +213,34 @@ export function sectionsFromLayout(
       .filter((item): item is NavItem => Boolean(item));
     const section = sectionForGroup(group, items);
     if (section) result.push(section);
+  }
+  // Pinned items stay visible regardless of a layout saved before they existed.
+  const shown = new Set(
+    result.flatMap((section) => section.items.map((item) => item.key)),
+  );
+  const pinned: NavItem[] = [];
+  for (const section of sections) {
+    for (const item of section.items) {
+      if (
+        (PINNED_NAV_KEYS as readonly string[]).includes(item.key) &&
+        !shown.has(item.key)
+      ) {
+        pinned.push(item);
+      }
+    }
+  }
+  if (pinned.length > 0) {
+    const frontIndex = result.findIndex(
+      (section) => !section.id && !section.groupKey && !section.title,
+    );
+    if (frontIndex >= 0) {
+      result[frontIndex] = {
+        ...result[frontIndex],
+        items: [...result[frontIndex].items, ...pinned],
+      };
+    } else {
+      result.unshift({ items: pinned });
+    }
   }
   return result;
 }
