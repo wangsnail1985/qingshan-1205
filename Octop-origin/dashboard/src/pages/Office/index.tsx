@@ -1,13 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 
 import { publicUrl } from "../../utils/publicUrl";
 import { useTheme } from "../../context/ThemeContext";
+import PageShell from "../../layouts/PageShell";
+import AgentSelector from "../../components/AgentSelector";
 import WordCraftEditor from "../../components/WordCraftEditor";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { ensureWordCraftBootstrap } from "../../utils/wordcraftBootstrap";
 import { installWordCraftUiTweaks } from "../../utils/wordcraftUiTweaks";
 import FloatingChat from "./FloatingChat";
+import styles from "./index.module.less";
+
+const APPS = [
+  {
+    id: "word",
+    label: "Word",
+    path: "/office/word",
+    glyph: "W",
+    gradient: "linear-gradient(145deg, #3b82f6 0%, #1d4ed8 100%)",
+  },
+  {
+    id: "ppt",
+    label: "PPT",
+    path: "/office/deck",
+    glyph: "P",
+    gradient: "linear-gradient(145deg, #fb923c 0%, #ea580c 100%)",
+  },
+  {
+    id: "excel",
+    label: "Excel",
+    path: "/office/grid",
+    glyph: "X",
+    gradient: "linear-gradient(145deg, #34d399 0%, #047857 100%)",
+  },
+  {
+    id: "pdf",
+    label: "PDF",
+    path: "/office/pdf",
+    glyph: "PDF",
+    gradient: "linear-gradient(145deg, #f87171 0%, #b91c1c 100%)",
+  },
+] as const;
 
 function StandaloneWordCraft() {
   const { isDark } = useTheme();
@@ -108,14 +143,83 @@ function StandaloneWordCraft() {
 }
 
 /**
- * Office — WordCraft web editor entry (test-office branch).
- *
- * - ``/office`` — standalone WordCraft (local files, browser open/save).
- * - ``/office?agent=<id>&file=<path>`` — opens a workspace .docx in WordCraft
- *   through the ``?host=parent`` bridge and floats the real chat page at the
- *   bottom-right so AI edits land in the open document.
+ * 文档 hub — mirrors the Automation page layout (title, subtitle, expert
+ * picker, large content card) and presents the document apps in the card.
  */
 export default function OfficePage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const legacyAgent = (params.get("agent") || "").trim();
+  const legacyFile = (params.get("file") || "").trim();
+
+  // Keep old /office?agent=&file= links working after the hub took /office.
+  if (legacyAgent && legacyFile) {
+    return (
+      <Navigate
+        to={`/office/word?agent=${encodeURIComponent(
+          legacyAgent,
+        )}&file=${encodeURIComponent(legacyFile)}`}
+        replace
+      />
+    );
+  }
+
+  return (
+    <PageShell
+      title={t("pageShell.office.title", "文档")}
+      subtitle={t(
+        "pageShell.office.subtitle",
+        "AI驱动的文档生成与编辑",
+      )}
+      agentScoped
+      agentBarContent={<AgentSelector variant="dropdown" showLabel={false} />}
+      fill
+    >
+      <div className={styles.hubWrap}>
+        <div className={styles.hubGrid}>
+          {APPS.map((app) => (
+            <button
+              key={app.id}
+              type="button"
+              className={styles.appButton}
+              data-testid={`office-app-${app.id}`}
+              aria-label={app.label}
+              title={app.label}
+              onClick={() => navigate(app.path)}
+            >
+              <span
+                className={styles.appTile}
+                style={{ background: app.gradient }}
+              >
+                <span
+                  className={
+                    app.id === "pdf"
+                      ? `${styles.appTileLetter} ${styles.appTilePdf}`
+                      : styles.appTileLetter
+                  }
+                >
+                  {app.glyph}
+                </span>
+              </span>
+              <span className={styles.appLabel}>{app.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </PageShell>
+  );
+}
+
+/**
+ * WordCraft editor entry.
+ *
+ * - ``/office/word`` — standalone WordCraft (blank document).
+ * - ``/office/word?agent=<id>&file=<path>`` — opens a workspace .docx in
+ *   WordCraft through the ``?host=parent`` bridge and floats the real chat page
+ *   at the bottom-right so AI edits land in the open document.
+ */
+export function WordOfficePage() {
   const [params] = useSearchParams();
   const currentUser = useCurrentUser();
   const agentId = (params.get("agent") || "").trim();
@@ -155,5 +259,21 @@ export default function OfficePage() {
     >
       <StandaloneWordCraft />
     </div>
+  );
+}
+
+/** Placeholder app entries (DeckCraft / GridCraft / PdfCraft): blank page for now. */
+export function OfficeBlankPage() {
+  return (
+    <div
+      data-testid="office-app-blank"
+      style={{
+        flex: 1,
+        minHeight: 0,
+        width: "100%",
+        height: "100%",
+        background: "var(--fn-bg-elevated, #fff)",
+      }}
+    />
   );
 }

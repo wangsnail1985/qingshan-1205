@@ -27,20 +27,24 @@ interface WordCraftApi {
 function makeMask(
   doc: Document,
   key: string,
-  left: string | null,
-  top: string | null,
-  width: string,
-  height: string,
+  position: {
+    left?: string;
+    right?: string;
+    top?: string;
+    bottom?: string;
+    width: string;
+    height: string;
+  },
 ): HTMLDivElement {
   const el = doc.createElement("div");
   el.setAttribute("data-octop-wc-mask", key);
   el.style.position = "absolute";
-  el.style.left = left ?? "auto";
-  el.style.top = top ?? "auto";
-  el.style.right = left == null ? "0" : "auto";
-  el.style.bottom = top == null ? "0" : "auto";
-  el.style.width = width;
-  el.style.height = height;
+  el.style.left = position.left ?? "auto";
+  el.style.right = position.right ?? "auto";
+  el.style.top = position.top ?? "auto";
+  el.style.bottom = position.bottom ?? "auto";
+  el.style.width = position.width;
+  el.style.height = position.height;
   el.style.pointerEvents = "auto";
   el.style.zIndex = "2147483000";
   return el;
@@ -73,12 +77,42 @@ export function installWordCraftUiTweaks(
   overlay.style.zIndex = "2147483000";
 
   // Top-right Share button in the ribbon trailing strip (local coordinates; iframe is full page).
-  const share = makeMask(ownerDoc, "share", null, "30px", "64px", "34px");
+  const share = makeMask(ownerDoc, "share", {
+    right: "0",
+    top: "30px",
+    width: "64px",
+    height: "34px",
+  });
+  // Top-right title bar: command search box and user avatar.
+  const titleSearch = makeMask(ownerDoc, "title-search", {
+    right: "46px",
+    top: "2px",
+    width: "198px",
+    height: "26px",
+  });
+  const titleUser = makeMask(ownerDoc, "title-user", {
+    right: "12px",
+    top: "2px",
+    width: "32px",
+    height: "26px",
+  });
   // Home tab "Paragraph Tools" group.
-  const paragraph = makeMask(ownerDoc, "paragraph-tools", "772px", "60px", "100px", "100px");
+  const paragraph = makeMask(ownerDoc, "paragraph-tools", {
+    left: "772px",
+    top: "60px",
+    width: "100px",
+    height: "100px",
+  });
   // Backstage left menu footer "About" row.
-  const about = makeMask(ownerDoc, "about", "0px", null, "206px", "56px");
+  const about = makeMask(ownerDoc, "about", {
+    left: "0",
+    bottom: "0",
+    width: "206px",
+    height: "56px",
+  });
   overlay.appendChild(share);
+  overlay.appendChild(titleSearch);
+  overlay.appendChild(titleUser);
   overlay.appendChild(paragraph);
   overlay.appendChild(about);
   ownerDoc.body.appendChild(overlay);
@@ -93,11 +127,16 @@ export function installWordCraftUiTweaks(
   const applyColors = () => {
     const palette = dark ? COLORS.dark : COLORS.light;
     share.style.background = palette.tab;
+    titleSearch.style.background = palette.tab;
+    titleUser.style.background = palette.tab;
     paragraph.style.background = palette.body;
     about.style.background = palette.side;
   };
   const applyVisibility = () => {
-    share.style.display = backstage ? "none" : "block";
+    const chromeVisible = backstage ? "none" : "block";
+    share.style.display = chromeVisible;
+    titleSearch.style.display = chromeVisible;
+    titleUser.style.display = chromeVisible;
     paragraph.style.display =
       !backstage && activeTab === "Home" ? "block" : "none";
     about.style.display = backstage ? "block" : "none";

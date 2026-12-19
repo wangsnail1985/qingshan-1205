@@ -281,7 +281,7 @@
   },
   "nav": {
     "chat": "Conversation",
-    "office": "Office",
+    "office": "Documents",
     "common": "Common",
     "control": "Control",
     "experts": "Experts",
@@ -7174,6 +7174,10 @@
     "menuHint": "↑↓ navigate · Enter confirm · Esc close"
   },
   "pageShell": {
+    "office": {
+      "title": "Documents",
+      "subtitle": "AI-powered document generation and editing"
+    },
     "experts": {
       "title": "Experts",
       "subtitle": "Create and manage your AI experts, or pick a template from the expert market to create one in one click"

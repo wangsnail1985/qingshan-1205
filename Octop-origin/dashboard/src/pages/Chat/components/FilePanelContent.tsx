@@ -283,7 +283,7 @@ export default function FilePanelContent({
               onClick={() => {
                 setEditMode(false);
                 navigate(
-                  `/office?agent=${encodeURIComponent(
+                  `/office/word?agent=${encodeURIComponent(
                     agentId,
                   )}&file=${encodeURIComponent(resolvedPath)}`,
                   { state: { from: `${location.pathname}${location.search}` } },

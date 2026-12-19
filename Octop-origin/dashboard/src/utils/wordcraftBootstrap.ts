@@ -2,7 +2,8 @@
  * One-time WordCraft web bootstrapping before its iframe starts:
  *
  * 1. Seed WordCraft's preferences (`wordcraft/config.toml` in localStorage): hide
- *    the Discord buttons and the Developer / Citations / Help ribbon tabs by default.
+ *    the Discord buttons and the Developer / Citations / Help ribbon tabs by default,
+ *    and skip the start screen so the standalone Office page opens a blank document.
  *    Applied once (flagged) so a user's later Customize Ribbon choices survive.
  * 2. Store the bundled open-source Noto Sans SC font in WordCraft's font store
  *    (IndexedDB `wordcraft` → `fonts`), which the app loads at startup. Without a
@@ -12,7 +13,7 @@
 import { publicUrl } from "./publicUrl";
 
 const CFG_KEY = "wordcraft/config.toml";
-const PREF_FLAG = "octop.office.wc-prefs.v1";
+const PREF_FLAG = "octop.office.wc-prefs.v2";
 const FONT_KEY = "NotoSansSC-VF.ttf";
 const FONT_PATH = "wordcraft/fonts/NotoSansSC-VF.ttf";
 
@@ -43,7 +44,18 @@ function ribbonBlock(): string {
 }
 
 function minimalConfig(): string {
-  return `schema_version = 1\nshowDiscord = false\n${ribbonBlock()}`;
+  return `schema_version = 1\nshowDiscord = false\nstartScreen = false\n${ribbonBlock()}`;
+}
+
+function patchBoolSetting(cfg: string, key: string, value: boolean): string {
+  const line = `${key} = ${value}`;
+  const pattern = new RegExp(`^${key}\\s*=.*$`, "m");
+  if (pattern.test(cfg)) return cfg.replace(pattern, line);
+  const firstTable = cfg.search(/^\[/m);
+  const insert = `${line}\n`;
+  return firstTable >= 0
+    ? cfg.slice(0, firstTable) + insert + cfg.slice(firstTable)
+    : `${cfg}${cfg.endsWith("\n") ? "" : "\n"}${insert}`;
 }
 
 function patchConfig(raw: string): string {
@@ -51,16 +63,10 @@ function patchConfig(raw: string): string {
   let cfg = raw;
 
   // Discord buttons (title bar pill + backstage community link).
-  if (/^showDiscord\s*=.*$/m.test(cfg)) {
-    cfg = cfg.replace(/^showDiscord\s*=.*$/m, "showDiscord = false");
-  } else {
-    const firstTable = cfg.search(/^\[/m);
-    const insert = "showDiscord = false\n";
-    cfg =
-      firstTable >= 0
-        ? cfg.slice(0, firstTable) + insert + cfg.slice(firstTable)
-        : `${cfg}${cfg.endsWith("\n") ? "" : "\n"}${insert}`;
-  }
+  cfg = patchBoolSetting(cfg, "showDiscord", false);
+  // Skip the WordCraft start/backstage screen so opening Office lands on a
+  // blank document directly (the hosted editor still opens its workspace file).
+  cfg = patchBoolSetting(cfg, "startScreen", false);
 
   // Ribbon layout: hide Developer / Citations / Help tabs.
   const lines = cfg.split("\n");

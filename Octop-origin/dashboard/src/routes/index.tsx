@@ -3,6 +3,12 @@ import { Navigate, useLocation } from "react-router-dom";
 
 // Lazy-loaded pages — Common
 const OfficePage = lazy(() => import("../pages/Office"));
+const WordOfficePage = lazy(() =>
+  import("../pages/Office").then((m) => ({ default: m.WordOfficePage })),
+);
+const OfficeBlankPage = lazy(() =>
+  import("../pages/Office").then((m) => ({ default: m.OfficeBlankPage })),
+);
 const ExpertsPage = lazy(() => import("../pages/Experts"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
 const ConnectorsPage = lazy(() => import("../pages/Agent/Connectors"));
@@ -49,6 +55,10 @@ export interface RouteConfig {
 export const pathToKey: Record<string, string> = {
   "/chat": "chat",
   "/office": "office",
+  "/office/word": "office",
+  "/office/deck": "office",
+  "/office/grid": "office",
+  "/office/pdf": "office",
   // Common
   "/experts": "experts",
   "/tasks": "tasks",
@@ -104,7 +114,10 @@ export const FULLSCREEN_PATHS = new Set([
   "/workbench/browser",
   "/workbench/cloud",
   "/chat",
-  "/office",
+  "/office/word",
+  "/office/deck",
+  "/office/grid",
+  "/office/pdf",
   "/remote-desktop",
   "/remote-desktop/desktop",
   "/remote-desktop/phone",
@@ -140,6 +153,7 @@ export function isPersonalizationPath(pathname: string): boolean {
 export function resolveSelectedKey(pathname: string): string {
   if (pathToKey[pathname]) return pathToKey[pathname];
   if (pathname.startsWith("/chat/")) return "chat";
+  if (pathname.startsWith("/office/")) return "office";
   if (pathname.startsWith("/workbench/")) return "workbench";
   if (pathname.startsWith("/remote-desktop/")) return "remote-desktop";
   if (pathname.startsWith("/personalization/")) return "personalization";
@@ -154,6 +168,10 @@ export const routeConfigs: RouteConfig[] = [
 
   // Common
   { path: "/office", element: <OfficePage /> },
+  { path: "/office/word", element: <WordOfficePage /> },
+  { path: "/office/deck", element: <OfficeBlankPage /> },
+  { path: "/office/grid", element: <OfficeBlankPage /> },
+  { path: "/office/pdf", element: <OfficeBlankPage /> },
   { path: "/experts", element: <ExpertsPage /> },
   { path: "/tasks", element: <CronJobsPage /> },
   { path: "/connectors", element: <ConnectorsPage /> },

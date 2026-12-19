@@ -281,7 +281,7 @@
   },
   "nav": {
     "chat": "对话",
-    "office": "Office",
+    "office": "文档",
     "common": "常用",
     "control": "控制",
     "experts": "专家",
@@ -7174,6 +7174,10 @@
     "menuHint": "↑↓ 选择 · Enter 确认 · Esc 关闭"
   },
   "pageShell": {
+    "office": {
+      "title": "文档",
+      "subtitle": "AI驱动的文档生成与编辑"
+    },
     "experts": {
       "title": "专家",
       "subtitle": "创建与管理我的 AI 专家，也可从专家市场中选择模板，一键新建"
