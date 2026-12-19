@@ -447,6 +447,20 @@ function ChatPageInner() {
     setActiveTab: setDockActiveTab,
   } = useChatDockPanel(isMobile, resolvedAgentId);
 
+  // Returning from the Office/WordCraft page asks the chat workspace dock to open.
+  useEffect(() => {
+    if (embedMode) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get("openWorkspace") !== "1") return;
+    openWorkspaceTab();
+    params.delete("openWorkspace");
+    const search = params.toString();
+    navigate(
+      { pathname: location.pathname, search: search ? `?${search}` : "" },
+      { replace: true },
+    );
+  }, [embedMode, location.pathname, location.search, navigate, openWorkspaceTab]);
+
   const chromeCheckInFlightRef = useRef(false);
   const bridgeConnectionId =
     activeAgent?.bridge && activeAgent.bridge_connection_id
@@ -1482,12 +1496,20 @@ function ChatPageInner() {
       >
         {embedMode ? (
           <style>{`
-            html[data-office-embed="1"] [class*="chatFloatActions"] { display: none !important; }
-            html[data-office-embed="1"] [class*="mobileToolbar"] { display: none !important; }
+            html[data-office-embed="1"] [class*="chatFloatActions"],
+            html[data-office-embed="1"] [class*="mobileToolbar"],
+            html[data-office-embed="1"] [class*="chatTitleBar"],
+            html[data-office-embed="1"] [class*="runUsageBar"],
+            html[data-office-embed="1"] [class*="aiDisclaimer"] { display: none !important; }
             html[data-office-embed="1"] [class*="chatMain"] { min-width: 0 !important; }
+            html[data-office-embed="1"] [class*="chatMain"] .ant-alert { display: none !important; }
+            html[data-office-embed="1"] [class*="chatInput"] { padding: 10px 14px 12px !important; }
+            html[data-office-embed="1"] [class*="inputWrapper"] { padding: 8px 10px 8px 16px !important; }
+            html[data-office-embed="1"] [class*="textarea"] { min-height: 64px !important; }
+            html[data-office-embed="1"] [class*="actionsRow"] { flex-wrap: nowrap !important; gap: 0 !important; }
+            html[data-office-embed="1"] [class*="secondaryActions"] { gap: 8px !important; flex: 0 0 auto !important; overflow: visible !important; }
+            html[data-office-embed="1"] [class*="inputActions"] { gap: 6px !important; }
             html[data-office-embed-collapsed="1"] [class*="chatContent"] { visibility: hidden !important; }
-            html[data-office-embed-collapsed="1"] [class*="chatTitleBar"] { visibility: hidden !important; }
-            html[data-office-embed-collapsed="1"] [class*="sidebarWrapper"] { display: none !important; }
             html[data-office-embed-collapsed="1"] [class*="askQuestionDock"] { visibility: hidden !important; }
           `}</style>
         ) : null}
@@ -1505,18 +1527,6 @@ function ChatPageInner() {
               styles.chatPageWithRightDock,
           )}
         >
-          {embedMode ? (
-            <div
-              style={{
-                display: "flex",
-                minHeight: 0,
-                height: "100%",
-                flexShrink: 0,
-              }}
-            >
-              {chatSidebarPanel}
-            </div>
-          ) : null}
           {/* Main chat area */}
           <div
             className={cx(

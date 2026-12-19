@@ -20,7 +20,7 @@ import {
   Code2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import cx from "classnames";
 import { probeAuthResource, request, requestBlob } from "../../../api/request";
 import { isNotFoundApiError } from "../../../utils/apiError";
@@ -62,6 +62,7 @@ export default function FilePanelContent({
 }: FilePanelContentProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const resolvedPath = normalizeDockFilePath(filePath);
   const [content, setContent] = useState<string>("");
   const [editMode, setEditMode] = useState(false);
@@ -285,6 +286,7 @@ export default function FilePanelContent({
                   `/office?agent=${encodeURIComponent(
                     agentId,
                   )}&file=${encodeURIComponent(resolvedPath)}`,
+                  { state: { from: `${location.pathname}${location.search}` } },
                 );
               }}
               aria-label={t("office.openInWordcraft", "用 WordCraft 编辑")}

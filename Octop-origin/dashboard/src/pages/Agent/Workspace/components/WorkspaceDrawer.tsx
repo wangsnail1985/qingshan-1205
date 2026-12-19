@@ -42,7 +42,7 @@ import {
   FilePlus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import cx from "classnames";
 import { request, requestBlob, requestUpload } from "../../../../api/request";
 import { withFromWorkspace } from "../../../../utils/fromWorkspace";
@@ -261,6 +261,7 @@ export default function WorkspaceDrawer({
   const isMobile = useIsMobile();
   const timeZone = useServerTimezone();
   const navigate = useNavigate();
+  const location = useLocation();
   const { agents } = useAgent();
   const activeAgent = agents.find((a) => a.agent_id === agentId) ?? null;
   const workspaceReady = isAgentChatReady(activeAgent?.state);
@@ -1483,6 +1484,11 @@ export default function WorkspaceDrawer({
                               `/office?agent=${encodeURIComponent(
                                 agentId,
                               )}&file=${encodeURIComponent(selected.path)}`,
+                              {
+                                state: {
+                                  from: `${location.pathname}${location.search}`,
+                                },
+                              },
                             );
                           }}
                         >
