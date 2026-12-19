@@ -31,6 +31,8 @@ interface WordCraftApi {
   uiInspect?: (params: Record<string, unknown>) => Promise<WordCraftUiInspect>;
 }
 
+import { scheduleWordcraftTask } from "./wordcraftScheduler";
+
 const TAB_NAMES: Array<{ name: string; label: string }> = [
   { name: "File", label: "文件" },
   { name: "Home", label: "开始" },
@@ -498,13 +500,22 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   ]);
 }
 
+export interface WordCraftFileRibbonHandle {
+  cleanup: () => void;
+  /** Open the custom File ribbon programmatically (idempotent). */
+  openRibbon: () => void;
+  /** Whether the custom ribbon is currently open. */
+  isOpen: () => boolean;
+}
+
 export function installWordCraftFileRibbon(
   iframe: HTMLIFrameElement,
   doc: Document,
   getDark: () => boolean,
-): () => void {
+): WordCraftFileRibbonHandle {
+  const noop = (): void => {};
   const body = doc.body;
-  if (!body) return () => {};
+  if (!body) return { cleanup: noop, openRibbon: noop, isOpen: () => false };
   const ownerDoc = doc;
 
   const getApi = (): WordCraftApi | null => {
@@ -1578,14 +1589,20 @@ export function installWordCraftFileRibbon(
   ownerDoc.addEventListener("pointerdown", closeOnOutsideClick, true);
   ownerDoc.addEventListener("keydown", onKeyDown, true);
 
-  const themeTimer = window.setInterval(() => {
-    const next = getDark();
-    const current = root.getAttribute("data-octop-wc-theme");
-    if ((next ? "dark" : "light") !== current) applyTheme();
-  }, 500);
+  const unscheduleTheme = scheduleWordcraftTask({
+    key: "wc-file-ribbon-theme",
+    everyMs: 500,
+    hiddenEveryMs: 2000,
+    fn: () => {
+      const next = getDark();
+      const current = root.getAttribute("data-octop-wc-theme");
+      if ((next ? "dark" : "light") !== current) applyTheme();
+    },
+  });
 
-  return () => {
-    window.clearInterval(themeTimer);
+  return {
+    cleanup: () => {
+    unscheduleTheme();
     if (toastTimer != null) window.clearTimeout(toastTimer);
     for (const type of [
       "pointerdown",
@@ -1605,5 +1622,8 @@ export function installWordCraftFileRibbon(
     } catch {
       /* iframe already gone */
     }
+    },
+    openRibbon: () => openRibbon(),
+    isOpen: () => open,
   };
 }

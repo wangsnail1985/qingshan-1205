@@ -20,6 +20,7 @@
  *    shows a colour-matched patch rather than a bright rectangle.
  */
 
+import { scheduleWordcraftTask } from "./wordcraftScheduler";
 import { installWordCraftFileRibbon } from "./wordcraftFileRibbon";
 
 /** Fallback colours, only used until the first screenshot sample succeeds. */
@@ -52,6 +53,10 @@ interface WordCraftApi {
   screenshot?: (
     params: Record<string, unknown>,
   ) => Promise<{ data?: string } | null>;
+  execute?: (
+    command: string,
+    params?: Record<string, unknown>,
+  ) => Promise<unknown>;
 }
 
 function makeMask(doc: Document, key: string): HTMLDivElement {
@@ -122,7 +127,7 @@ export function installWordCraftUiTweaks(
   ownerDoc.body.appendChild(overlay);
 
   // Replace WordCraft's full-page Backstage with an in-place File ribbon.
-  const fileRibbonCleanup = installWordCraftFileRibbon(iframe, ownerDoc, getDark);
+  const fileRibbon = installWordCraftFileRibbon(iframe, ownerDoc, getDark);
 
   let activeTab = "Home";
   let backstage = false;
@@ -182,10 +187,17 @@ export function installWordCraftUiTweaks(
       // Map via the ratio between them (canvasRect[2] is the logical width).
       const logicalWidth = canvasWidth || image.naturalWidth;
       const ratio = sampler.width / logicalWidth;
-      // A pure-background sample can grab an icon/glyph pixel; prefer points
-      // just OUTSIDE the mask (gap between controls = real background), then
-      // an inside run of identical pixels.
-      const stableAt = (el: HTMLElement): string | null => {
+      // A pure-background sample can grab an icon/glyph pixel; probe points
+      // just OUTSIDE the mask (gap between controls = real background) in a
+      // mask-specific order, then an inside run of identical pixels. The order
+      // matters: e.g. above `share` sits the empty tab bar, while its left
+      // neighbour is another button — sampling the wrong side would return the
+      // native control's own colour (the blue Share pill) and paint a blue box.
+      type Dir = "left" | "right" | "above" | "below" | "inside";
+      const stableAt = (
+        el: HTMLElement,
+        dirs: readonly Dir[] = ["left", "right", "above", "below", "inside"],
+      ): string | null => {
         const rect = el.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return null;
         const readPx = (cssX: number, cssY: number): string | null => {
@@ -202,36 +214,46 @@ export function installWordCraftUiTweaks(
           const b = readPx(cssX + step, cssY);
           return a && a === b ? a : null;
         };
+        const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
-        const candidates: Array<[number, number, number]> = [
-          [rect.left - 8, cy, 2], // gap to the left
-          [rect.right + 4, cy, 2], // gap to the right
-          [rect.left + rect.width / 2, rect.top - 4, 2], // just above
-          [rect.left + rect.width / 2, rect.bottom + 4, 2], // just below
-          [rect.left + 4, cy, 4], // inside edge run
-        ];
-        for (const [x, y, step] of candidates) {
+        const probe: Record<Dir, [number, number, number]> = {
+          left: [rect.left - 10, cy, 3],
+          right: [rect.right + 8, cy, 3],
+          above: [cx, rect.top - 10, 3],
+          below: [cx, rect.bottom + 10, 3],
+          inside: [rect.left + 4, cy, 4],
+        };
+        for (const dir of dirs) {
+          const [x, y, step] = probe[dir];
           const color = stablePair(x, y, step);
           if (color) return color;
         }
-        return readPx(rect.left + rect.width / 2, cy);
+        return readPx(cx, cy);
       };
-      const colors: Array<[HTMLElement, string | null]> = [
-        [share, backstage ? null : stableAt(share)],
-        [titleSearch, backstage ? null : stableAt(titleSearch)],
-        [titleUser, backstage ? null : stableAt(titleUser)],
-        [
-          paragraph,
-          !backstage && activeTab === "Home" ? stableAt(paragraph) : null,
-        ],
-        [about, backstage ? stableAt(about) : null],
-      ];
+      // Reference-point scheme: sample two known-stable background spots and
+      // reuse them for every mask of the same surface, instead of probing
+      // around each control (neighbouring buttons / 1px seams made per-mask
+      // probes unreliable — the Share mask once sampled its own blue pill).
+      //  • tab colour  ← gap left of the title-bar search box
+      //  • body colour ← gap left of the Home "Paragraph Tools" group
+      //  • brand side  ← the About row's own area (Backstage side panel)
+      const tabColor = stableAt(titleSearch, ["left", "inside"]);
+      const bodyColor = stableAt(paragraph, ["left", "inside"]);
+      const sideColor = stableAt(about, ["right", "inside"]);
       let applied = 0;
-      for (const [el, color] of colors) {
+      const paint = (el: HTMLElement, color: string | null) => {
         if (color) {
           el.style.background = color;
           applied += 1;
         }
+      };
+      if (!backstage) {
+        paint(share, tabColor);
+        paint(titleSearch, tabColor);
+        paint(titleUser, tabColor);
+        if (activeTab === "Home") paint(paragraph, bodyColor);
+      } else {
+        paint(about, sideColor);
       }
       if (applied === 0) applyFallbackColors();
     } catch {
@@ -289,17 +311,30 @@ export function installWordCraftUiTweaks(
         typeof result.ui.tab === "string" && result.ui.tab
           ? result.ui.tab
           : "Home";
-      const nextBackstage = !!result.ui.backstage;
+      let nextBackstage = !!result.ui.backstage;
       const nextWidth = Array.isArray(result.canvasRect)
         ? Math.round(Number(result.canvasRect[2]) || 0)
         : 0;
       const nextTheme =
         typeof result.ui.theme === "string" ? result.ui.theme : "";
+      // §2.3 self-check: however the native Backstage got opened (a missed
+      // click interception, Alt+F, …), convert it to our File ribbon so the
+      // user never lands on the full-page blue menu.
+      if (nextBackstage && !fileRibbon.isOpen() && api.execute) {
+        void api
+          .execute("ui.backstage", { value: false })
+          .catch(() => {});
+        fileRibbon.openRibbon();
+      }
       const changed =
         nextTab !== activeTab ||
         nextBackstage !== backstage ||
         nextWidth !== canvasWidth ||
         nextTheme !== wcTheme;
+      if (fileRibbon.isOpen()) {
+        // Our ribbon replaced the native Backstage.
+        nextBackstage = false;
+      }
       if (changed) {
         activeTab = nextTab;
         backstage = nextBackstage;
@@ -315,13 +350,18 @@ export function installWordCraftUiTweaks(
     }
   };
 
-  const timer = window.setInterval(poll, 400);
+  const unschedule = scheduleWordcraftTask({
+    key: "wc-ui-tweaks",
+    everyMs: 400,
+    hiddenEveryMs: 2000,
+    fn: poll,
+  });
   requestSample();
 
   return () => {
-    window.clearInterval(timer);
+    unschedule();
     try {
-      fileRibbonCleanup();
+      fileRibbon.cleanup();
       overlay.remove();
     } catch {
       /* iframe already gone */

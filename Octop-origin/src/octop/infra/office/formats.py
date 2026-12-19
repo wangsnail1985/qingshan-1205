@@ -978,7 +978,7 @@ def from_markdown(path: str, markdown: str) -> bytes:
         return DocxDocConverter.from_markdown(markdown)
     if ext == "doc":
         raise ValueError(
-            "legacy .doc is import-only in WordCraft; save it as .docx before AI editing"
+            "旧版 .doc 仅支持导入：WordCraft 不能保存 .doc，AI 也无法写回；请先在 WordCraft 中将文件另存为 .docx 后再编辑新文件。Legacy .doc is import-only in WordCraft — use File > Save As to create a .docx and edit that instead."
         )
     if ext in ("md", "markdown"):
         return (markdown.rstrip() + "\n").encode("utf-8")
@@ -1003,7 +1003,7 @@ def append_markdown(path: str, existing: bytes, markdown: str) -> bytes:
         return append_markdown_to_docx(existing, markdown)
     if ext == "doc":
         raise ValueError(
-            "legacy .doc is import-only in WordCraft; save it as .docx before AI editing"
+            "旧版 .doc 仅支持导入：WordCraft 不能保存 .doc，AI 也无法写回；请先在 WordCraft 中将文件另存为 .docx 后再编辑新文件。Legacy .doc is import-only in WordCraft — use File > Save As to create a .docx and edit that instead."
         )
     if not existing.strip():
         return from_markdown(path, markdown)

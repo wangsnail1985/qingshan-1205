@@ -25,6 +25,9 @@ interface UseChatNavigationParams {
   ensureThreadInList: (threadId: string) => Promise<ThreadProbeResult>;
   fetchSessions: (activeId?: string) => Promise<Session[]>;
   refreshAgents: (opts?: { silent?: boolean }) => Promise<void>;
+  /** Office embed: stay on the empty/new thread instead of jumping to the
+   *  user's most recent session (issue list §4.1). */
+  skipPreferredRedirect?: boolean;
 }
 
 export function useChatNavigation({
@@ -40,6 +43,7 @@ export function useChatNavigation({
   ensureThreadInList,
   fetchSessions,
   refreshAgents,
+  skipPreferredRedirect,
 }: UseChatNavigationParams) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -139,6 +143,12 @@ export function useChatNavigation({
     const agent = resolvedAgentId;
     if (!agent) return;
     if (threadId) {
+      initialNavDone.current = agent;
+      return;
+    }
+    if (skipPreferredRedirect) {
+      // Office embed keeps its own fresh/attached thread; do not jump to the
+      // main chat's preferred session (issue §4.1).
       initialNavDone.current = agent;
       return;
     }

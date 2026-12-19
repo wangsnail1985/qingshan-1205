@@ -38,6 +38,7 @@ import {
   type WordCraftSelection,
 } from "../utils/activeWordCraftDoc";
 import { ensureWordCraftBootstrap, checkWordCraftAvailable } from "../utils/wordcraftBootstrap";
+import { scheduleWordcraftTask } from "../utils/wordcraftScheduler";
 import { installWordCraftUiTweaks } from "../utils/wordcraftUiTweaks";
 
 interface WordCraftDocInspectResult {
@@ -184,6 +185,9 @@ export default function WordCraftEditor({
   const [activeDocUnbound, setActiveDocUnbound] = useState(false);
   const [activeDocLabel, setActiveDocLabel] = useState("");
   const boundRef = useRef(true);
+  // Legacy binary .doc: WordCraft can import it but nothing can save back to
+  // that format, so AI writes are refused — nudge the user to Save As .docx.
+  const isLegacyDoc = /\.doc$/i.test(currentRel);
   // Whether the server serves the WordCraft static build at all (§2.6). When
   // false we show a setup hint instead of an iframe rendering a bare 404.
   const [wcAvailable, setWcAvailable] = useState<boolean | null>(null);
@@ -593,9 +597,8 @@ export default function WordCraftEditor({
 
   // Poll the workspace file; reload automatically when clean, prompt when dirty.
   useEffect(() => {
-    let stopped = false;
-    const timer = window.setInterval(() => {
-      if (stopped || document.hidden || loadingRef.current || savingRef.current) {
+    const runPoll = () => {
+      if (loadingRef.current || savingRef.current) {
         return;
       }
       if (!currentHashRef.current) return;
@@ -682,11 +685,14 @@ export default function WordCraftEditor({
           /* transient poll errors are ignored */
         }
       })();
-    }, 1500);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
     };
+    // Single shared scheduler (issue §5.1): paused entirely while hidden.
+    return scheduleWordcraftTask({
+      key: "wc-editor-stat",
+      everyMs: 1500,
+      skipHidden: true,
+      fn: runPoll,
+    });
   }, [agentId, fetchFile, postOpen, t]);
 
   return (
@@ -708,7 +714,7 @@ export default function WordCraftEditor({
         ...style,
       }}
     >
-      {(externalChange || error || notice || activeDocUnbound) && (
+      {(externalChange || error || notice || activeDocUnbound || isLegacyDoc) && (
         <div
           style={{
             position: "absolute",
@@ -726,14 +732,14 @@ export default function WordCraftEditor({
             boxShadow: "0 4px 16px rgba(0,0,0,0.16)",
             color: error
               ? "#cf1322"
-              : activeDocUnbound
+              : activeDocUnbound || isLegacyDoc
                 ? "#0958d9"
                 : externalChange
                   ? "#ad6800"
                   : "inherit",
             background: error
               ? "rgba(255,77,79,0.1)"
-              : activeDocUnbound
+              : activeDocUnbound || isLegacyDoc
                 ? "rgba(22,119,255,0.12)"
                 : externalChange
                   ? "rgba(250,173,20,0.16)"
@@ -744,12 +750,17 @@ export default function WordCraftEditor({
             {error ??
               (activeDocUnbound
                 ? `当前编辑器显示的不是工作区文档「${activeDocLabel || "未命名文档"}」，悬浮聊天不会写入 /${currentRel}。`
-                : externalChange
+                : isLegacyDoc
                   ? t(
-                      "office.externalChanged",
-                      "文件已被 AI 或其他窗口修改；当前有未保存的修改，重新加载会丢弃它们。",
+                      "office.legacyDoc",
+                      "旧版 .doc 仅支持导入：AI 可读取但无法写回。请通过 文件 › 另存为 保存为 .docx 后再让 AI 编辑。",
                     )
-                  : notice)}
+                  : externalChange
+                    ? t(
+                        "office.externalChanged",
+                        "文件已被 AI 或其他窗口修改；当前有未保存的修改，重新加载会丢弃它们。",
+                      )
+                    : notice)}
           </span>
           {activeDocUnbound && (
             <button

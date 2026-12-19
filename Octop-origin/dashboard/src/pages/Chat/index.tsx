@@ -24,7 +24,11 @@ import { useHitlEnabled } from "../../hooks/useHitlEnabled";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { navAllowed, userCan } from "../../utils/permissions";
 import { useChat } from "./hooks/useChat";
-import { useSessions, fetchAndSyncSessionArtifacts } from "./hooks/useSessions";
+import {
+  useSessions,
+  fetchAndSyncSessionArtifacts,
+  isPendingThread,
+} from "./hooks/useSessions";
 import * as chatStore from "./hooks/chatStore";
 import { formatRunUsage, assistantTurnsFromEnd } from "./utils/chatMessages";
 import { useChatSidebarState } from "./hooks/useChatSidebarState";
@@ -150,6 +154,11 @@ function ChatPageInner() {
   const embedMode =
     isFramed ||
     new URLSearchParams(location.search).get("embed") === "1";
+  // Office floating chat: keep an independent thread per agent instead of
+  // attaching to the main chat's preferred session (issue list §4.1).
+  const officeEmbed =
+    embedMode &&
+    new URLSearchParams(location.search).get("officeEmbed") === "1";
   const user = useCurrentUser();
   const { layoutMode } = useLayoutMode();
   const isMinimalLayout = layoutMode === "minimal";
@@ -169,6 +178,7 @@ function ChatPageInner() {
     }
     return () => document.documentElement.removeAttribute("data-office-embed");
   }, [embedMode]);
+
   const [browserRecording, setBrowserRecording] = useState(false);
   const [browserRecordingId, setBrowserRecordingId] = useState<string | null>(
     null,
@@ -224,6 +234,7 @@ function ChatPageInner() {
 
   const activeThreadId = threadId || null;
 
+
   const {
     activeAgentId,
     agents,
@@ -232,6 +243,27 @@ function ChatPageInner() {
     loading: agentsLoading,
   } = useAgent();
   const resolvedAgentId = routeAgentId || activeAgentId;
+
+  // Report the active thread so the Office host can reattach to the same
+  // independent thread on its next visit (issue §4.1). Keyed on embedMode:
+  // the in-iframe navigation to /chat/<agent>/<tid> drops the officeEmbed
+  // query, but the frame itself stays embedded.
+  useEffect(() => {
+    if (!embedMode) return;
+    if (!activeThreadId || isPendingThread(activeThreadId)) return;
+    try {
+      window.parent?.postMessage(
+        {
+          type: "octop:office-thread",
+          agentId: resolvedAgentId,
+          threadId: activeThreadId,
+        },
+        window.location.origin,
+      );
+    } catch {
+      /* detached parent */
+    }
+  }, [embedMode, activeThreadId, resolvedAgentId]);
   const hitlEnabled = useHitlEnabled(resolvedAgentId);
   const activeAgent = useMemo(
     () => agents.find((a) => a.agent_id === resolvedAgentId) ?? null,
@@ -709,6 +741,7 @@ function ChatPageInner() {
     ensureThreadInList,
     fetchSessions,
     refreshAgents,
+    skipPreferredRedirect: officeEmbed,
   });
 
   // Full projection — used by surfaces that render an *existing* agent chip

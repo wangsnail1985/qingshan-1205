@@ -226,9 +226,65 @@ export default function FloatingChat({ agentId }: { agentId: string }) {
     navigate(`${url.pathname}${url.search}${url.hash}`);
   }, [agentId, location.state, navigate]);
 
+  // Independent office thread per agent (issue list §4.1): remember the
+  // thread created from this panel so returning to Office reattaches to it
+  // instead of the main chat's preferred session.
+  const [officeThreadId, setOfficeThreadId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(`octop:office-thread:${agentId}`) || null;
+    } catch {
+      return null;
+    }
+  });
+
   const src = publicUrl(
-    `chat/${encodeURIComponent(selectedAgentId)}?embed=1`,
+    officeThreadId
+      ? `chat/${encodeURIComponent(selectedAgentId)}/${encodeURIComponent(
+          officeThreadId,
+        )}?embed=1`
+      : `chat/${encodeURIComponent(selectedAgentId)}?embed=1&officeEmbed=1`,
   );
+
+  useEffect(() => {
+    try {
+      setOfficeThreadId(
+        localStorage.getItem(`octop:office-thread:${selectedAgentId}`) || null,
+      );
+    } catch {
+      setOfficeThreadId(null);
+    }
+  }, [selectedAgentId]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const data = event.data as {
+        type?: unknown;
+        agentId?: unknown;
+        threadId?: unknown;
+      } | null;
+      if (data?.type !== "octop:office-thread") return;
+      if (
+        typeof data.agentId !== "string" ||
+        typeof data.threadId !== "string" ||
+        data.agentId !== selectedAgentId
+      ) {
+        return;
+      }
+      setOfficeThreadId(data.threadId);
+      try {
+        localStorage.setItem(
+          `octop:office-thread:${selectedAgentId}`,
+          data.threadId,
+        );
+      } catch {
+        /* storage unavailable */
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [selectedAgentId]);
 
   const iconBtnStyle = {
     display: "inline-flex",
