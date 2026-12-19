@@ -357,6 +357,35 @@ export default function WordCraftEditor({
     return () => clearActiveWordCraftSelectionReader(agentId, readSelection);
   }, [agentId, readSelection]);
 
+  // WordCraft follows the system light/dark appearance (ui.theme = system).
+  const applySystemTheme = useCallback(() => {
+    const api = (
+      iframeRef.current?.contentWindow as unknown as
+        | {
+            wordcraft?: {
+              execute?: (
+                command: string,
+                params?: Record<string, unknown>,
+              ) => Promise<unknown>;
+            };
+          }
+        | null
+        | undefined
+    )?.wordcraft;
+    if (!api?.execute) return;
+    void Promise.resolve(api.execute("ui.theme", { value: "system" })).catch(
+      () => {},
+    );
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!media?.addEventListener) return;
+    const onChange = () => applySystemTheme();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [applySystemTheme]);
+
   // Initial / path-change load.
   useEffect(() => {
     relRef.current = initialRel;
@@ -383,6 +412,7 @@ export default function WordCraftEditor({
       switch (data.type) {
         case "wordcraft:ready": {
           iframeReadyRef.current = true;
+          applySystemTheme();
           if (pendingBytesRef.current) {
             postOpen(pendingBytesRef.current, basename(relRef.current));
             setStatus("ready");
@@ -408,7 +438,7 @@ export default function WordCraftEditor({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [loadFile, postOpen]);
+  }, [applySystemTheme, loadFile, postOpen]);
 
   // Poll the workspace file; reload automatically when clean, prompt when dirty.
   useEffect(() => {

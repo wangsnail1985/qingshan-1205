@@ -20,12 +20,11 @@ import {
   Code2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import cx from "classnames";
 import { probeAuthResource, request, requestBlob } from "../../../api/request";
 import { isNotFoundApiError } from "../../../utils/apiError";
 import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import WordCraftEditor from "../../../components/WordCraftEditor";
 import FileViewer from "../../Agent/Workspace/components/FileViewer";
 import { getDocKind } from "../../Agent/Workspace/utils/docKind";
 import { isProbablyText } from "../../Agent/Workspace/utils/fileKind";
@@ -62,11 +61,10 @@ export default function FilePanelContent({
   onActionsChange,
 }: FilePanelContentProps) {
   const { t } = useTranslation();
-  const currentUser = useCurrentUser();
+  const navigate = useNavigate();
   const resolvedPath = normalizeDockFilePath(filePath);
   const [content, setContent] = useState<string>("");
   const [editMode, setEditMode] = useState(false);
-  const [wordcraftMode, setWordcraftMode] = useState(false);
   const [previewMode, setPreviewMode] = useState(true);
   const [fileLoading, setFileLoading] = useState(false);
   const [fileMissing, setFileMissing] = useState(false);
@@ -95,7 +93,6 @@ export default function FilePanelContent({
   useEffect(() => {
     if (!resolvedPath || !agentId) return;
     setEditMode(false);
-    setWordcraftMode(false);
     setPreviewMode(defaultPreviewMode(resolvedPath));
     setContent("");
     setFileMissing(false);
@@ -220,7 +217,6 @@ export default function FilePanelContent({
   const bodyFill =
     !fileMissing &&
     (editMode ||
-      wordcraftMode ||
       docKind !== null ||
       (previewMode && previewNeedsFillLayout(previewKind)));
 
@@ -279,22 +275,17 @@ export default function FilePanelContent({
           </button>
         </Tooltip>
         {isWordcraftDoc && !fileMissing && (
-          <Tooltip
-            title={
-              wordcraftMode
-                ? t("common.preview", "预览")
-                : t("office.openInWordcraft", "用 WordCraft 编辑")
-            }
-          >
+          <Tooltip title={t("office.openInWordcraft", "用 WordCraft 编辑")}>
             <button
               type="button"
-              className={cx(
-                styles.fileModalIconBtn,
-                wordcraftMode && styles.fileModalIconBtnActive,
-              )}
+              className={styles.fileModalIconBtn}
               onClick={() => {
                 setEditMode(false);
-                setWordcraftMode((v) => !v);
+                navigate(
+                  `/office?agent=${encodeURIComponent(
+                    agentId,
+                  )}&file=${encodeURIComponent(resolvedPath)}`,
+                );
               }}
               aria-label={t("office.openInWordcraft", "用 WordCraft 编辑")}
             >
@@ -351,7 +342,9 @@ export default function FilePanelContent({
     editMode,
     saving,
     isWordcraftDoc,
-    wordcraftMode,
+    resolvedPath,
+    agentId,
+    navigate,
     t,
   ]);
 
@@ -392,12 +385,6 @@ export default function FilePanelContent({
               )}
             </p>
           </div>
-        ) : viewerPath && wordcraftMode && isWordcraftDoc ? (
-          <WordCraftEditor
-            agentId={agentId}
-            path={resolvedPath}
-            author={currentUser?.username}
-          />
         ) : (
           viewerPath && (
             <FileViewer
