@@ -28,3 +28,11 @@ with zipfile.ZipFile(archive) as zf:
             shutil.copyfileobj(src, out)
 print("Extracted to", dest)
 PY
+
+# Noto Sans SC (SIL OFL 1.1): seeded into WordCraft's font store so Chinese text renders.
+mkdir -p "$DEST/fonts"
+echo "Downloading Noto Sans SC (OFL)"
+curl -fL --retry 3 -o "$DEST/fonts/NotoSansSC-VF.ttf" \
+  "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf"
+curl -fL --retry 3 -o "$DEST/fonts/OFL.txt" \
+  "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt"

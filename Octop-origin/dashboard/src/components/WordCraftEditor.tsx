@@ -24,7 +24,6 @@ import {
   type CSSProperties,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshCw } from "lucide-react";
 
 import { getApiUrl } from "../api/config";
 import { getAuthToken, requestBlob } from "../api/request";
@@ -38,6 +37,8 @@ import {
   setActiveWordCraftSelectionReader,
   type WordCraftSelection,
 } from "../utils/activeWordCraftDoc";
+import { ensureWordCraftBootstrap } from "../utils/wordcraftBootstrap";
+import { installWordCraftUiTweaks } from "../utils/wordcraftUiTweaks";
 
 interface WordCraftDocInspectResult {
   selection?: {
@@ -151,6 +152,8 @@ export default function WordCraftEditor({
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
+  const [bootReady, setBootReady] = useState(false);
+  const tweaksCleanupRef = useRef<(() => void) | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(0);
@@ -386,6 +389,36 @@ export default function WordCraftEditor({
     if (iframeReadyRef.current) applyWordCraftTheme(isDark);
   }, [applyWordCraftTheme, isDark]);
 
+  // Seed WordCraft prefs + CJK font before its iframe starts.
+  useEffect(() => {
+    let alive = true;
+    void ensureWordCraftBootstrap().finally(() => {
+      if (alive) setBootReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      tweaksCleanupRef.current?.();
+      tweaksCleanupRef.current = null;
+    };
+  }, []);
+
+  const installTweaks = useCallback(() => {
+    tweaksCleanupRef.current?.();
+    tweaksCleanupRef.current = null;
+    const el = iframeRef.current;
+    if (!el) return;
+    try {
+      tweaksCleanupRef.current = installWordCraftUiTweaks(el, () => isDarkRef.current);
+    } catch {
+      /* iframe not ready yet; the ready message retries */
+    }
+  }, []);
+
   // Initial / path-change load.
   useEffect(() => {
     relRef.current = initialRel;
@@ -413,6 +446,7 @@ export default function WordCraftEditor({
         case "wordcraft:ready": {
           iframeReadyRef.current = true;
           applyWordCraftTheme(isDarkRef.current);
+          installTweaks();
           if (pendingBytesRef.current) {
             postOpen(pendingBytesRef.current, basename(relRef.current));
             setStatus("ready");
@@ -438,7 +472,7 @@ export default function WordCraftEditor({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [applyWordCraftTheme, loadFile, postOpen]);
+  }, [applyWordCraftTheme, installTweaks, loadFile, postOpen]);
 
   // Poll the workspace file; reload automatically when clean, prompt when dirty.
   useEffect(() => {
@@ -489,20 +523,15 @@ export default function WordCraftEditor({
     };
   }, [agentId, fetchFile, postOpen, t]);
 
-  const statusText = saving
-    ? t("office.saving", "保存中…")
-    : dirty
-      ? t("office.unsaved", "未保存")
-      : status === "loading"
-        ? t("office.loading", "加载中…")
-        : savedTick > 0
-          ? t("office.savedShort", "已保存")
-          : t("office.ready", "就绪");
-
   return (
     <div
       className={className}
+      data-wc-status={status}
+      data-wc-saved={savedTick}
+      data-wc-dirty={dirty}
+      data-wc-saving={saving}
       style={{
+        position: "relative",
         display: "flex",
         flexDirection: "column",
         flex: 1,
@@ -512,76 +541,28 @@ export default function WordCraftEditor({
         ...style,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "4px 10px",
-          fontSize: 12,
-          flexShrink: 0,
-          borderBottom: "1px solid var(--fn-border, rgba(0,0,0,0.08))",
-          background: "var(--fn-bg-elevated, transparent)",
-        }}
-      >
-        <span style={{ fontWeight: 600 }}>WordCraft</span>
-        <span
-          style={{
-            opacity: 0.65,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-          title={currentRel}
-        >
-          {currentRel}
-        </span>
-        <span
-          style={{
-            marginLeft: "auto",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            flexShrink: 0,
-          }}
-        >
-          <span>{statusText}</span>
-          <button
-            type="button"
-            onClick={() => void reload()}
-            title={t("common.refresh", "刷新")}
-            aria-label={t("common.refresh", "刷新")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
-              background: "transparent",
-              color: "inherit",
-              borderRadius: 6,
-              padding: "2px 6px",
-              cursor: "pointer",
-            }}
-          >
-            <RefreshCw size={13} />
-          </button>
-        </span>
-      </div>
       {(externalChange || error || notice) && (
         <div
           style={{
+            position: "absolute",
+            top: 8,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 30,
             display: "flex",
             alignItems: "center",
             gap: 8,
-            padding: "4px 10px",
+            maxWidth: "calc(100% - 24px)",
+            padding: "5px 10px",
+            borderRadius: 8,
             fontSize: 12,
-            flexShrink: 0,
+            boxShadow: "0 4px 16px rgba(0,0,0,0.16)",
             color: error ? "#cf1322" : externalChange ? "#ad6800" : "inherit",
             background: error
-              ? "rgba(255,77,79,0.08)"
+              ? "rgba(255,77,79,0.1)"
               : externalChange
-                ? "rgba(250,173,20,0.12)"
-                : "rgba(82,196,26,0.08)",
+                ? "rgba(250,173,20,0.16)"
+                : "rgba(82,196,26,0.12)",
           }}
         >
           <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -611,21 +592,37 @@ export default function WordCraftEditor({
           )}
         </div>
       )}
-      <iframe
-        ref={iframeRef}
-        title="WordCraft"
-        src={iframeSrc}
-        style={{
-          flex: 1,
-          width: "100%",
-          minHeight: 0,
-          border: 0,
-          display: "block",
-          background: "#e6e6e6",
-        }}
-        allow="fullscreen; clipboard-read; clipboard-write"
-        allowFullScreen
-      />
+      {bootReady ? (
+        <iframe
+          ref={iframeRef}
+          title="WordCraft"
+          src={iframeSrc}
+          onLoad={installTweaks}
+          style={{
+            flex: 1,
+            width: "100%",
+            minHeight: 0,
+            border: 0,
+            display: "block",
+            background: "#e6e6e6",
+          }}
+          allow="fullscreen; clipboard-read; clipboard-write"
+          allowFullScreen
+        />
+      ) : (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "var(--fn-text-tertiary, rgba(0,0,0,0.45))",
+            fontSize: 13,
+          }}
+        >
+          {t("office.loading", "加载中…")}
+        </div>
+      )}
     </div>
   );
 }
