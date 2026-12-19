@@ -9,6 +9,8 @@
  * tracks the active tab / Backstage state through `window.wordcraft.uiInspect`.
  */
 
+import { installWordCraftFileRibbon } from "./wordcraftFileRibbon";
+
 const COLORS = {
   light: { tab: "#f0f0f0", body: "#f9f9f9", side: "#3b5bdb" },
   dark: { tab: "#1f1f1f", body: "#2c2c2c", side: "#3b5bdb" },
@@ -40,7 +42,7 @@ function makeMask(
   el.style.width = width;
   el.style.height = height;
   el.style.pointerEvents = "auto";
-  el.style.zIndex = "2147483647";
+  el.style.zIndex = "2147483000";
   return el;
 }
 
@@ -68,7 +70,7 @@ export function installWordCraftUiTweaks(
   overlay.style.position = "absolute";
   overlay.style.inset = "0";
   overlay.style.pointerEvents = "none";
-  overlay.style.zIndex = "2147483647";
+  overlay.style.zIndex = "2147483000";
 
   // Top-right Share button in the ribbon trailing strip (local coordinates; iframe is full page).
   const share = makeMask(ownerDoc, "share", null, "30px", "64px", "34px");
@@ -80,6 +82,9 @@ export function installWordCraftUiTweaks(
   overlay.appendChild(paragraph);
   overlay.appendChild(about);
   ownerDoc.body.appendChild(overlay);
+
+  // Replace WordCraft's full-page Backstage with an in-place File ribbon.
+  const fileRibbonCleanup = installWordCraftFileRibbon(iframe, ownerDoc, getDark);
 
   let activeTab = "Home";
   let backstage = false;
@@ -142,6 +147,7 @@ export function installWordCraftUiTweaks(
   return () => {
     window.clearInterval(timer);
     try {
+      fileRibbonCleanup();
       overlay.remove();
     } catch {
       /* iframe already gone */
