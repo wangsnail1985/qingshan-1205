@@ -71,6 +71,10 @@ def _office_hint(path: str, selection: dict[str, Any] | None = None) -> str:
         "写入前必须先调用 office_read_docx 读取，并把读取结果里的 sha256 作为 "
         "base_sha256 传给 office_update_docx；若返回 conflict 冲突错误，说明用户"
         "刚在编辑器里保存过，必须重新读取最新内容并把你的改动合并进去，不要覆盖。"
+        "对 .docx 需要精确改写/插入个别段落且保留图片、页眉、批注时，优先用 "
+        "office_apply_edits（edits 为 JSON 操作数组，find/text 用纯文本）；每次"
+        "AI 写入都会自动保存快照，用户要求撤销时用 office_list_versions + "
+        "office_restore_docx 回滚。"
         "目标文档一律以上面这个路径为准，不要根据历史对话里的其他文件名猜测。"
         "保存后用一两句话简短说明已写入哪个文档。"
     )

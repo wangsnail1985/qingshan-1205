@@ -6,6 +6,7 @@ import { publicUrl } from "../../utils/publicUrl";
 import { useTheme } from "../../context/ThemeContext";
 import PageShell from "../../layouts/PageShell";
 import AgentSelector from "../../components/AgentSelector";
+import { useAgent } from "../../context/AgentContext";
 import WordCraftEditor from "../../components/WordCraftEditor";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { ensureWordCraftBootstrap, checkWordCraftAvailable } from "../../utils/wordcraftBootstrap";
@@ -276,7 +277,9 @@ export default function OfficePage() {
 /**
  * WordCraft editor entry.
  *
- * - ``/office/word`` — standalone WordCraft (blank document).
+ * - ``/office/word`` — standalone WordCraft (blank document) with the floating
+ *   chat attached to the current expert, so "进入 WordCraft 就有聊天区" holds
+ *   even before a workspace file is opened.
  * - ``/office/word?agent=<id>&file=<path>`` — opens a workspace .docx in
  *   WordCraft through the ``?host=parent`` bridge and floats the real chat page
  *   at the bottom-right so AI edits land in the open document.
@@ -284,6 +287,7 @@ export default function OfficePage() {
 export function WordOfficePage() {
   const [params] = useSearchParams();
   const currentUser = useCurrentUser();
+  const { activeAgentId } = useAgent();
   const agentId = (params.get("agent") || "").trim();
   const filePath = (params.get("file") || "").trim();
 
@@ -317,9 +321,11 @@ export function WordOfficePage() {
         display: "flex",
         flexDirection: "column",
         background: "#e6e6e6",
+        position: "relative",
       }}
     >
       <StandaloneWordCraft />
+      {activeAgentId ? <FloatingChat agentId={activeAgentId} /> : null}
     </div>
   );
 }

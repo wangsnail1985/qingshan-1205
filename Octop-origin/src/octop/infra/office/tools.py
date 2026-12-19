@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from typing import Annotated, Any
 
@@ -37,9 +38,18 @@ from octop.infra.office.formats import (
     is_wordcraft_document,
     to_markdown,
 )
+from octop.infra.office.history import (
+    is_history_path,
+    list_versions,
+    restore_version_async,
+    save_snapshot_async,
+)
 
 OFFICE_READ_DOCX = "office_read_docx"
 OFFICE_UPDATE_DOCX = "office_update_docx"
+OFFICE_APPLY_EDITS = "office_apply_edits"
+OFFICE_LIST_VERSIONS = "office_list_versions"
+OFFICE_RESTORE_DOCX = "office_restore_docx"
 
 _MAX_READ_CHARS = 200_000
 
@@ -120,6 +130,8 @@ def _office_rel_path(path: str, *, agent_id: str) -> str:
     ):
         raise ValueError("cannot modify _builtin_skills")
     rel = "/".join(parts)
+    if is_history_path(rel):
+        raise ValueError("cannot touch the office snapshot history directory")
     if not is_wordcraft_document(rel):
         raise ValueError(
             "office tools only handle WordCraft document formats "
@@ -157,6 +169,133 @@ def _docx_rich_content(data: bytes) -> list[str]:
     except Exception:  # noqa: BLE001 - pre-check is best effort
         return features
     return features
+
+
+def _norm_text(value: str) -> str:
+    """Whitespace-insensitive text for paragraph matching."""
+    return re.sub(r"\s+", "", value or "")
+
+
+def _iter_doc_paragraphs(document: Any) -> list[Any]:
+    """All body paragraphs, including those inside tables (one level of nesting)."""
+    paragraphs = list(document.paragraphs)
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                paragraphs.extend(cell.paragraphs)
+    return paragraphs
+
+
+def _strip_runs(paragraph: Any) -> Any:
+    """Remove a paragraph's runs/hyperlinks, keeping its pPr (style, numbering)."""
+    for child in list(paragraph._element):
+        tag = child.tag.split("}")[-1]
+        if tag in ("r", "hyperlink", "smartTag", "sdt", "ins", "del"):
+            paragraph._element.remove(child)
+    return paragraph
+
+
+def _copy_run_format(source_run: Any, target_run: Any) -> None:
+    """Carry the source run's rPr (font/size/bold...) onto the target run."""
+    rpr = getattr(source_run._element, "rPr", None)
+    if rpr is not None:
+        target_run._element.insert(0, deepcopy(rpr))
+
+
+def _apply_docx_edits(
+    data: bytes, edits: list[Any]
+) -> tuple[bytes, int, str | None]:
+    """Apply paragraph-level edits in place; returns (bytes, applied, failure).
+
+    A failure (unknown/ambiguous find, bad op) aborts the whole batch without
+    writing, so the model can correct and retry against the original content.
+    """
+    from copy import deepcopy
+    from io import BytesIO
+
+    from docx import Document
+    from docx.oxml.ns import qn
+
+    try:
+        document = Document(BytesIO(data))
+    except Exception as exc:  # noqa: BLE001
+        return b"", 0, f"cannot parse .docx: {exc}"
+
+    paragraphs = _iter_doc_paragraphs(document)
+
+    def find_unique(find: str) -> tuple[Any | None, str | None]:
+        needle = _norm_text(find)
+        if not needle:
+            return None, "`find` is empty"
+        hits = [para for para in paragraphs if needle in _norm_text(para.text)]
+        if len(hits) == 0:
+            return None, f"no paragraph matches find={find!r}"
+        if len(hits) > 1:
+            previews = " | ".join(h.text[:40] for h in hits[:3])
+            return None, (
+                f"find={find!r} matches {len(hits)} paragraphs (need unique): {previews}"
+            )
+        return hits[0], None
+
+    applied = 0
+    for index, edit in enumerate(edits):
+        if not isinstance(edit, dict):
+            return b"", applied, f"edits[{index}] is not an object"
+        op = str(edit.get("op") or "").strip().lower()
+        text = str(edit.get("text") or "")
+
+        if op == "append":
+            paragraph = document.add_paragraph()
+            paragraph.add_run(text)
+            applied += 1
+            continue
+
+        find = str(edit.get("find") or "")
+        target, failure = find_unique(find)
+        if failure:
+            return b"", applied, f"edits[{index}]: {failure}"
+
+        if op == "replace":
+            first_run = target.runs[0] if target.runs else None
+            _strip_runs(target)
+            run = target.add_run(text)
+            if first_run is not None:
+                _copy_run_format(first_run, run)
+            applied += 1
+            continue
+
+        if op == "insert_after":
+            new_element = deepcopy(target._element)
+            # keep pPr, drop content runs
+            for child in list(new_element):
+                tag = child.tag.split("}")[-1]
+                if tag in ("r", "hyperlink", "smartTag", "sdt", "ins", "del"):
+                    new_element.remove(child)
+            run_element = new_element.makeelement(qn("w:r"), {})
+            text_element = run_element.makeelement(qn("w:t"), {})
+            text_element.set(qn("xml:space"), "preserve")
+            text_element.text = text
+            run_element.append(text_element)
+            # copy formatting from the target's first run when present
+            if target.runs:
+                rpr = getattr(target.runs[0]._element, "rPr", None)
+                if rpr is not None:
+                    run_element.insert(0, deepcopy(rpr))
+            new_element.append(run_element)
+            target._element.addnext(new_element)
+            applied += 1
+            continue
+
+        return b"", applied, (
+            f"edits[{index}]: unknown op {op!r} (replace | insert_after | append)"
+        )
+
+    if applied == 0:
+        return b"", 0, "no edits were applied"
+
+    buffer = BytesIO()
+    document.save(buffer)
+    return buffer.getvalue(), applied, None
 
 
 def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[StructuredTool]:
@@ -253,6 +392,11 @@ def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[Structure
                     "the latest content instead of overwriting."
                 )
 
+            # Pre-edit snapshot (issue 1.3): undo via office_list_versions +
+            # office_restore_docx. Best effort; failures never block the write.
+            if current:
+                await save_snapshot_async(ws, rel, current, mode=picked)
+
             warning: str | None = None
             if picked == "rewrite":
                 if current and extension_of(rel) == "docx":
@@ -283,6 +427,135 @@ def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[Structure
         except Exception as exc:  # noqa: BLE001 - tool errors are returned to the model
             return _err(str(exc))
 
+    _APPLY_EDITS_DESC = (
+        "Make surgical, format-preserving edits to a .docx in the workspace "
+        "(issue list 3.1): unlike office_update_docx(rewrite), the original "
+        "file is edited in place, so pictures, headers/footers, comments and "
+        "tables are all preserved. `edits` is a JSON array of operations "
+        "applied in order: "
+        '{"op": "replace", "find": "<existing paragraph text (full text or a '
+        'unique prefix)>", "text": "<new paragraph plain text>"} rewrites one '
+        "paragraph; "
+        '{"op": "insert_after", "find": "...", "text": "..."} inserts a new '
+        "paragraph after the match; "
+        '{"op": "append", "text": "..."} adds a paragraph at the end. '
+        "Paragraph matches are whitespace-insensitive and must be unique (an "
+        "ambiguous or missing `find` fails the whole call without writing). "
+        "`find`/`text` are plain text (no Markdown syntax). Pass `base_sha256` "
+        "from office_read_docx to detect concurrent user edits. A pre-edit "
+        "snapshot is saved automatically (undo via office_list_versions + "
+        "office_restore_docx). .docx only - other formats: use "
+        "office_update_docx(append)."
+    )
+
+    async def office_apply_edits(
+        path: Annotated[
+            str,
+            Field(description="Path of the .docx file in the workspace, e.g. '/report.docx'"),
+        ],
+        edits: Annotated[
+            str,
+            Field(description="JSON array of edit operations (see description)"),
+        ],
+        base_sha256: Annotated[
+            str | None,
+            Field(description="sha256 from office_read_docx; refuse on mismatch"),
+        ] = None,
+    ) -> str:
+        try:
+            ws, agent_id = _tool_ctx(workspace_for)
+            rel = _office_rel_path(path, agent_id=agent_id)
+            if extension_of(rel) != "docx":
+                return _err(
+                    "office_apply_edits works on .docx only (format-preserving). "
+                    "For other formats use office_update_docx(append)."
+                )
+            try:
+                parsed = json.loads(edits)
+            except Exception as exc:  # noqa: BLE001
+                return _err(f"edits is not valid JSON: {exc}")
+            if not isinstance(parsed, list) or not parsed:
+                return _err("edits must be a non-empty JSON array")
+
+            current = await ws.adownload_bytes(rel)
+            if current is None:
+                return _err(f"file not found: {path}")
+            current_sha = _sha256(current)
+            if base_sha256 and base_sha256.strip() != current_sha:
+                return _err(
+                    "conflict: the file changed since your office_read_docx "
+                    f"(base_sha256={base_sha256.strip()!r}, current={current_sha!r}). "
+                    "Re-read it and rebuild the edits against the latest content."
+                )
+
+            new_bytes, applied, failure = _apply_docx_edits(current, parsed)
+            if failure:
+                return _err(failure)
+
+            await save_snapshot_async(ws, rel, current, mode="apply_edits")
+            await ws.aupload_bytes(rel, new_bytes)
+            return _ok(
+                {
+                    "ok": True,
+                    "path": f"/{rel}",
+                    "applied": applied,
+                    "base_sha256": current_sha,
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 - tool errors are returned to the model
+            return _err(str(exc))
+
+    async def office_list_versions(
+        path: Annotated[
+            str,
+            Field(description="Path of the workspace document, e.g. '/report.docx'"),
+        ],
+    ) -> str:
+        try:
+            ws, agent_id = _tool_ctx(workspace_for)
+            rel = _office_rel_path(path, agent_id=agent_id)
+            versions = list_versions(ws, rel)
+            return _ok(
+                {
+                    "path": f"/{rel}",
+                    "versions": versions[:10],
+                    "hint": "pass a version's `file` to office_restore_docx to undo; newest-first",
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            return _err(str(exc))
+
+    async def office_restore_docx(
+        path: Annotated[
+            str,
+            Field(description="Path of the workspace document, e.g. '/report.docx'"),
+        ],
+        file: Annotated[
+            str,
+            Field(
+                description=(
+                    "Snapshot file name from office_list_versions "
+                    "(e.g. '20261219-103015-ab12cd34.bin'); identifies the "
+                    "version exactly even when two snapshots share a second"
+                )
+            ),
+        ],
+    ) -> str:
+        try:
+            ws, agent_id = _tool_ctx(workspace_for)
+            rel = _office_rel_path(path, agent_id=agent_id)
+            current = await ws.adownload_bytes(rel)
+            if current:
+                await save_snapshot_async(ws, rel, current, mode="pre_restore")
+            restored = await restore_version_async(ws, rel, file)
+            if restored is None:
+                return _err(
+                    f"no snapshot named {file!r}; call office_list_versions first"
+                )
+            return _ok({"ok": True, "path": f"/{rel}", **restored})
+        except Exception as exc:  # noqa: BLE001
+            return _err(str(exc))
+
     return [
         StructuredTool.from_function(
             coroutine=office_read_docx,
@@ -293,5 +566,27 @@ def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[Structure
             coroutine=office_update_docx,
             name=OFFICE_UPDATE_DOCX,
             description=_UPDATE_DESC,
+        ),
+        StructuredTool.from_function(
+            coroutine=office_apply_edits,
+            name=OFFICE_APPLY_EDITS,
+            description=_APPLY_EDITS_DESC,
+        ),
+        StructuredTool.from_function(
+            coroutine=office_list_versions,
+            name=OFFICE_LIST_VERSIONS,
+            description=(
+                "List the automatic pre-edit snapshots of a workspace document "
+                "(newest first). Use office_restore_docx to roll one back."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=office_restore_docx,
+            name=OFFICE_RESTORE_DOCX,
+            description=(
+                "Restore a workspace document to one of its automatic snapshots "
+                "(undo an AI edit). Takes the snapshot `file` name from "
+                "office_list_versions."
+            ),
         ),
     ]

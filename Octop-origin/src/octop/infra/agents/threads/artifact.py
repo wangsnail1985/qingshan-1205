@@ -29,6 +29,7 @@ ARTIFACT_TOOL_BASES = frozenset(
         "desktop_screenshot",
         "mobile_screenshot",
         "office_update_docx",
+        "office_apply_edits",
     }
 )
 

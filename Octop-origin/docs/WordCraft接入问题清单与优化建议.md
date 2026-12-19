@@ -2,6 +2,7 @@
 
 - 日期：2026-12-19（修订 3：第一梯队修复完成——replace 保真、乐观锁、遮罩鲁棒性、超链接重复、提示去重、部署预检面板；修订 2 补记主题缺陷修复与部署缺口）
 - 修订 4（2026-12-19）：第二梯队完成——文件标签自检降级（§2.3）、悬浮聊天独立线程（§4.1）、轮询合并降频（§5.1）、.doc 提示（§3.2）；§3.3/§3.4 按用户指示暂不处理
+- 修订 5（2026-12-19）：第三梯队完成——office_apply_edits 保真段落编辑（§3.1）、快照+版本恢复（§1.3）、工具面板 office 分组文案（§6.3）、office 工具 pytest（§6.4）、§5.3 评估结论（子域不可行，维持同源）；另按用户要求：空白 WordCraft 页也显示悬浮聊天
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -11,6 +12,8 @@
 **修订 3（2026-12-19）**：第一梯队全部落地并实测通过，涉及提交见 §10。§4.5 提示去重一并修复（改动同文件顺手完成）。§2.3「文件标签拦截」与 §3.x 能力项按计划留待后续梯队。
 
 **修订 4（2026-12-19）**：第二梯队落地（§2.3 / §4.1 / §5.1 / §3.2），明细见 §9b；§3.3、§3.4 按用户指示跳过。
+
+**修订 5（2026-12-19）**：第三梯队落地（§3.1 / §1.3 / §6.3 / §6.4 / §5.3），明细见 §9c；悬浮聊天覆盖空白文档页（用户新需求）。
 
 ---
 
@@ -413,12 +416,12 @@ MD: '访问 示例站点示例站点'
 9. `.doc` 明确提示另存为 `.docx`；PPT/Excel/PDF 占位页给状态文案（§3.2、§3.3）。
 10. 提示注入去重（§4.5，已实测确认重复，改动极小）。
 
-**第三梯队（能力建设）**
+**第三梯队（能力建设）——✅ 已完成（修订 5）**
 
-11. AI 改文档改走 WordCraft 编辑命令（§3.1）—— 收益最大的一项。
-12. 差异预览 + 撤销快照（§1.3）。
-13. WordCraft 独立子域部署与令牌策略（§5.3）。
-14. 补齐自动化测试与文档命名（§6.3、§6.4）。
+11. ✅ 保真段落编辑：`office_apply_edits`（python-docx 原地改，图片/页眉/批注保留；§3.1）。完整的"AI 走 WordCraft 命令"通道仍可作为后续增强（需前后端指令协议）。
+12. ✅ 自动快照 + `office_list_versions` / `office_restore_docx` 撤销（§1.3）；聊天侧差异预览 UI 待后续。
+13. ⚠️ §5.3 子域方案经评估不可行（host=parent 要求同源），维持同源；令牌 HttpOnly 暂缓（§9c 表内结论）。
+14. ✅ office 工具 pytest（§6.4）+ 分组文案（§6.3）；工具改名保持旧名（避免破坏存量 tools_disabled 配置），已记录。
 
 ---
 
@@ -441,6 +444,17 @@ MD: '访问 示例站点示例站点'
 | §4.1 独立线程 | FloatingChat 按 agent 持久化线程 id（`octop:office-thread:<agentId>`）：首访带 `officeEmbed=1`（ChatPage 跳过"首选会话"重定向，停在空会话）；发送创建线程后 ChatPage `postMessage octop:office-thread` 回传，宿主写 localStorage；再次进入直接 `?embed=1` 附着同一线程 | 实测：office 内两轮对话均落在 thr_01MA7EDS…；重载 Office 页 src 直达该线程；主聊天仍跳自己"最近会话"（既有行为，线程 id 相互独立不串写） |
 | §5.1 轮询合并 | 新增 `wordcraftScheduler.ts` 单一 400ms 主 tick：编辑器 stat 轮询（1500ms，后台完全暂停）、UI-tweaks 遮罩轮询（400ms→后台 2s）、功能区主题检查（500ms→后台 2s）统一注册，替代三路独立 setInterval | 构建通过；编辑器自动刷新、遮罩显隐/配色、功能区主题均正常工作 |
 | §3.2 .doc 提示 | `formats.py` 两处拒绝文案改为双语可操作指引；编辑器对 `.doc` 文档常驻蓝色横幅「旧版 .doc 仅支持导入……请另存为 .docx」 | 代码+编译验证（工作区暂无 .doc 样本，未做浏览器实测） |
+
+## 9c. 修订 5 修复明细（第三梯队，全部实测通过）
+
+| 项 | 修复内容 | 验证 |
+| --- | --- | --- |
+| §3.1 保真段落编辑 | 新工具 `office_apply_edits(path, edits, base_sha256?)`：python-docx 在**原文档**上做段落级 `replace / insert_after / append`（find 空白不敏感且要求唯一匹配，任一失败整批不写回；replace 保留段落样式并复制首个 run 字符格式）。不重建文档 → **图片、页眉页脚、批注、表格全保留**（仅 .docx；其它格式提示用 append）。已注册 manager/tool_catalog，纳入 artifact 工具基集，中间件提示优先使用 | pytest：replace 后 `inline_shapes==1`；歧义 find 整批拒绝且文件字节不变；乐观锁 conflict 生效 |
+| §1.3 快照+撤销 | 新增 `history.py`：每次 AI 写回（update/apply_edits/restore 前）自动把原文件存入工作区 `.office-history/<rel>/<ts>-<sha8>.bin`（index.json 记录，保留 10 份，pre_restore 也入档）；新工具 `office_list_versions` / `office_restore_docx(file)` 按快照文件名精确恢复（同秒双快照 ts 冲突 bug 已修：恢复按唯一 file 名匹配） | pytest：append 后快照存在且 sha=写前；restore 后内容回滚、图片保留 |
+| §6.3 分组文案 | `toolSettings.categories.office`（文档编辑 / Documents）+ ToolsPanel `CATEGORY_ORDER`/`CATEGORY_ACCENT` 补 office | 工具面板按分组显示中文标签 |
+| §6.4 自动化测试 | 新增 `tests/unit/infra/office/test_office_tools.py`（5 用例）：保图 replace、insert_after+append、歧义 find 不写回、乐观锁、快照恢复往返；连同 doc_edit 8 用例 **13 passed** | `pytest tests/unit/infra/office tests/unit/utils/test_doc_edit.py` |
+| §5.3 评估结论 | WordCraft `?host=parent` 桥接**要求同源**（HOSTING.md：跨源 iframe 无父桥，保存会退化为浏览器下载）→ 独立子域方案不可行；维持同源，`/wordcraft/*` 无鉴权风险记录在案；令牌 HttpOnly 改造涉及全站鉴权链路，暂缓 | 结论已记录，无代码改动 |
+| 空白页聊天（新需求） | `/office/word` 无 agent/file 时也渲染 `FloatingChat`（绑定当前激活专家，仍走 office 独立线程）；打开工作区文档后自动升级为文档绑定模式 | 实测：空白页右下角出现悬浮聊天，专家选择/返回工作区/折叠齐全 |
 
 ## 9. 已发现并修复（修订 2 补记）
 
