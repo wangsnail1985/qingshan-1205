@@ -1,0 +1,388 @@
+# WordCraft 接入问题清单与优化建议
+
+- 日期：2026-12-19
+- 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `f6b3a368`）与对 WordCraft 0.21.0 界面的改造
+- 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
+- 配套文档：`docs/WordCraft接入与改造说明.md`
+
+---
+
+## 0. 摘要
+
+整体链路已经跑通：工作区 `.docx` 打开、手动编辑写回、AI 通过 `office_read_docx` / `office_update_docx` 改写同一文件、编辑器自动刷新、中文正常渲染、悬浮聊天复用原聊天页。
+
+但**改造层（DOM 遮罩 + 像素级点击拦截）非常脆弱**，且**AI 写入路径缺少并发与格式保真保护**。其中 3 个问题已实测复现并可能造成用户可见的错误或数据丢失，建议在合入主线前修复：
+
+| 级别 | 问题 | 后果 |
+| --- | --- | --- |
+| P0 | AI `replace` 写回丢失图片等富内容 | 用户文档内容被清空 |
+| P0 | AI 写入无乐观锁，与用户手动编辑存在覆盖竞态 | 手动修改被覆盖且无合并机会 |
+| P1 | DOM 遮罩为固定像素，窄窗口 / 深色主题下错位并挡住正常控件 | 界面出现白块、正常按钮点不到 |
+
+其余为稳定性、可维护性与体验问题，见下文。
+
+---
+
+## 1. P0：AI 写回的内容保真与并发安全
+
+### 1.1 `mode="replace"` 会丢掉图片（实测）
+
+`office_update_docx(mode="replace")` 走 `from_markdown` → `DocxDocConverter.from_markdown`，即**用 Markdown 重新生成一份 docx**，而不是在原文档上做修改。
+
+实测（`python-docx` 构造含 1 张图片 + 1 个表格的文档）：
+
+```
+orig pictures: 1   rebuilt pictures: 0
+orig tables:   1   rebuilt tables:   1
+orig size: 37090    rebuilt size: 36593
+```
+
+而 `mode="append"` 走 `append_markdown_to_docx`，实测图片与表格都保留：
+
+```
+orig pictures: 1   after append pictures: 1
+orig tables:   1   after append tables:   1
+```
+
+问题在于**中间件提示词正在引导模型使用 replace**：
+
+```
+src/octop/infra/office/middleware.py:68
+  '必须调用 office_update_docx 把结果写入 `{path}`（整篇重写用 mode="replace"，…'
+```
+
+模型看到用户说"把文档改写为……"时，最可能选的就是 `replace` —— 图片、页眉页脚、批注、修订、复杂编号与样式都会被丢弃，且用户不会收到任何提示。
+
+**建议**
+
+1. 默认模式改为 `append`；`replace` 改名为 `rewrite` 并在工具描述中明确"会丢失图片/页眉/批注/样式"，同时在返回结果里加 `"warning": "rewrite 模式重建文档，图片与复杂格式已丢失"`。
+2. 真正的"改写整篇"应走 **WordCraft 自身的编辑命令**（`edit.replaceAll` / `text.insert` 等，见 `wordcraft.commands`），在原文档上修改后由 `file.save` 写回 —— 这样格式完整保留，也让 AI 的改动与用户在 WordCraft 里的手动编辑使用同一套文档模型（详见 §4.1）。
+3. 在写回前做一次"原文件有图片 / 页眉 / 批注，而目标格式无法表达"的预检，命中时改为 `append` 或拒绝并提示用户。
+
+### 1.2 AI 写入没有乐观锁，与用户手动编辑存在覆盖竞态
+
+编辑器侧的保存是带乐观锁的：
+
+```
+src/octop/api/routers/workspace.py:465  PUT /agents/{id}/workspace/binary?expected_sha256=…
+dashboard/src/components/WordCraftEditor.tsx:283  query.push(`expected_sha256=…`)
+```
+
+冲突返回 409，前端显示"文件已被 AI 或其他窗口修改"横幅，用户可以选择重新加载。
+
+**但 AI 写入路径完全没有这层保护**（实测代码确认）：
+
+```
+src/octop/infra/office/tools.py
+  if picked == "replace":
+      new_bytes = from_markdown(rel, content)   # 直接重建
+  await ws.aupload_bytes(rel, new_bytes)        # 无 hash 校验
+```
+
+竞态场景：
+
+1. 用户在 WordCraft 里手动改了文档（内存中 dirty，尚未保存）；
+2. 同时让 AI"把这篇改短一点"；
+3. AI 用 replace 写回磁盘 → **用户的手动修改被覆盖**（磁盘上是 AI 版本）；
+4. 编辑器轮询发现 sha 变化，但因为 dirty 只显示冲突横幅；
+5. 用户点"重新加载" → 手动修改彻底丢失；若用户不点，内存里的手动修改与磁盘上的 AI 版本长期不一致。
+
+**建议**
+
+- `office_update_docx` 增加可选 `expected_sha256` 参数：工具先读一次文件算出 hash，写回时带上；服务端比对不一致则返回冲突错误，让模型改用"先读最新内容再合并"的策略。
+- 或更简单：AI 写入前若检测到文档处于 dirty（前端把 dirty 状态通过 `office_document` 一起上报），后端**拒绝写回**并让前端提示用户"请先在 WordCraft 中保存，或允许 AI 覆盖"。
+- 至少要在写回成功后由前端明确提示"AI 已覆盖工作区文件，当前 WordCraft 中有未保存修改"，并提供"以 AI 版本为准 / 保留我的修改"两个明确选项，而不是只有"重新加载"。
+
+### 1.3 缺少 diff 预览与撤销
+
+目前 AI 改动直接落盘，用户无法：
+
+- 看到 AI 改了哪些段落；
+- 在不满意时撤销；
+- 在与手动修改冲突时选择合并。
+
+**建议**：每次 AI 写回前保存一个快照（工作区 `.octop/office-history/<file>/<ts>.bak` 或 git 化），聊天消息里附"查看差异 / 撤销本次修改"入口。
+
+---
+
+## 2. P1：对 WordCraft 界面的改造方式脆弱
+
+### 2.1 DOM 遮罩是固定像素，窄窗口下错位并挡住正常控件（实测）
+
+`wordcraftUiTweaks.ts` 用绝对定位的彩色矩形覆盖 Canvas 上的原生控件：
+
+```ts
+const share      = makeMask(ownerDoc, "share",          { right: "0",   top: "30px", width: "64px",  height: "34px" });
+const titleSearch= makeMask(ownerDoc, "title-search",   { right: "46px",top: "2px",  width: "198px", height: "26px" });
+const titleUser  = makeMask(ownerDoc, "title-user",     { right: "12px",top: "2px",  width: "32px",  height: "26px" });
+const paragraph  = makeMask(ownerDoc, "paragraph-tools",{ left: "772px",top: "60px", width: "100px", height: "100px" });
+const about      = makeMask(ownerDoc, "about",         { left: "0",   bottom: "0", width: "206px", height: "56px" });
+```
+
+WordCraft 的功能区是**按窗口宽度重排**的，遮罩坐标却是写死的。实测把 iframe 宽度从 1251px 改到 900px：
+
+- 遮罩矩形仍在 `left: 772px`（`canvasRect` 宽度已变成 900）；
+- WordCraft 的 **Paragraph Tools 组随布局左移**，900px 截图里该组仍然完整可见（遮罩没盖住它），而遮罩实际盖在了右侧的"查找 / 替换 / 编辑"区域上 —— **挡住的是正常控件，不是目标控件**。
+
+同时遮罩是 `pointer-events: auto`，所以被误盖的按钮直接点不到。
+
+**建议**
+
+1. 不要再用固定像素：改为在 `uiInspect` 里读取目标控件的实际矩形（WordCraft 的 `ui.accessTree` 能给出控件树，可据此定位"Paragraph Tools"、"共享"、"搜索命令和帮助"等名称对应的矩形），按实际矩形动态遮罩；矩形取不到时**放弃遮罩**，而不是盖错位置。
+2. 遮罩区域只做视觉遮挡（`pointer-events: none`），避免误伤交互；确实要禁用的按钮，改为在 WordCraft 侧真正禁用（例如把对应命令从 Quick Access Toolbar 移除）。
+3. 如果一定要用坐标，必须监听 `resize` / `uiInspect.canvasRect` 变化并重新计算，且加"越界即停用"的保护。
+
+### 2.2 深色主题下遮罩配色不跟随（实测）
+
+遮罩颜色按 qingshan 的 `useTheme().isDark` 选择（`#f0f0f0` / `#f9f9f9`），而 WordCraft 的主题是通过 `execute("ui.theme")` 设置的 —— 两者可以不一致（用户在 WordCraft 内自己切深色、或 qingshan 主题与 WordCraft 主题不同步）。
+
+实测切到 WordCraft 深色后取样：
+
+```
+titlebar bg (y=15,x=600)          (31, 31, 31)
+mask title-search (y=15,x=1100)   (240, 240, 240)   ← 亮色块，背景却是深色
+mask title-user   (y=15,x=1270)   (240, 240, 240)
+mask paragraph    (y=100,x=860)   (249, 249, 249)
+```
+
+截图里右上角与功能区中部出现明显白色矩形。
+
+**建议**：遮罩配色从 WordCraft 实际渲染结果取（例如对 Canvas 截图做区域采样，或直接用 `uiInspect` 暴露的主题色），而不是复用 qingshan 的主题布尔值；两者不一致时宁可不遮。
+
+### 2.3 "文件"标签的像素级点击拦截不可靠（实测）
+
+自定义功能区依赖在 Canvas 上拦截"文件"标签的点击：
+
+```ts
+// wordcraftFileRibbon.ts:1526
+return x >= 7 && x <= 52 && y >= 30 && y <= 60;
+```
+
+拦截点在 `pointerdown/mousedown/pointerup/mouseup/click` 上 `preventDefault + stopImmediatePropagation`。
+
+实测用**真实鼠标点击**"文件"标签，在 1251px / 900px / 700px 三种宽度下：
+
+```
+{ "open": "0", "backstage": false, "tab": "Design" }
+```
+
+即**自定义功能区没有打开**，WordCraft 自己切到了别的标签。这说明当前拦截方式与 WordCraft 内部事件处理顺序高度耦合，坐标稍变或事件顺序变化即失效；一旦失效，用户点击"文件"会看到原来那个蓝色全屏后台页。
+
+**建议（二选一）**
+
+- **A. 走 WordCraft 命令**：WordCraft 有 `ui.backstage` 命令与 `backstage_page` 参数，但页面级布局无法直接改写。若未来上游支持"自定义 Backstage"，应改用其接口而不是劫持点击。
+- **B. 劫持得更稳**：监听 `pointerdown` 之外，同时用 `capture` 阶段 + `pointerId` 校验，并在命中后**主动执行** `ui.backstage {value:false}` 把原生后台页关掉；坐标改为相对 Canvas 的 `getBoundingClientRect()` 计算，且加命中自检（点击后检查 `uiInspect.ui.backstage` 是否仍为 true，若已被打开则立刻关闭并显示自定义功能区）。
+
+### 2.4 自定义功能区面板同样是固定高度
+
+`wordcraftFileRibbon.ts` 中面板固定 `top: 30px; height: 128px`，只在 `canvasRect[1]` 变化时微调。WordCraft 的界面缩放（File ▸ Options ▸ Display → 界面大小，`uiScale: auto`）会改变功能区行高，导致面板与原生功能区错位。
+
+**建议**：面板高度改为跟随 `canvasRect[1] - 30`（Canvas 内容区顶部），并在 `uiScale`/窗口变化时重算。
+
+### 2.5 WordCraft 升级即失效
+
+遮罩坐标、点击区域、功能区结构全部绑定 0.21.0 的界面布局。上游一旦改版，这些改造会静默失效（表现为按钮重新出现或遮罩盖错地方），且没有任何告警。
+
+**建议**：在 `wordcraft:ready` 时记录 `appVersion`，与配置中的已知版本比对；不匹配时在界面上提示"当前 WordCraft 版本与文档定制不匹配"，并自动降级为不遮挡（宁可露出按钮，也不要盖错）。
+
+---
+
+## 3. P1：WordCraft 侧的能力没有被充分利用
+
+### 3.1 AI 改文档没有走 WordCraft 的编辑命令
+
+WordCraft 自带 400+ 条命令，其中与文档编辑直接相关的有：
+
+```
+edit.find / edit.replace / edit.replaceAll / edit.findNext
+text.insert / text.newParagraph / text.lineBreak
+select.range / select.all / caret.set
+file.save / file.saveAs / file.info / file.inspect
+```
+
+我们现在的 AI 路径是"**Markdown 中间表示 + 整文件重建**"（§1.1），而 WordCraft 已经把文档建模成结构化对象，完全可以在**原文档上做精确修改**：
+
+- 保留全部格式、图片、页眉页脚、批注、修订；
+- 改写/续写只影响指定段落；
+- 与用户在 WordCraft 里的手动编辑共享同一份文档与撤销栈。
+
+**建议（中期最有价值的一项）**：把 `office_update_docx` 升级为"**编辑指令**"形态，例如工具返回结构化操作 `{op:"replace_range", find:"…", with:"…"}` / `{op:"append_paragraph", text:"…"}`，由宿主页面在 iframe 内调用 WordCraft 命令执行，再用 `file.save` 写回工作区。工具本身仍返回结果，模型侧体验不变。
+
+### 3.2 `.doc`（旧版二进制）在 AI 路径上是死路
+
+`aiEditApp.ts` 把 `.doc` 也映射到 WordCraft，而 WordCraft 对 `.doc` 只做**导入**（不能保存为 .doc）；同时我们的 `from_markdown` 对 `.doc` 直接抛错：
+
+```
+src/octop/infra/office/formats.py
+  "legacy .doc is import-only in WordCraft; save it as .docx before AI editing"
+```
+
+用户点"AI辅助编辑"打开 .doc → 可以读、改不了、写不回，形成断路。
+
+**建议**：`.doc` 不进入 AI 辅助编辑入口，或在打开后明确提示"请先另存为 .docx"并提供一键转换（用 anydoc 读出 Markdown → 生成 .docx）。
+
+### 3.3 PPT / Excel / PDF 的 AI 能力为空
+
+`DeckCraft` / `GridCraft` / `PdfCraft` 目前是空白占位页；`aiEditApp.ts` 已把 `.pptx/.xlsx/.pdf` 路由过去，用户点进去只得到空白页，没有"即将支持"提示，也没有降级路径（如 PPT 用 `python-pptx` 读写、Excel 用 `openpyxl` 读写 —— 这两个库已在依赖里）。
+
+**建议**：占位页给出明确状态文案与"先用 Word 文档起草，再导入"的路径；后续接入 `python-pptx` / `openpyxl` 工具链。
+
+### 3.4 PDF 无法进入 WordCraft 链路
+
+`.pdf` 走 `PdfCraft`（空白页），而 WordCraft 只导出 PDF 不导入 PDF。anydoc 具备 PDF→Markdown 能力（含 OCR，但 hosted OCR 需要外部 API），可在 `PdfCraft` 里先用 anydoc 提取文本交给 AI，再把修改结果导出为 PDF。
+
+---
+
+## 4. P2：状态一致性与交互设计
+
+### 4.1 悬浮聊天与主聊天共用同一个会话线程
+
+`FloatingChat` 加载 `/chat/<agentId>?embed=1`，而 ChatPage 在没有 `threadId` 时会自动跳到"首选会话"（最近有活动的会话）：
+
+```
+dashboard/src/pages/Chat/hooks/useChatNavigation.ts:152
+  const preferred = pickPreferredSession(sessions);
+  navigate(`/chat/${agent}/${preferred.id}`, { replace: true });
+```
+
+结果：Office 页里发的消息会写进主聊天里同一个线程，用户在两个界面同时操作会互相串消息、抢占同一会话。
+
+**建议**：Office 页使用**独立线程**（如 `/chat/<agentId>?embed=1&thread=office-<agentId>-<doc>`，或强制新建会话），并在顶部展示该线程名，避免与主聊天混淆。
+
+### 4.2 选区上下文只在发送瞬间采样
+
+选区通过 `docInspect()` 在点击发送时读取（`chatStore.ts:3200`）。用户在发送前若切换了选区、或 WordCraft 在后台标签页（rAF 暂停导致 `docInspect` 超时），AI 拿到的就是空选区 —— 之前已出现过"我这边收到的 <selection> 仍然是空的"的对话。
+
+**建议**：WordCraft 侧监听选区变化并增量上报（宿主页面缓存"最近一次非空选区"），发送时优先用缓存值；或明确提示"未检测到选区"。
+
+### 4.3 文档绑定状态依赖文件名匹配，边界情况脆弱
+
+`WordCraftEditor` 通过比较"活动文档路径 basename == 工作区文件 basename"来判断绑定：
+
+```
+WordCraftEditor.tsx  →  const expected = basename(relRef.current).toLowerCase();
+```
+
+问题：
+
+- 同一目录下同名不同扩展名的文件（`a.docx` / `a.odt`）会互相误判；
+- WordCraft 内部"打开本地文件"会产生多份同名文档（实测 `file.open` 每次新建文档，`id` 递增），basename 匹配会命中错误的一份；
+- "切回工作区文档"用的是 `view.switchWindows {id}`，在没有完全匹配时退化为"重新从工作区加载"，会丢失 WordCraft 内未保存的其它文档状态。
+
+**建议**：改用稳定标识（WordCraft 打开宿主文件时回报的 `documentId`），宿主保存 `documentId ↔ 工作区路径` 映射，而不是靠文件名猜测。
+
+### 4.4 文件功能区"打开"本地文件会与工作区脱节
+
+功能区"打开"用 `<input type=file>` + `file.open {path, data}`，打开的是**没有工作区归属**的文档；此时聊天绑定会失效并提示"当前编辑器显示的不是工作区文档"。
+
+**建议**：打开本地文件时先导入工作区（`PUT /workspace/binary`），再让 WordCraft 打开工作区里的那一份，这样"打开"与"AI 辅助编辑"闭环。
+
+### 4.5 提示注入在每个模型调用里重复插入
+
+`OfficeHintMiddleware._with_office_hint` 每次 `wrap_model_call` 都会：
+- 向 `system_message` 追加提示（已用 `_HINT_MARK` 去重）；
+- **向 `messages` 里插入一条 `SystemMessage`**（`_insert_hint_before_last_user`）—— 这一路径**没有去重**。
+
+一轮里若模型调用 3 次（2 次工具调用），messages 里就会出现 2–3 份重复提示；按当前提示长度约 170–380 tokens 估算，一轮多工具任务会额外消耗数百 tokens，且提示内容会随历史一起进入缓存。
+
+**建议**：在 messages 插入路径也按 `_HINT_MARK` 去重（存在则跳过），或改为"仅在最后一条用户消息之后插入一次"。
+
+---
+
+## 5. P2：性能与资源
+
+### 5.1 多路轮询常驻
+
+| 位置 | 周期 | 作用 |
+| --- | --- | --- |
+| `WordCraftEditor.tsx:649` | 1500ms | `/workspace/stat` 轮询 + `uiInspect`（文档一致性检查） |
+| `wordcraftUiTweaks.ts:184` | 400ms | `uiInspect`（标签/后台页状态 → 遮罩显隐） |
+| `wordcraftFileRibbon.ts:1581` | 500ms | 主题变化检测 |
+| `wordcraftFileRibbon.ts`（openRibbon 内） | 每次打开 | `uiInspect`（读 tabs / canvasRect） |
+
+每个 `uiInspect` 都要跨 postMessage 进入 WASM 主线程排队应答。标签页隐藏时只有 `WordCraftEditor` 会跳过（`document.hidden` 判断），另三路不会。
+
+**建议**：合并为**单一调度器**（一个 500ms 循环驱动所有 UI 状态），并在 `document.hidden` 时整体降频到 2s；`uiInspect` 结果缓存复用。
+
+### 5.2 首屏资源体积大
+
+- `wordcraft-web-*.wasm`：**127 MB**；
+- `NotoSansSC-VF.ttf`：**17.8 MB**（首次访问需下载后再写入 IndexedDB）。
+
+`/wordcraft/*` 目前无鉴权、无速率限制，任何人都能拉走这 140MB+。
+
+**建议**：静态资源加 ETag/Range 支持与限流；字体改为按需从 CDN 取或做子集化；生产环境评估 gzip/brotli 预压缩与 `Cache-Control` 策略。
+
+### 5.3 iframe 与同源带来的安全面
+
+WordCraft 以**同源**方式嵌入（`?host=parent` 需要同源），其 WASM/JS 与 dashboard 共享 `localStorage`，其中存有 `auth_token`。上游供应链一旦被污染，理论上可直接读到登录令牌。
+
+**建议**：把 WordCraft 静态站点部署到**独立子域**（如 `docs.qingshan.art`），并用 `postMessage`（`targetOrigin` 精确指定）通信；若必须同源，则至少把令牌改为 HttpOnly Cookie（前端不直接可见）并给 iframe 加 `sandbox`（注意 `allow-same-origin` 与存储的取舍）。
+
+---
+
+## 6. P2：可维护性与一致性
+
+### 6.1 两套 Markdown 方言并存
+
+- `src/octop/infra/utils/doc_edit.py::DocxDocConverter` —— 我们自己的 docx 转换器（在线编辑与 AI 工具共用）；
+- `anydoc`（firecrawl-anydoc，已在依赖中）—— 用于读 `.odt` / `.rtf` / `.doc`。
+
+两者输出并不一致（实测同一份 docx：我们的输出无段间空行，anydoc 有），模型在不同扩展名上会看到不同风格的内容。
+
+**建议**：统一为一套：读全部走 anydoc，写全部走我们自己的转换器（anydoc 只提供读）。
+
+### 6.2 docx 转换器存在超链接文本重复（实测）
+
+```
+MD: '访问 示例站点示例站点'
+```
+
+原因：`DocxDocConverter._render_paragraph` 既遍历 `paragraph.runs`（python-docx 1.2 的 `runs` 已包含超链接内的 run），又追加 `paragraph.hyperlinks` 的文本，导致同一段文字出现两次；AI 读到后再写回就会把重复文本固化进文档。
+
+**建议**：删除 `hyperlinks` 的重复追加，或改为只在 `runs` 不含超链接 run 时才补。
+
+### 6.3 工具命名与实际能力不符
+
+工具仍叫 `office_read_docx` / `office_update_docx`，但已支持 `.odx/.rtf/.html/.md/.tex/.txt`；名称带 `docx` 会误导模型只在 docx 上使用。
+
+**建议**：新增语义更准的名字（`office_read_document` / `office_update_document`）并保留旧名别名；`tool_catalog.py` 中的分组 `"office"` 在前端 `toolSettings.categories` 里**没有对应文案**（缺 `categories.office`），工具设置面板会直接显示原始 key `office`。
+
+### 6.4 缺少针对新链路的自动化测试
+
+现有 `tests/unit/utils/test_doc_edit.py` 只覆盖 docx 转换器；新增的 `formats.py`（多格式往返）、`office/tools.py`（路径校验、格式白名单）、前端遮罩/功能区逻辑都没有测试。
+
+**建议**：至少补三组用例：多格式 Markdown 往返（含图片/表格/超链接）、`office_update_docx` 的格式白名单与 `.doc` 拒绝、遮罩/拦截在窄宽度下的行为（可用 Playwright）。
+
+---
+
+## 7. 需求对齐问题
+
+1. **"5 个图标"与实现的 4 个不一致**：需求写"Word、PPT、Excel、PDF"共 4 个（文中提到 5 个），当前实现 4 个；若确有第 5 个应用需确认名称与目标路由。
+2. **"AI辅助编辑"目前只对 docx 真正可用**：入口已按类型分流，但只有 Word 落地，其余三个是空白页；需求上"根据文档类型分别进入"已满足形态，能力待补。
+3. **文档首页的专家选择列表与"自动化"页一致**（已满足），但 Office 页面当前是 `FULLSCREEN_PATHS` 之外的普通页面，滚轮/内边距表现与自动化页并不完全一致，若要求"整体布局参考自动化"，建议改为同样走 `PageShell` + 非全屏容器（当前已用 `PageShell`，但 `/office/word` 等子页仍是全屏，视觉跳变需确认是否可接受）。
+
+---
+
+## 8. 建议的处理顺序
+
+**第一梯队（合入主线前）**
+
+1. `replace` 模式改为不丢图片：默认 `append`，`replace` 改名并加警告（§1.1）。
+2. AI 写入加乐观锁或 dirty 保护，避免覆盖用户手动编辑（§1.2）。
+3. 遮罩改为按实际控件矩形定位，失败则不遮；去掉固定像素与固定颜色（§2.1、§2.2）。
+4. 修 docx 超链接重复（§6.2）。
+
+**第二梯队（体验与稳定性）**
+
+5. "文件"标签拦截改为可自检的方案，失败时降级（§2.3）。
+6. 悬浮聊天使用独立线程，避免与主聊天串会话（§4.1）。
+7. 合并轮询为单一调度器并在后台降频（§5.1）。
+8. `.doc` 明确提示另存为 `.docx`；PPT/Excel/PDF 占位页给状态文案（§3.2、§3.3）。
+
+**第三梯队（能力建设）**
+
+9. AI 改文档改走 WordCraft 编辑命令（§3.1）—— 收益最大的一项。
+10. 差异预览 + 撤销快照（§1.3）。
+11. WordCraft 独立子域部署与令牌策略（§5.3）。
+12. 补齐自动化测试与文档命名（§6.3、§6.4）。
