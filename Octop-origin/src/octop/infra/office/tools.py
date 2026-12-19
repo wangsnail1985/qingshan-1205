@@ -1,8 +1,10 @@
-"""Built-in LangChain tools for editing Word (``.docx``) files in the workspace.
+"""Built-in LangChain tools for editing WordCraft documents in the workspace.
 
-The dashboard's WordCraft editor reads/writes the same workspace file through
-``/workspace/binary``; these tools give the chat agent a Markdown view of the
-document so AI edits and manual edits converge on one file.
+The dashboard's WordCraft editor reads/writes the same workspace files through
+``/workspace/stat`` and ``/workspace/binary``. WordCraft opens/saves ``.docx``,
+``.odt``, ``.rtf``, ``.html``, ``.md``, ``.tex`` and ``.txt`` (and imports
+legacy ``.doc``); these tools expose any of those files to the chat agent as
+Markdown so AI edits and manual edits converge on the same file.
 """
 
 from __future__ import annotations
@@ -15,7 +17,14 @@ from langchain_core.tools import StructuredTool
 from langgraph.config import get_config
 from pydantic import Field
 
-from octop.infra.utils.doc_edit import DocxDocConverter, append_markdown_to_docx
+from octop.infra.office.formats import (
+    SUPPORTED_EXTENSIONS_LABEL,
+    append_markdown,
+    extension_of,
+    from_markdown,
+    is_wordcraft_document,
+    to_markdown,
+)
 
 OFFICE_READ_DOCX = "office_read_docx"
 OFFICE_UPDATE_DOCX = "office_update_docx"
@@ -23,19 +32,24 @@ OFFICE_UPDATE_DOCX = "office_update_docx"
 _MAX_READ_CHARS = 200_000
 
 _READ_DESC = (
-    "Read a Word .docx file in the workspace and return its content as Markdown "
-    "(headings, lists, tables, bold/italic). Use this instead of read_file for .docx "
-    "files. Always read a document before editing it, because the user may have "
-    "changed it in the WordCraft editor."
+    "Read a WordCraft-openable document in the workspace (.docx, .odt, .rtf, "
+    ".html, .md, .tex, .txt; legacy .doc is read-only) and return its content as "
+    "Markdown (headings, lists, tables, bold/italic where supported). Use this "
+    "instead of read_file for those document formats. Always read a document "
+    "before editing it, because the user may have changed it in the WordCraft "
+    "editor."
 )
 _UPDATE_DESC = (
-    "Edit a Word .docx file in the workspace. `mode='replace'` rebuilds the document "
-    "body from Markdown `content` (simple formatting only; images/colors are lost). "
-    "`mode='append'` adds the Markdown `content` to the end while keeping existing "
-    "content and formatting. Read the document with office_read_docx first. When the "
-    "system context names a WordCraft document that is currently open and the user asks "
-    "you to write or revise a document/essay/report, write the result into that exact "
-    "file path with this tool so the editor refreshes instead of only replying with the text."
+    "Edit a WordCraft document in the workspace (.docx, .odt, .rtf, .html, .md, "
+    ".tex, .txt). `mode='replace'` rebuilds the document from Markdown `content` "
+    "(simple formatting only; images/colors may be simplified). `mode='append'` "
+    "adds the Markdown `content` to the end while keeping existing content. "
+    "Legacy .doc is import-only in WordCraft: read works, but updating it is "
+    "refused; ask the user to save it as .docx first. Read the document with "
+    "office_read_docx first. When the system context names a WordCraft document "
+    "that is currently open and the user asks you to write or revise a "
+    "document/essay/report, write the result into that exact file path with this "
+    "tool so the editor refreshes instead of only replying with the text."
 )
 
 
@@ -60,14 +74,17 @@ def _tool_ctx(workspace_for: Callable[[str], Any]) -> tuple[Any, str]:
     return ws, agent_id
 
 
-def _docx_rel_path(path: str, *, agent_id: str) -> str:
-    """Normalize a model-supplied path to a workspace-relative ``.docx`` path."""
+def _office_rel_path(path: str, *, agent_id: str) -> str:
+    """Normalize a model-supplied path to a workspace-relative WordCraft document path."""
     raw = (path or "").strip().replace("\\", "/")
     if raw.lower().startswith("file://"):
         raw = raw[7:]
     # Collapse host-absolute agent paths to their workspace-relative suffix.
     lower = raw.lower()
-    for marker in (f"/.octop/agents/{agent_id.lower()}/", f".octop/agents/{agent_id.lower()}/"):
+    for marker in (
+        f"/.octop/agents/{agent_id.lower()}/",
+        f".octop/agents/{agent_id.lower()}/",
+    ):
         idx = lower.rfind(marker)
         if idx >= 0:
             raw = raw[idx + len(marker) :]
@@ -83,33 +100,42 @@ def _docx_rel_path(path: str, *, agent_id: str) -> str:
     ):
         raise ValueError("cannot modify _builtin_skills")
     rel = "/".join(parts)
-    if not rel.lower().endswith(".docx"):
-        raise ValueError("office tools only handle .docx files; use read_file/edit_file for text files")
+    if not is_wordcraft_document(rel):
+        raise ValueError(
+            "office tools only handle WordCraft document formats "
+            f"({SUPPORTED_EXTENSIONS_LABEL}); use read_file/edit_file for other files"
+        )
     return rel
 
 
 def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[StructuredTool]:
-    """Return Word (.docx) read/update tools wired via ``HarnessAgentConfig.tools``."""
+    """Return WordCraft document read/update tools wired via ``HarnessAgentConfig.tools``."""
 
     async def office_read_docx(
         path: Annotated[
             str,
-            Field(description="Path of the .docx file in the workspace, e.g. '/report.docx'"),
+            Field(
+                description=(
+                    "Path of a WordCraft document in the workspace, e.g. "
+                    "'/report.docx', '/notes.md', '/slides.odt'"
+                )
+            ),
         ],
     ) -> str:
         try:
             ws, agent_id = _tool_ctx(workspace_for)
-            rel = _docx_rel_path(path, agent_id=agent_id)
+            rel = _office_rel_path(path, agent_id=agent_id)
             data = await ws.adownload_bytes(rel)
             if data is None:
                 return _err(f"file not found: {path}")
-            markdown = DocxDocConverter.to_markdown(data)
+            markdown = to_markdown(rel, data)
             truncated = len(markdown) > _MAX_READ_CHARS
             if truncated:
                 markdown = markdown[:_MAX_READ_CHARS]
             return _ok(
                 {
                     "path": f"/{rel}",
+                    "format": extension_of(rel),
                     "size": len(data),
                     "markdown": markdown,
                     "truncated": truncated,
@@ -121,7 +147,12 @@ def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[Structure
     async def office_update_docx(
         path: Annotated[
             str,
-            Field(description="Path of the .docx file in the workspace, e.g. '/report.docx'"),
+            Field(
+                description=(
+                    "Path of a WordCraft document in the workspace, e.g. "
+                    "'/report.docx', '/notes.md', '/slides.odt'"
+                )
+            ),
         ],
         content: Annotated[
             str,
@@ -136,13 +167,13 @@ def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[Structure
     ) -> str:
         try:
             ws, agent_id = _tool_ctx(workspace_for)
-            rel = _docx_rel_path(path, agent_id=agent_id)
+            rel = _office_rel_path(path, agent_id=agent_id)
             picked = (mode or "replace").strip().lower()
             if picked == "replace":
-                new_bytes = DocxDocConverter.from_markdown(content)
+                new_bytes = from_markdown(rel, content)
             elif picked == "append":
                 existing = await ws.adownload_bytes(rel)
-                new_bytes = append_markdown_to_docx(existing or b"", content)
+                new_bytes = append_markdown(rel, existing or b"", content)
             else:
                 return _err("mode must be 'replace' or 'append'")
             await ws.aupload_bytes(rel, new_bytes)
@@ -150,6 +181,7 @@ def build_office_tools(*, workspace_for: Callable[[str], Any]) -> list[Structure
                 {
                     "ok": True,
                     "path": f"/{rel}",
+                    "format": extension_of(rel),
                     "mode": picked,
                     "size": len(new_bytes),
                 }

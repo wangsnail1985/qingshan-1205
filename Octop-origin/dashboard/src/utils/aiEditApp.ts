@@ -14,7 +14,27 @@ const APP_ROUTES: Record<AiEditApp, string> = {
   pdfcraft: "/office/pdf",
 };
 
+/**
+ * Every format WordCraft opens/saves (plus legacy .doc import): all of them
+ * use the WordCraft AI editing path even when Monaco's text editor or the
+ * document preview does not classify them as generic rich documents.
+ */
+const WORDCRAFT_EXTENSIONS = new Set([
+  "docx",
+  "doc",
+  "odt",
+  "rtf",
+  "html",
+  "htm",
+  "md",
+  "markdown",
+  "tex",
+  "txt",
+]);
+
 export function getAiEditApp(path: string): AiEditApp | null {
+  const ext = path.replace(/\\/g, "/").split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
+  if (WORDCRAFT_EXTENSIONS.has(ext)) return "wordcraft";
   const kind = getDocKind(path);
   if (!kind) return null;
   switch (kind) {
