@@ -4802,6 +4802,14 @@ class AgentManager:
 
             office_tools = build_office_tools(workspace_for=_office_workspace_for)
 
+            from octop.infra.office.suite_tools import (  # noqa: PLC0415
+                build_suite_tools,
+            )
+
+            office_tools.extend(
+                build_suite_tools(workspace_for=_office_workspace_for)
+            )
+
         from octop_harness.plugins import PluginRegistry, build_plugin_tools  # noqa: PLC0415
 
         from octop.infra.agents.plugins.plugin_tool_defaults import (  # noqa: PLC0415

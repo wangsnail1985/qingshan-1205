@@ -6,8 +6,14 @@ const OfficePage = lazy(() => import("../pages/Office"));
 const WordOfficePage = lazy(() =>
   import("../pages/Office").then((m) => ({ default: m.WordOfficePage })),
 );
-const OfficeBlankPage = lazy(() =>
-  import("../pages/Office").then((m) => ({ default: m.OfficeBlankPage })),
+const DeckPage = lazy(() =>
+  import("../pages/Office/SuiteEditors").then((m) => ({ default: m.DeckPage })),
+);
+const GridPage = lazy(() =>
+  import("../pages/Office/SuiteEditors").then((m) => ({ default: m.GridPage })),
+);
+const PdfPage = lazy(() =>
+  import("../pages/Office/SuiteEditors").then((m) => ({ default: m.PdfPage })),
 );
 const ExpertsPage = lazy(() => import("../pages/Experts"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
@@ -169,9 +175,9 @@ export const routeConfigs: RouteConfig[] = [
   // Common
   { path: "/office", element: <OfficePage /> },
   { path: "/office/word", element: <WordOfficePage /> },
-  { path: "/office/deck", element: <OfficeBlankPage /> },
-  { path: "/office/grid", element: <OfficeBlankPage /> },
-  { path: "/office/pdf", element: <OfficeBlankPage /> },
+  { path: "/office/deck", element: <DeckPage /> },
+  { path: "/office/grid", element: <GridPage /> },
+  { path: "/office/pdf", element: <PdfPage /> },
   { path: "/experts", element: <ExpertsPage /> },
   { path: "/tasks", element: <CronJobsPage /> },
   { path: "/connectors", element: <ConnectorsPage /> },

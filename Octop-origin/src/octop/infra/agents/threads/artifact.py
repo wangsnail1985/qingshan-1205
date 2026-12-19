@@ -30,6 +30,9 @@ ARTIFACT_TOOL_BASES = frozenset(
         "mobile_screenshot",
         "office_update_docx",
         "office_apply_edits",
+        "deck_edit_pptx",
+        "grid_edit_xlsx",
+        "pdf_edit_pdf",
     }
 )
 

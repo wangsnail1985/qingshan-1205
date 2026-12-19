@@ -762,3 +762,76 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb {
 html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.18);
 }
+
+/* ---- Office suite editors (DeckCraft / GridCraft / PdfCraft) ---- */
+.suite-field-label {
+  display: block;
+  font-size: 12px;
+  color: var(--fn-text-secondary, #6b7280);
+  margin-bottom: 4px;
+}
+.suite-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--fn-border, rgba(0, 0, 0, 0.12));
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  background: var(--fn-bg-container, #fff);
+  color: var(--fn-text-primary, #111827);
+}
+.suite-input:focus {
+  border-color: var(--fn-color-primary, #2563eb);
+}
+.suite-banner-btn {
+  border: 1px solid var(--fn-border, rgba(0, 0, 0, 0.12));
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.suite-hint {
+  font-size: 12px;
+  color: var(--fn-text-tertiary, #9ca3af);
+}
+.suite-grid {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+.suite-grid th {
+  background: var(--fn-bg-secondary, #f3f4f6);
+  color: var(--fn-text-secondary, #6b7280);
+  font-weight: 500;
+  padding: 4px 6px;
+  border: 1px solid var(--fn-border, rgba(0, 0, 0, 0.08));
+  min-width: 32px;
+  text-align: center;
+}
+.suite-grid td {
+  border: 1px solid var(--fn-border, rgba(0, 0, 0, 0.08));
+  padding: 0;
+}
+.suite-grid td input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  outline: none;
+  padding: 5px 6px;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: var(--fn-text-primary, #111827);
+}
+.suite-grid td input:focus {
+  background: var(--fn-bg-secondary, #f3f4f6);
+}
+.suite-grid td input[data-changed="1"] {
+  background: rgba(37, 99, 235, 0.08);
+  font-weight: 600;
+}

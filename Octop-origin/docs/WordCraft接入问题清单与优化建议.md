@@ -3,6 +3,7 @@
 - 日期：2026-12-19（修订 3：第一梯队修复完成——replace 保真、乐观锁、遮罩鲁棒性、超链接重复、提示去重、部署预检面板；修订 2 补记主题缺陷修复与部署缺口）
 - 修订 4（2026-12-19）：第二梯队完成——文件标签自检降级（§2.3）、悬浮聊天独立线程（§4.1）、轮询合并降频（§5.1）、.doc 提示（§3.2）；§3.3/§3.4 按用户指示暂不处理
 - 修订 5（2026-12-19）：第三梯队完成——office_apply_edits 保真段落编辑（§3.1）、快照+版本恢复（§1.3）、工具面板 office 分组文案（§6.3）、office 工具 pytest（§6.4）、§5.3 评估结论（子域不可行，维持同源）；另按用户要求：空白 WordCraft 页也显示悬浮聊天
+- 修订 6（2026-12-20）：参考 WordCraft 架构接入 DeckCraft / GridCraft / PdfCraft（原 §3.3/§3.4 落地）——六个 AI 工具、/api/office/document 端点、三个套件编辑器页（含悬浮聊天），明细见 §9d
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -14,6 +15,8 @@
 **修订 4（2026-12-19）**：第二梯队落地（§2.3 / §4.1 / §5.1 / §3.2），明细见 §9b；§3.3、§3.4 按用户指示跳过。
 
 **修订 5（2026-12-19）**：第三梯队落地（§3.1 / §1.3 / §6.3 / §6.4 / §5.3），明细见 §9c；悬浮聊天覆盖空白文档页（用户新需求）。
+
+**修订 6（2026-12-20）**：三个套件应用接入完成（§3.3/§3.4 不再是空占位），明细见 §9d。
 
 ---
 
@@ -455,6 +458,28 @@ MD: '访问 示例站点示例站点'
 | §6.4 自动化测试 | 新增 `tests/unit/infra/office/test_office_tools.py`（5 用例）：保图 replace、insert_after+append、歧义 find 不写回、乐观锁、快照恢复往返；连同 doc_edit 8 用例 **13 passed** | `pytest tests/unit/infra/office tests/unit/utils/test_doc_edit.py` |
 | §5.3 评估结论 | WordCraft `?host=parent` 桥接**要求同源**（HOSTING.md：跨源 iframe 无父桥，保存会退化为浏览器下载）→ 独立子域方案不可行；维持同源，`/wordcraft/*` 无鉴权风险记录在案；令牌 HttpOnly 改造涉及全站鉴权链路，暂缓 | 结论已记录，无代码改动 |
 | 空白页聊天（新需求） | `/office/word` 无 agent/file 时也渲染 `FloatingChat`（绑定当前激活专家，仍走 office 独立线程）；打开工作区文档后自动升级为文档绑定模式 | 实测：空白页右下角出现悬浮聊天，专家选择/返回工作区/折叠齐全 |
+
+## 9d. 修订 6 明细（DeckCraft / GridCraft / PdfCraft 接入）
+
+参照 WordCraft 模式（同源桥接/工作区绑定/AI 工具/悬浮聊天/乐观锁+快照）为其余三种文档类型建立同类链路：
+
+**后端**
+- `src/octop/infra/office/suite.py`：三格式的核心操作（deck_outline/apply、grid_inspect/apply、pdf_inspect/apply——删除页/旋转/合并），供 AI 工具与 HTTP 端点共用；
+- `src/octop/infra/office/suite_tools.py`：6 个 AI 工具 `deck_read_pptx / deck_edit_pptx / grid_read_xlsx / grid_edit_xlsx / pdf_read_pdf / pdf_edit_pdf`，全部带 `base_sha256` 乐观锁 + `.office-history` 自动快照（恢复复用 office_list_versions/restore）；
+- `src/octop/api/routers/office_suite.py`：`GET/POST /api/office/document`（检查 + 手动保存，owner 校验、expected_sha256 409、快照），挂载于 app.py；
+- manager.py 合并构建、tool_catalog 登记（office 分组）、artifact 基集收录三个编辑工具；中间件提示按扩展名映射工具组。
+
+**前端**
+- `api/modules/officeDoc.ts`：inspect/save 封装；
+- `pages/Office/SuiteEditors.tsx`：三个编辑器页（DeckPage 幻灯片大纲编辑：标题/正文/备注+增删复制；GridPage 可编辑单元格网格+工作表页签+追加行；PdfPage 原生预览+删除页/旋转/合并工具栏），统一共享脚手架（加载/轮询冲突横幅/保存反馈），全部右下角挂 FloatingChat（office 独立线程）；
+- 路由 `/office/deck|grid|pdf` 由空白占位替换为真实编辑器（保留原路径，`aiEditApp.ts` 分流不变）。
+
+**验证**
+- pytest：新增 `test_suite_tools.py` 6 用例（deck 增改/锁、xlsx set_cells+公式保留+加表、pdf 删页/旋转、跨文件合并、冲突与快照）——office 全套 **11 passed**，连同 docx 侧共 **19 passed**；
+- 浏览器实测：Deck 页加载 sample-deck.pptx 大纲并手动改标题保存（磁盘 pptx 同步 + `deck_manual` 快照入档）；Grid 页单元格网格显示/编辑保存（磁盘 xlsx B2 更新 + `grid_manual` 快照）；Pdf 页 3 页信息、预览 iframe、操作栏齐全；三页均带悬浮聊天。
+
+**已知限制（MVP）**
+- DeckCraft 为大纲级编辑（无视觉渲染；python-pptx 无法渲染幻灯片，后续可接 LibreOffice 渲染或 Univer）；GridCraft 保存时 openpyxl 会丢弃工作簿内的图表/图片对象；PdfCraft 不支持正文改写（PDF 文本层不可编辑，仅页面级操作 + AI 读取）。
 
 ## 9. 已发现并修复（修订 2 补记）
 
