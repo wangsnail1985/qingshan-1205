@@ -73,6 +73,10 @@ class ChatTurnBody(BaseModel):
         max_length=512,
         description="Workspace .docx path currently open in the dashboard WordCraft editor.",
     )
+    office_selection: dict[str, Any] | None = Field(
+        default=None,
+        description="Text selected in the dashboard WordCraft editor (text, anchor, focus).",
+    )
     default_model: str | None = Field(
         default=None,
         description="Model ref override, e.g. `openai/gpt-4o`. Uses the agent default when omitted.",
@@ -142,6 +146,11 @@ class ChatTurnBody(BaseModel):
                 and str(payload["office_document"]).strip()
                 else None
             ),
+            office_selection=(
+                payload.get("office_selection")
+                if isinstance(payload.get("office_selection"), dict)
+                else None
+            ),
             default_model=str(model).strip()
             if isinstance(model, str) and str(model).strip()
             else None,
@@ -199,6 +208,7 @@ class UserTurnWsFrame(BaseModel):
     knowledge_base_ids: list[str] | None = None
     skills: list[str] | None = None
     office_document: str | None = None
+    office_selection: dict[str, Any] | None = None
     messages: list[dict[str, Any]] | None = None
     target_agent_ids: list[str] | None = None
     delivery: Literal["auto", "steer", "follow_up"] | None = None

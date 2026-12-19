@@ -9,7 +9,10 @@
 
 import { getApiUrl } from "../../../api/config";
 import { getAuthToken } from "../../../api/request";
-import { getActiveWordCraftDoc } from "../../../utils/activeWordCraftDoc";
+import {
+  getActiveWordCraftDoc,
+  readActiveWordCraftSelection,
+} from "../../../utils/activeWordCraftDoc";
 import type { TokenUsage } from "../../../api/types";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { buildDashboardChatWsUrl } from "../../../api/modules/wsChat";
@@ -3193,6 +3196,13 @@ async function sendTurnWebSocket(
   const state = getOrCreate(sessionId);
   const resolvedThreadId = (threadId || sessionId).trim();
 
+  // Capture the WordCraft selection now (send click), before the socket opens.
+  const officeDocAtSend = getActiveWordCraftDoc();
+  const officeSelection =
+    officeDocAtSend && officeDocAtSend.agentId === agentId
+      ? await readActiveWordCraftSelection(agentId)
+      : null;
+
   if (liveSockets.has(sessionId)) {
     // Replace prior socket for this session without cancelling the server turn.
     closeLiveSocket(sessionId, { intentional: true });
@@ -3283,6 +3293,9 @@ async function sendTurnWebSocket(
       const activeOfficeDoc = getActiveWordCraftDoc();
       if (activeOfficeDoc && activeOfficeDoc.agentId === agentId) {
         payload.office_document = activeOfficeDoc.path;
+        if (officeSelection && activeOfficeDoc.path === officeDocAtSend?.path) {
+          payload.office_selection = officeSelection;
+        }
       }
       ws.send(JSON.stringify(payload));
     };

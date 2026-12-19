@@ -1,13 +1,15 @@
 """Per-turn system-prompt hint for the WordCraft document open in the dashboard.
 
-The dashboard sends ``office_document`` with a chat turn when the right-side
-WordCraft editor has a workspace ``.docx`` open. The model needs to know the
-exact path and that writing tasks should go into that file so the editor
-refreshes, instead of only answering in chat.
+The dashboard sends ``office_document`` (and optional ``office_selection``)
+with a chat turn when the right-side WordCraft editor has a workspace ``.docx``
+open. The model needs to know the exact path and the selected text so writing
+tasks land in that file and the editor refreshes, instead of only answering in
+chat.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -24,8 +26,42 @@ def _active_office_document() -> str:
     return raw.strip() if isinstance(raw, str) and raw.strip() else ""
 
 
-def _office_hint(path: str) -> str:
+def _active_office_selection() -> dict[str, Any] | None:
+    cfg = get_config().get("configurable") or {}
+    raw = cfg.get("office_selection")
+    if isinstance(raw, dict) and isinstance(raw.get("text"), str) and raw["text"].strip():
+        return raw
+    return None
+
+
+def _selection_block(selection: dict[str, Any]) -> str:
+    text = str(selection.get("text") or "").strip()
+    if not text:
+        return ""
+    if len(text) > 12_000:
+        text = text[:12_000] + "…"
+    pos_note = ""
+    anchor = selection.get("anchor")
+    focus = selection.get("focus")
+    if isinstance(anchor, dict) and isinstance(focus, dict):
+        try:
+            pos_note = (
+                f"（选区起点 {json.dumps(anchor, ensure_ascii=False)}，"
+                f"终点 {json.dumps(focus, ensure_ascii=False)}）"
+            )
+        except (TypeError, ValueError):
+            pos_note = ""
     return (
+        "### 用户当前选中的文本\n"
+        "用户在 WordCraft 编辑器中选中了下面这段原文（当用户说“选中部分”“这段”“选区”时即指这段）：\n"
+        f"<selection{pos_note}>\n{text}\n</selection>\n"
+        "如果用户要求改写、润色、翻译、续写或修改选中的内容：先调用 office_read_docx 读取全文，"
+        "只改写这段选中文本，其余内容保持原样，然后用 office_update_docx 写回全文。"
+    )
+
+
+def _office_hint(path: str, selection: dict[str, Any] | None = None) -> str:
+    hint = (
         f"## {_HINT_MARK}\n"
         f"用户当前在右侧 WordCraft 编辑器中打开了工作区文档 `{path}`。"
         "当用户要求写、起草、改写、续写、翻译或修改短文、文章、报告、信件、总结等文档内容时，"
@@ -35,24 +71,53 @@ def _office_hint(path: str) -> str:
         "写入前如需了解当前内容或保留用户手动修改，先调用 office_read_docx 读取。"
         "保存后用一两句话简短说明已写入哪个文档。"
     )
+    if selection:
+        block = _selection_block(selection)
+        if block:
+            hint = f"{hint}\n\n{block}"
+    return hint
+
+
+def _insert_hint_before_last_user(messages: list[Any], hint: str) -> list[Any]:
+    """Put the hint right before the latest user message so history cannot drown it."""
+    note = SystemMessage(content=hint)
+    for idx in range(len(messages) - 1, -1, -1):
+        item = messages[idx]
+        if isinstance(item, dict):
+            role = str(item.get("role") or "")
+        else:
+            role = str(getattr(item, "type", "") or getattr(item, "role", "") or "")
+        if role in ("human", "user"):
+            return [*messages[:idx], note, *messages[idx:]]
+    return [*messages, note]
 
 
 def _with_office_hint(request: ModelRequest[Any]) -> ModelRequest[Any]:
     path = _active_office_document()
     if not path:
         return request
+    selection = _active_office_selection()
+    hint = _office_hint(path, selection)
+    msgs = list(request.messages or [])
+    msgs = _insert_hint_before_last_user(msgs, hint)
     base = request.system_message
     if base is None:
-        return request.override(system_message=SystemMessage(content=_office_hint(path)))
+        return request.override(
+            system_message=SystemMessage(content=hint),
+            messages=msgs,
+        )
     content = base.content if isinstance(base.content, str) else str(base.content)
     if _HINT_MARK in content:
-        return request
-    merged = f"{content}\n\n{_office_hint(path)}" if content else _office_hint(path)
-    return request.override(system_message=base.model_copy(update={"content": merged}))
+        return request.override(messages=msgs)
+    merged = f"{content}\n\n{hint}" if content else hint
+    return request.override(
+        system_message=base.model_copy(update={"content": merged}),
+        messages=msgs,
+    )
 
 
 class OfficeHintMiddleware(AgentMiddleware[Any, Any]):
-    """Tell the model which WordCraft document is open and to write results into it."""
+    """Tell the model which WordCraft document is open and what is selected."""
 
     def wrap_model_call(
         self,

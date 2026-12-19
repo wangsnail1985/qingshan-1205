@@ -1763,6 +1763,13 @@ class GlobalProcessor:
                 configurable = {}
                 request["configurable"] = configurable
             configurable["office_document"] = office_document.strip()[:512]
+        office_selection = meta.get("office_selection")
+        if isinstance(office_selection, dict) and str(office_selection.get("text") or "").strip():
+            configurable = request.get("configurable")
+            if not isinstance(configurable, dict):
+                configurable = {}
+                request["configurable"] = configurable
+            configurable["office_selection"] = office_selection
         self._apply_turn_hitl_policy(thread_id, meta)
         return self._stamp_turn_conversation_mode(
             request,

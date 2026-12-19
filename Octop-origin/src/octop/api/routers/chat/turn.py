@@ -393,6 +393,15 @@ def build_dashboard_inbound(
     if turn.office_document:
         # Workspace .docx open in the dashboard WordCraft editor (per-turn UI context).
         metadata["office_document"] = turn.office_document.strip()[:512]
+    if isinstance(turn.office_selection, dict):
+        raw_sel_text = turn.office_selection.get("text")
+        if isinstance(raw_sel_text, str) and raw_sel_text.strip():
+            selection: dict[str, Any] = {"text": raw_sel_text.strip()[:20_000]}
+            for pos_key in ("anchor", "focus"):
+                raw_pos = turn.office_selection.get(pos_key)
+                if isinstance(raw_pos, dict):
+                    selection[pos_key] = raw_pos
+            metadata["office_selection"] = selection
     if prepared.composer_context:
         metadata[COMPOSER_CTX_KEY] = prepared.composer_context
     if prepared.inbound_attachments:

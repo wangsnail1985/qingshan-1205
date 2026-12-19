@@ -32,8 +32,25 @@ import { withFromWorkspace } from "../utils/fromWorkspace";
 import { publicUrl } from "../utils/publicUrl";
 import {
   clearActiveWordCraftDoc,
+  clearActiveWordCraftSelectionReader,
   setActiveWordCraftDoc,
+  setActiveWordCraftSelectionReader,
+  type WordCraftSelection,
 } from "../utils/activeWordCraftDoc";
+
+interface WordCraftDocInspectResult {
+  selection?: {
+    text?: string;
+    anchor?: unknown;
+    focus?: unknown;
+  };
+}
+
+interface WordCraftPageApi {
+  docInspect?: (
+    params: Record<string, unknown>,
+  ) => Promise<WordCraftDocInspectResult>;
+}
 
 export interface WordCraftEditorProps {
   agentId: string;
@@ -304,6 +321,41 @@ export default function WordCraftEditor({
     });
     return () => clearActiveWordCraftDoc(agentId, docPath);
   }, [agentId, currentRel]);
+
+  // Read the editor's live selection through its page command API.
+  const readSelection = useCallback(async (): Promise<WordCraftSelection | null> => {
+    const api = (
+      iframeRef.current?.contentWindow as unknown as
+        | { wordcraft?: WordCraftPageApi }
+        | null
+        | undefined
+    )?.wordcraft;
+    if (!api?.docInspect) return null;
+    const result = await api.docInspect({});
+    const sel = result?.selection;
+    if (!sel || typeof sel.text !== "string" || !sel.text.trim()) return null;
+    const samePos = (a: unknown, b: unknown): boolean => {
+      if (!a || !b || typeof a !== "object" || typeof b !== "object") {
+        return false;
+      }
+      const pa = a as { story?: unknown; path?: unknown; off?: unknown };
+      const pb = b as { story?: unknown; path?: unknown; off?: unknown };
+      return (
+        pa.story === pb.story &&
+        pa.off === pb.off &&
+        JSON.stringify(pa.path) === JSON.stringify(pb.path)
+      );
+    };
+    // A collapsed caret is not a selection.
+    if (samePos(sel.anchor, sel.focus)) return null;
+    return { text: sel.text, anchor: sel.anchor, focus: sel.focus };
+  }, []);
+
+  useEffect(() => {
+    if (!agentId) return;
+    setActiveWordCraftSelectionReader(agentId, readSelection);
+    return () => clearActiveWordCraftSelectionReader(agentId, readSelection);
+  }, [agentId, readSelection]);
 
   // Initial / path-change load.
   useEffect(() => {
