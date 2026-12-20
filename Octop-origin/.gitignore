@@ -128,5 +128,8 @@ scripts/lh_image_install_octop_tencentos.sh
 .octop-data/
 
 
-# test-office: downloaded WordCraft web build (run scripts/fetch-wordcraft-web.sh)
+# test-office: downloaded ArtCraft web builds (run scripts/fetch-wordcraft-web.sh / fetch-craft-web.sh)
 vendor/wordcraft-web/
+vendor/deckcraft-web/
+vendor/gridcraft-web/
+vendor/pdfcraft-web/

@@ -7,13 +7,13 @@ const WordOfficePage = lazy(() =>
   import("../pages/Office").then((m) => ({ default: m.WordOfficePage })),
 );
 const DeckPage = lazy(() =>
-  import("../pages/Office/SuiteEditors").then((m) => ({ default: m.DeckPage })),
+  import("../pages/Office/CraftPages").then((m) => ({ default: m.DeckPage })),
 );
 const GridPage = lazy(() =>
-  import("../pages/Office/SuiteEditors").then((m) => ({ default: m.GridPage })),
+  import("../pages/Office/CraftPages").then((m) => ({ default: m.GridPage })),
 );
 const PdfPage = lazy(() =>
-  import("../pages/Office/SuiteEditors").then((m) => ({ default: m.PdfPage })),
+  import("../pages/Office/CraftPages").then((m) => ({ default: m.PdfPage })),
 );
 const ExpertsPage = lazy(() => import("../pages/Experts"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));

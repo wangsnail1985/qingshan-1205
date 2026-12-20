@@ -1,0 +1,202 @@
+/**
+ * DeckCraft / GridCraft / PdfCraft entries — mirror WordOfficePage:
+ *
+ * - ``/office/<app>`` — standalone ArtCraft WASM app (blank/sample) with the
+ *   floating chat attached to the active expert.
+ * - ``/office/<app>?agent=<id>&file=<path>`` — opens the workspace file in
+ *   the same-origin iframe through its `?host=parent` bridge and floats the
+ *   real chat page so AI tools and manual edits converge on the same file.
+ */
+
+import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+
+import { useAgent } from "../../context/AgentContext";
+import CraftEditor from "../../components/CraftEditor";
+import FloatingChat from "./FloatingChat";
+import { publicUrl } from "../../utils/publicUrl";
+import {
+  CRAFT_FETCH_HINTS,
+  CRAFT_LABELS,
+  checkCraftAvailable,
+  type CraftApp,
+} from "../../utils/craftApps";
+
+type BoundCraft = Exclude<CraftApp, "wordcraft">;
+
+function StandaloneCraft({
+  craft,
+  query,
+}: {
+  craft: BoundCraft;
+  query?: string;
+}) {
+  const { t } = useTranslation();
+  const appLabel = CRAFT_LABELS[craft];
+  const [available, setAvailable] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void checkCraftAvailable(craft).then((ok) => {
+      if (alive) setAvailable(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [craft]);
+
+  const retry = useCallback(() => {
+    setAvailable(null);
+    void checkCraftAvailable(craft, true).then((ok) => setAvailable(ok));
+  }, [craft]);
+
+  if (available === false) {
+    return (
+      <div
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 10,
+          padding: "0 32px",
+          textAlign: "center",
+          color: "var(--fn-text-secondary, rgba(0,0,0,0.6))",
+          fontSize: 13,
+          lineHeight: 1.7,
+        }}
+      >
+        <div
+          style={{
+            fontSize: 15,
+            fontWeight: 600,
+            color: "var(--fn-text-primary, #111827)",
+          }}
+        >
+          {t("office.craftNotInstalledTitle", "{{app}} 编辑器未安装到本服务器", {
+            app: appLabel,
+          })}
+        </div>
+        <div>
+          {t(
+            "office.craftNotInstalledHint",
+            "请在能访问 GitHub 的机器上运行 {{script}}，把生成的目录放到服务端数据目录后重启服务。",
+            { script: CRAFT_FETCH_HINTS[craft] },
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={retry}
+          style={{
+            border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+            background: "transparent",
+            color: "inherit",
+            borderRadius: 6,
+            padding: "4px 14px",
+            cursor: "pointer",
+          }}
+        >
+          {t("common.retry", "重试")}
+        </button>
+      </div>
+    );
+  }
+
+  if (!available) {
+    return (
+      <div
+        style={{
+          flex: 1,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "var(--fn-text-tertiary, rgba(0,0,0,0.45))",
+          fontSize: 13,
+        }}
+      >
+        {t("office.loading", "加载中…")}
+      </div>
+    );
+  }
+
+  const src = `${publicUrl(`${craft}/`)}${query ? `?${query}` : ""}`;
+  return (
+    <iframe
+      title={appLabel}
+      src={src}
+      style={{
+        flex: 1,
+        width: "100%",
+        minHeight: 0,
+        border: 0,
+        display: "block",
+        background: "#e6e6e6",
+      }}
+      allow="fullscreen; clipboard-read; clipboard-write"
+      allowFullScreen
+    />
+  );
+}
+
+function CraftOfficePage({
+  craft,
+  standaloneQuery,
+}: {
+  craft: BoundCraft;
+  standaloneQuery?: string;
+}) {
+  const [params] = useSearchParams();
+  const { activeAgentId } = useAgent();
+  const agentId = (params.get("agent") || "").trim();
+  const filePath = (params.get("file") || "").trim();
+  const chatAgentId = agentId || activeAgentId || "";
+
+  if (agentId && filePath) {
+    return (
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          background: "var(--fn-bg-layout, #f5f5f5)",
+          position: "relative",
+        }}
+      >
+        <CraftEditor craft={craft} agentId={agentId} path={filePath} />
+        <FloatingChat agentId={agentId} />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        flex: 1,
+        minHeight: 0,
+        display: "flex",
+        flexDirection: "column",
+        background: "#e6e6e6",
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
+      <StandaloneCraft craft={craft} query={standaloneQuery} />
+      {chatAgentId ? <FloatingChat agentId={chatAgentId} /> : null}
+    </div>
+  );
+}
+
+export function DeckPage() {
+  return <CraftOfficePage craft="deckcraft" standaloneQuery="blank" />;
+}
+
+export function GridPage() {
+  return <CraftOfficePage craft="gridcraft" />;
+}
+
+export function PdfPage() {
+  return <CraftOfficePage craft="pdfcraft" />;
+}

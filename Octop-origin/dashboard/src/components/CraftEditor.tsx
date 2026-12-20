@@ -1,0 +1,708 @@
+/**
+ * CraftEditor — embeds a bundled ArtCraft web app (DeckCraft / GridCraft /
+ * PdfCraft — WASM) inside a same-origin iframe and bridges its files to a
+ * qingshan workspace file, mirroring WordCraftEditor.
+ *
+ * Shared craft-web-host protocol (?host=parent, see each app's HOSTING.md):
+ *   iframe -> parent: <app>:ready    { version, appVersion }
+ *   parent -> iframe: <app>:open     { name, bytes }
+ *   iframe -> parent: <app>:save     { name, saveAs?, bytes }
+ *   iframe -> parent: <app>:dirty    { dirty }
+ *   iframe -> parent: <app>:failed   { error }
+ *
+ * The workspace file stays the single source of truth: saves go through
+ * PUT /agents/{id}/workspace/binary (optional expected_sha256 guard), and a
+ * 1.5s stat poll reloads the editor when the chat AI tools or another window
+ * change the file.
+ */
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { useTranslation } from "react-i18next";
+
+import { getApiUrl } from "../api/config";
+import { getAuthToken, requestBlob } from "../api/request";
+import { withFromWorkspace } from "../utils/fromWorkspace";
+import { publicUrl } from "../utils/publicUrl";
+import {
+  clearActiveWordCraftDoc,
+  setActiveWordCraftDoc,
+} from "../utils/activeWordCraftDoc";
+import { scheduleWordcraftTask } from "../utils/wordcraftScheduler";
+import {
+  CRAFT_FETCH_HINTS,
+  CRAFT_LABELS,
+  checkCraftAvailable,
+  type CraftApp,
+} from "../utils/craftApps";
+
+type BoundCraft = Exclude<CraftApp, "wordcraft">;
+
+export interface CraftEditorProps {
+  craft: BoundCraft;
+  agentId: string;
+  /** Workspace file path (workspace-relative, leading '/', or host-absolute). */
+  path: string;
+  /** Name signed on comments / notes inside the app. */
+  author?: string;
+  className?: string;
+  style?: CSSProperties;
+}
+
+interface CraftSaveMessage {
+  type: string;
+  name?: string;
+  saveAs?: boolean;
+  bytes?: ArrayBuffer | Uint8Array;
+}
+
+function toWorkspaceRel(raw: string, agentId: string): string {
+  let p = (raw || "").trim().replace(/\\/g, "/");
+  if (p.toLowerCase().startsWith("file://")) p = p.slice(7);
+  const lower = p.toLowerCase();
+  const id = agentId.toLowerCase();
+  for (const marker of [
+    `/.octop/agents/${id}/`,
+    `.octop/agents/${id}/`,
+    `/.octop/workspaces/${id}/`,
+    `.octop/workspaces/${id}/`,
+  ]) {
+    const idx = lower.lastIndexOf(marker);
+    if (idx >= 0) {
+      p = p.slice(idx + marker.length);
+      break;
+    }
+  }
+  return p.replace(/^\/+/, "");
+}
+
+function basename(rel: string): string {
+  return rel.split("/").filter(Boolean).pop() || "document";
+}
+
+function safeFileName(name: string): string {
+  return name.replace(/[\\/]/g, "_").trim();
+}
+
+function siblingRel(rel: string, name: string): string {
+  const safe = safeFileName(name);
+  const cut = rel.lastIndexOf("/");
+  return cut >= 0 ? `${rel.slice(0, cut)}/${safe}` : safe;
+}
+
+async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  try {
+    if (!globalThis.crypto?.subtle) return "";
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return "";
+  }
+}
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = getAuthToken();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
+export default function CraftEditor({
+  craft,
+  agentId,
+  path,
+  author,
+  className,
+  style,
+}: CraftEditorProps) {
+  const { t } = useTranslation();
+  const appLabel = CRAFT_LABELS[craft];
+  const initialRel = useMemo(
+    () => toWorkspaceRel(path, agentId),
+    [path, agentId],
+  );
+  const [currentRel, setCurrentRel] = useState(initialRel);
+  const relRef = useRef(initialRel);
+
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const iframeReadyRef = useRef(false);
+  const canOpenRef = useRef(false);
+  const fontSeededRef = useRef(false);
+  const pendingBytesRef = useRef<ArrayBuffer | null>(null);
+  const currentHashRef = useRef("");
+  const dirtyRef = useRef(false);
+  const savingRef = useRef(false);
+  const loadingRef = useRef(false);
+
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedTick, setSavedTick] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [externalChange, setExternalChange] = useState(false);
+  const externalShaRef = useRef("");
+  const dismissedExternalShaRef = useRef("");
+
+  const iframeSrc = useMemo(() => {
+    const params = new URLSearchParams({ host: "parent" });
+    if (author) params.set("author", author);
+    return `${publicUrl(`${craft}/`)}?${params.toString()}`;
+  }, [author, craft]);
+
+  const fetchFile = useCallback(
+    async (rel: string): Promise<ArrayBuffer> => {
+      const blob = await requestBlob(
+        withFromWorkspace(
+          `/agents/${agentId}/workspace/download?path=${encodeURIComponent(`/${rel}`)}`,
+        ),
+      );
+      return blob.arrayBuffer();
+    },
+    [agentId],
+  );
+
+  const postOpen = useCallback(
+    (bytes: ArrayBuffer, name: string) => {
+      const win = iframeRef.current?.contentWindow;
+      if (!win) return;
+      win.postMessage(
+        { type: `${craft}:open`, name, bytes },
+        window.location.origin,
+      );
+    },
+    [craft],
+  );
+
+  // DeckCraft's web build ships no CJK font; register Noto Sans SC through its
+  // `font.add` command before handing it the presentation so Chinese text
+  // renders instead of tofu boxes. (The font is per-session, so re-run on
+  // every iframe mount.)
+  const seedDeckCraftFont = useCallback(async () => {
+    if (craft !== "deckcraft") return;
+    const api = (
+      iframeRef.current?.contentWindow as unknown as
+        | {
+            deckcraft?: {
+              execute?: (
+                command: string,
+                params?: Record<string, unknown>,
+              ) => Promise<unknown>;
+            };
+          }
+        | null
+        | undefined
+    )?.deckcraft;
+    if (!api?.execute) return;
+    try {
+      const res = await fetch(publicUrl(`${craft}/fonts/NotoSansSC-VF.ttf`));
+      if (!res.ok) return;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      await api.execute("font.add", { data: btoa(binary) });
+    } catch (err) {
+      console.warn("DeckCraft CJK font seed failed", err);
+    }
+  }, [craft]);
+
+  const loadFile = useCallback(
+    async (opts?: { silent?: boolean }): Promise<boolean> => {
+      if (loadingRef.current) return false;
+      loadingRef.current = true;
+      if (!opts?.silent) {
+        setStatus("loading");
+        setError(null);
+      }
+      try {
+        const rel = relRef.current;
+        const bytes = await fetchFile(rel);
+        const hash = await sha256Hex(bytes);
+        currentHashRef.current = hash;
+        pendingBytesRef.current = bytes;
+        setExternalChange(false);
+        if (canOpenRef.current) {
+          postOpen(bytes, basename(rel));
+          setStatus("ready");
+        }
+        return true;
+      } catch (err) {
+        setStatus("error");
+        setError(err instanceof Error ? err.message : String(err));
+        return false;
+      } finally {
+        loadingRef.current = false;
+      }
+    },
+    [fetchFile, postOpen],
+  );
+
+  const reload = useCallback(async () => {
+    if (
+      dirtyRef.current &&
+      !window.confirm(
+        t("office.discardConfirm", "放弃未保存的修改并重新加载？"),
+      )
+    ) {
+      return;
+    }
+    setNotice(null);
+    dismissedExternalShaRef.current = "";
+    const ok = await loadFile({ silent: true });
+    if (ok) setNotice(t("office.reloaded", "已重新加载"));
+  }, [loadFile, t]);
+
+  const keepLocalEdits = useCallback(() => {
+    dismissedExternalShaRef.current = externalShaRef.current;
+    setExternalChange(false);
+  }, []);
+
+  const handleSave = useCallback(
+    async (data: CraftSaveMessage) => {
+      const raw = data.bytes;
+      const bytes =
+        raw instanceof Uint8Array
+          ? raw.slice().buffer
+          : raw instanceof ArrayBuffer
+            ? raw
+            : null;
+      if (!bytes) return;
+
+      const sourceRel = relRef.current;
+      const sourceBase = basename(sourceRel);
+      const incomingName = safeFileName(data.name || "") || sourceBase;
+      const sameFile = incomingName.toLowerCase() === sourceBase.toLowerCase();
+      const targetRel = sameFile
+        ? sourceRel
+        : siblingRel(sourceRel, incomingName);
+
+      savingRef.current = true;
+      setSaving(true);
+      setError(null);
+      try {
+        const query = [`path=${encodeURIComponent(`/${targetRel}`)}`];
+        if (sameFile && currentHashRef.current) {
+          query.push(
+            `expected_sha256=${encodeURIComponent(currentHashRef.current)}`,
+          );
+        }
+        const response = await fetch(
+          getApiUrl(`/agents/${agentId}/workspace/binary?${query.join("&")}`),
+          {
+            method: "PUT",
+            headers: authHeaders({
+              "Content-Type": "application/octet-stream",
+            }),
+            body: bytes,
+          },
+        );
+        if (!response.ok) {
+          if (response.status === 409) {
+            setExternalChange(true);
+            throw new Error(
+              t(
+                "office.conflict",
+                "文件已被 AI 或其他窗口修改，请重新加载后再保存",
+              ),
+            );
+          }
+          const text = await response.text().catch(() => "");
+          throw new Error(
+            `${t("office.saveFailed", "保存失败")}: ${response.status} ${text}`,
+          );
+        }
+        const out = (await response.json().catch(() => ({}))) as {
+          sha256?: string;
+        };
+        const newHash = out.sha256 || (await sha256Hex(bytes));
+        if (sameFile) {
+          currentHashRef.current = newHash;
+        } else {
+          // Save As (or export to a sibling file): write next to the original.
+          // Apps without an explicit `saveAs` field (GridCraft) are treated as
+          // Save As when the extension stays the same (an export to .pdf/.csv
+          // stays a sibling copy).
+          const extOf = (value: string) => {
+            const dot = value.lastIndexOf(".");
+            return dot >= 0 ? value.slice(dot).toLowerCase() : "";
+          };
+          const switchBound =
+            data.saveAs === true ||
+            (data.saveAs === undefined &&
+              extOf(incomingName) === extOf(sourceBase));
+          if (switchBound) {
+            currentHashRef.current = newHash;
+            relRef.current = targetRel;
+            setCurrentRel(targetRel);
+            setExternalChange(false);
+            try {
+              const url = new URL(window.location.href);
+              if (url.pathname.startsWith("/office")) {
+                url.searchParams.set("agent", agentId);
+                url.searchParams.set("file", `/${targetRel}`);
+                window.history.replaceState(
+                  window.history.state,
+                  "",
+                  `${url.pathname}${url.search}`,
+                );
+              }
+            } catch {
+              /* ignore URL update failures */
+            }
+          }
+        }
+        dirtyRef.current = false;
+        setDirty(false);
+        setExternalChange(false);
+        setNotice(t("office.saved", "已保存到工作区"));
+        setSavedTick((n) => n + 1);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [agentId, t],
+  );
+
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+
+  // Bind the open workspace document as chat context (office_document).
+  useEffect(() => {
+    if (!agentId || !currentRel) return;
+    const docPath = `/${currentRel}`;
+    setActiveWordCraftDoc({
+      agentId,
+      path: docPath,
+      name: basename(currentRel),
+    });
+    return () => clearActiveWordCraftDoc(agentId, docPath);
+  }, [agentId, currentRel]);
+
+  // Probe the server for the static build before mounting the iframe.
+  useEffect(() => {
+    let alive = true;
+    void checkCraftAvailable(craft).then((ok) => {
+      if (!alive) return;
+      setAvailable(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [craft]);
+
+  const retryAvailable = useCallback(() => {
+    setAvailable(null);
+    void checkCraftAvailable(craft, true).then((ok) => setAvailable(ok));
+  }, [craft]);
+
+  // Reset state and load the file whenever the bound file changes.
+  useEffect(() => {
+    relRef.current = initialRel;
+    setCurrentRel(initialRel);
+    pendingBytesRef.current = null;
+    currentHashRef.current = "";
+    dirtyRef.current = false;
+    setDirty(false);
+    setExternalChange(false);
+    setNotice(null);
+    setError(null);
+    setSavedTick(0);
+    setStatus("loading");
+    if (available) void loadFile();
+  }, [initialRel, loadFile, available]);
+
+  // craft-web-host postMessage bridge.
+  useEffect(() => {
+    if (!available) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const data = event.data as { type?: string; [key: string]: unknown } | null;
+      if (!data || typeof data.type !== "string") return;
+      switch (data.type) {
+        case `${craft}:ready`: {
+          iframeReadyRef.current = true;
+          void (async () => {
+            if (craft === "deckcraft" && !fontSeededRef.current) {
+              fontSeededRef.current = true;
+              await seedDeckCraftFont();
+            }
+            canOpenRef.current = true;
+            if (pendingBytesRef.current) {
+              postOpen(pendingBytesRef.current, basename(relRef.current));
+              setStatus("ready");
+            } else {
+              void loadFile();
+            }
+          })();
+          break;
+        }
+        case `${craft}:dirty`:
+          dirtyRef.current = !!data.dirty;
+          setDirty(!!data.dirty);
+          break;
+        case `${craft}:failed`:
+          setStatus("error");
+          setError(String(data.error ?? `${appLabel} failed to start`));
+          break;
+        case `${craft}:save`:
+          void handleSaveRef.current(data as unknown as CraftSaveMessage);
+          break;
+        default:
+          break;
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [appLabel, available, craft, loadFile, postOpen, seedDeckCraftFont]);
+
+  // Poll the workspace file; reload automatically when clean, prompt when dirty.
+  useEffect(() => {
+    if (!available) return;
+    const runPoll = () => {
+      if (loadingRef.current || savingRef.current) return;
+      if (!currentHashRef.current) return;
+      void (async () => {
+        try {
+          const rel = relRef.current;
+          const response = await fetch(
+            getApiUrl(
+              `/agents/${agentId}/workspace/stat?path=${encodeURIComponent(`/${rel}`)}&from_workspace=true`,
+            ),
+            { headers: authHeaders() },
+          );
+          if (!response.ok) return;
+          const info = (await response.json()) as {
+            exists?: boolean;
+            sha256?: string;
+          };
+          if (!info.exists || !info.sha256) return;
+          if (info.sha256 === currentHashRef.current) return;
+          if (dirtyRef.current) {
+            externalShaRef.current = info.sha256;
+            if (info.sha256 !== dismissedExternalShaRef.current) {
+              setExternalChange(true);
+            }
+            return;
+          }
+          const bytes = await fetchFile(rel);
+          const hash = await sha256Hex(bytes);
+          if (hash && hash === currentHashRef.current) return;
+          currentHashRef.current = hash || info.sha256;
+          pendingBytesRef.current = bytes;
+          if (canOpenRef.current) {
+            postOpen(bytes, basename(rel));
+          }
+          setExternalChange(false);
+          setNotice(
+            t("office.aiReloaded", "检测到文件更新（AI/外部修改），已自动刷新"),
+          );
+        } catch {
+          /* transient poll errors are ignored */
+        }
+      })();
+    };
+    return scheduleWordcraftTask({
+      key: `craft-editor-stat-${craft}`,
+      everyMs: 1500,
+      skipHidden: true,
+      fn: runPoll,
+    });
+  }, [agentId, available, craft, fetchFile, postOpen, t]);
+
+  const frameStyle: CSSProperties = {
+    flex: 1,
+    width: "100%",
+    minHeight: 0,
+    border: 0,
+    display: "block",
+    background: "#e6e6e6",
+  };
+
+  return (
+    <div
+      className={className}
+      data-craft={craft}
+      data-craft-status={status}
+      data-craft-saved={savedTick}
+      data-craft-dirty={dirty}
+      data-craft-saving={saving}
+      style={{
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        flex: 1,
+        minHeight: 0,
+        height: "100%",
+        width: "100%",
+        ...style,
+      }}
+    >
+      {(externalChange || error || notice) && (
+        <div
+          style={{
+            position: "absolute",
+            top: 8,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 30,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            maxWidth: "calc(100% - 24px)",
+            padding: "5px 10px",
+            borderRadius: 8,
+            fontSize: 12,
+            boxShadow: "0 4px 16px rgba(0,0,0,0.16)",
+            color: error ? "#cf1322" : externalChange ? "#ad6800" : "inherit",
+            background: error
+              ? "rgba(255,77,79,0.1)"
+              : externalChange
+                ? "rgba(250,173,20,0.16)"
+                : "rgba(82,196,26,0.12)",
+          }}
+        >
+          <span
+            style={{
+              minWidth: 0,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {error ??
+              (externalChange
+                ? t(
+                    "office.externalChanged",
+                    "文件已被 AI 或其他窗口修改；当前有未保存的修改，重新加载会丢弃它们。",
+                  )
+                : notice)}
+          </span>
+          {externalChange && (
+            <>
+              <button
+                type="button"
+                onClick={() => void reload()}
+                style={{
+                  border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+                  background: "transparent",
+                  color: "inherit",
+                  borderRadius: 6,
+                  padding: "2px 8px",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                {t("office.reloadNow", "重新加载")}
+              </button>
+              <button
+                type="button"
+                onClick={keepLocalEdits}
+                style={{
+                  border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+                  background: "transparent",
+                  color: "inherit",
+                  borderRadius: 6,
+                  padding: "2px 8px",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                {t("office.keepLocal", "保留我的修改")}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {available === false ? (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 10,
+            padding: "0 32px",
+            textAlign: "center",
+            color: "var(--fn-text-secondary, rgba(0,0,0,0.6))",
+            fontSize: 13,
+            lineHeight: 1.7,
+          }}
+        >
+          <div
+            style={{
+              fontSize: 15,
+              fontWeight: 600,
+              color: "var(--fn-text-primary, #111827)",
+            }}
+          >
+            {t("office.craftNotInstalledTitle", "{{app}} 编辑器未安装到本服务器", {
+              app: appLabel,
+            })}
+          </div>
+          <div>
+            {t(
+              "office.craftNotInstalledHint",
+              "请在能访问 GitHub 的机器上运行 {{script}}，把生成的目录放到服务端数据目录后重启服务。",
+              { script: CRAFT_FETCH_HINTS[craft] },
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={retryAvailable}
+            style={{
+              border: "1px solid var(--fn-border, rgba(0,0,0,0.12))",
+              background: "transparent",
+              color: "inherit",
+              borderRadius: 6,
+              padding: "4px 14px",
+              cursor: "pointer",
+            }}
+          >
+            {t("common.retry", "重试")}
+          </button>
+        </div>
+      ) : available ? (
+        <iframe
+          ref={iframeRef}
+          title={appLabel}
+          src={iframeSrc}
+          style={frameStyle}
+          allow="fullscreen; clipboard-read; clipboard-write"
+          allowFullScreen
+        />
+      ) : (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "var(--fn-text-tertiary, rgba(0,0,0,0.45))",
+            fontSize: 13,
+          }}
+        >
+          {t("office.loading", "加载中…")}
+        </div>
+      )}
+    </div>
+  );
+}

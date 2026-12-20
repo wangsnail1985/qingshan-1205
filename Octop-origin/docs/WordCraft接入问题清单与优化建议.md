@@ -5,6 +5,7 @@
 - 修订 5（2026-12-19）：第三梯队完成——office_apply_edits 保真段落编辑（§3.1）、快照+版本恢复（§1.3）、工具面板 office 分组文案（§6.3）、office 工具 pytest（§6.4）、§5.3 评估结论（子域不可行，维持同源）；另按用户要求：空白 WordCraft 页也显示悬浮聊天
 - 修订 6（2026-12-20）：参考 WordCraft 架构接入 DeckCraft / GridCraft / PdfCraft（原 §3.3/§3.4 落地）——六个 AI 工具、/api/office/document 端点、三个套件编辑器页（含悬浮聊天），明细见 §9d
 - 修订 7（2026-12-20）：修复套件从文档中心进入无文件卡加载中/无法新建问题（文件选择器 + 新建空白文档）；三个套件编辑器从大纲级 MVP 升级为可常规编辑（Deck 画布形状/文本框/位置尺寸/排序，Grid 公式栏/样式/行列/工作表，PDF 文本替换/保留页/重排），明细见 §9e
+- 修订 8（2026-12-20）：纠正接入路线——DeckCraft / GridCraft / PdfCraft 是 ArtCraft 开源 Rust/WASM 应用（与 WordCraft 同一套 `craft-web-host` 桥接协议），改为直接托管三个真实 Web 构建并复用 `?host=parent` 桥接（而非自建轻量编辑器）；自建页面已移除，明细见 §9f
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -499,6 +500,29 @@ MD: '访问 示例站点示例站点'
 **验证汇总**：`pytest tests/unit/infra/office` **16 passed**（suite_tools 11 + office_tools 5），`tests/unit/utils/test_doc_edit.py` 8 passed；`npx tsc -b --force` 无错；`BUILD_FAST=1 npx vite build` 成功；服务已按 OctopStart 计划任务重启（新路由未认证返回 401）。
 
 **仍存在的边界**：DeckCraft 仍是形状文本框级的可视化编辑（支持位置/尺寸数值与文本，但无主题母版、形状拖拽缩放、图表/图片替换，非文本元素显示为占位框）；GridCraft 保存经 openpyxl 重写，工作簿内图表/图片会丢失；PdfCraft `replace_text` 仅对可搜索文本层有效，替换后按原字号近似重排，复杂字体/换行可能偏移。要彻底对齐 WPS/Office 仍建议后续引入 Univer（表格/幻灯片）或 LibreOffice 渲染/转换服务。
+
+> **修订 8 注**：本节的自建编辑器前端（SuiteEditors.tsx / officeDoc.ts）已被真实 ArtCraft Web 应用取代并删除；`suite.py` / `suite_tools.py` 与 `/api/office/document*` 后端保留，用于 AI 工具直接编辑工作区文件（与真实应用共用同一文件）及 API 调用。
+
+## 9f. 修订 8 明细（接入真实 DeckCraft / GridCraft / PdfCraft Web 应用）
+
+**问题与纠正**：用户指出 PdfCraft 应呈现其官方开源应用界面（工具侧栏、工具栏、画布、批注面板），而不是自建的 HTML 表单式编辑器。核对确认 ArtCraft 的 DeckCraft / GridCraft / PdfCraft 与 WordCraft 同源同架构：都是 Rust/WASM 静态站点，GitHub Release 均提供 `<app>-web-<ver>.zip`（PdfCraft 0.23.2 / DeckCraft 0.20.0 / GridCraft 0.20.0），并共享 `craft-web-host` 主机桥接协议（`<app>:ready / open / save / dirty / failed`、`?host=parent`、`?author=`），以及 `window.<app>` 控制 API（DeckCraft 始终可用、PdfCraft 需 `?control`）。因此改为与 WordCraft 完全一致的接入方式。
+
+**实现**
+- **静态托管**（`src/octop/api/routers/office.py`）：通用化 `craft_web_dir(app)`，同时托管 `/wordcraft`、`/deckcraft`、`/gridcraft`、`/pdfcraft`；查找顺序 `OCTOP_<APP>_WEB_DIR` → `OCTOP_HOME/<app>-web` → 仓库 `vendor/<app>-web`；`.wasm` 返回 `application/wasm`，哈希资产长缓存、`index.html` 与 `models/` 不缓存，PdfCraft 补 `Cross-Origin-Opener-Policy: same-origin` 与 `nosniff`。
+- **资源获取**（`scripts/fetch-craft-web.sh`）：通用下载脚本（`wordcraft|deckcraft|gridcraft|pdfcraft`，支持 `--bundle`）；WordCraft 委托原脚本；为 DeckCraft 额外下载 Noto Sans SC 字体（OFL）。
+- **前端桥接**（`dashboard/src/components/CraftEditor.tsx`，镜像 WordCraftEditor）：同源 iframe `?host=parent&author=`，桥接 `<app>:ready/open/save/dirty/failed`；打开工作区文件用 `<app>:open`，保存消息走 `PUT /agents/{id}/workspace/binary`（同名校验 `expected_sha256`，409 冲突横幅；另存为写同级文件并更新绑定），1.5s stat 轮询在 AI/外部改动时自动重开；未保存且有外部改动时提示重新加载/保留修改；工作区文件同步注册 `office_document` 上下文，AI 的 `deck_edit_pptx / grid_edit_xlsx / pdf_edit_pdf` 与手动编辑共用同一文件。
+- **DeckCraft 中文字体**：其 Web 构建不内置 CJK 字体（中文显示为方框）；桥接层在 `deckcraft:ready` 后、`deckcraft:open` 之前读取 `/deckcraft/fonts/NotoSansSC-VF.ttf`，base64 调用 `window.deckcraft.execute("font.add", {data})`，再打开演示文稿，中文正常渲染；字体为会话级，每次 iframe 挂载重新注入。
+- **页面/路由**（`dashboard/src/pages/Office/CraftPages.tsx` + `routes/index.tsx`）：
+  - `/office/deck|grid|pdf` 无文件参数 → 独立真实应用（DeckCraft `?blank` 空白演示、GridCraft、PdfCraft 欢迎页），右下角悬浮聊天；
+  - `/office/<app>?agent=&file=` → CraftEditor 绑定工作区文件 + 悬浮聊天（与 WordCraft 一致，沿用「AI辅助编辑」跳转）；
+  - 删除自建 `SuiteEditors.tsx` 与 `officeDoc.ts`；文档中心四个图标入口保持原路径。
+
+**验证（本地实测）**
+- 路由：`/deckcraft/`、`/gridcraft/`、`/pdfcraft/` 均 200 text/html；
+- 浏览器：`/office/pdf` 展示官方 PdfCraft 欢迎页与工具侧栏（中文界面正常）；`/office/pdf?agent=main&file=/hint-test.pdf` 载入工作区 PDF，Ctrl+S 后 `data-craft-saved=1`（写回工作区）；`/office/grid?file=/sample-grid.xlsx` 真实 GridCraft 表格显示「项目/金额/服务器/150/预算」正常；`/office/deck?file=/sample-deck.pptx` 真实 DeckCraft 显示「画布编辑验证」（注入 Noto Sans SC 后中文不再方框），通过 `slide.new` + `file.save` 新增第 2 页并写回工作区（API 回读 count=2、标题正确）；三个页面均带悬浮聊天。
+- 构建：`npx tsc -b --force` 通过、`vite build` 成功；后端 pytest 仍 16 passed。
+
+**部署提示**：三个新 Web 构建同样不进 git（`.gitignore` 已加），服务器需将 `deckcraft-web`（含 `fonts/NotoSansSC-VF.ttf`）、`gridcraft-web`、`pdfcraft-web` 放入 `OCTOP_HOME/`（或设置对应 `OCTOP_*_WEB_DIR`）；nginx 需 `application/wasm` MIME、对 `.wasm/.js/.html` gzip，PdfCraft 的 `models/`（~12MB OCR 模型）随目录保留并允许重新验证。
 
 ## 9. 已发现并修复（修订 2 补记）
 
