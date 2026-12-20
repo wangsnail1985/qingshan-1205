@@ -506,3 +506,36 @@ def test_pdf_fix_fonts_reembeds_pdfcraft_typed_cjk():
 
     info = pdf_inspect(new_bytes, max_chars=500)
     assert "你好" in info["text"]
+
+
+def test_pdf_add_text_in_annot_fills_drawn_box():
+    """One-shot op: drop text centered inside the user's drawn box — no
+    coordinate reasoning by the caller."""
+    from octop.infra.office.suite import pdf_apply, pdf_inspect
+    import pymupdf as fitz
+
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    annot = page.add_rect_annot(fitz.Rect(134, 128.3, 238.1, 188.6))
+    annot.set_colors(stroke=(0.89, 0.13, 0.13))
+    annot.update()
+    data = doc.tobytes()
+    doc.close()
+
+    new_bytes, applied, failure = pdf_apply(data, [
+        {"op": "add_text_in_annot", "text": "你好", "annot_type": "Square",
+         "color": [0.89, 0.13, 0.13]},
+    ])
+    assert failure is None and applied == 1
+
+    # The inserted text's bbox must sit inside the annotation rect.
+    d2 = fitz.open(stream=new_bytes, filetype="pdf")
+    found = None
+    for b in d2[0].get_text("dict")["blocks"]:
+        for line in b.get("lines", []):
+            for s in line.get("spans", []):
+                if s["text"] == "你好":
+                    found = fitz.Rect(s["bbox"])
+    assert found is not None
+    assert fitz.Rect(134, 128.3, 238.1, 188.6).contains(found)
+    d2.close()

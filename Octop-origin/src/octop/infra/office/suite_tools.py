@@ -242,7 +242,8 @@ def build_suite_tools(*, workspace_for: Callable[[str], Any]) -> list[Structured
                     '{"op": "merge", "path": "/other.pdf", "after": 0 (insert other PDF after page n; 0 = front)}; '
                     '{"op": "replace_text", "find": "old", "replace": "new", "pages": "all" | [1]}; '
                     '{"op": "add_text", "page": 1, "text": "note", "x": 72, "y": 90, "font_size": 14}; '
-                    '{"op": "fix_fonts"} (re-embed CJK text typed in PdfCraft that renders as "?")}. '
+                    '{"op": "fix_fonts"} (re-embed CJK text typed in PdfCraft that renders as "?"); '
+                    '{"op": "add_text_in_annot", "text": "你好", "annot_type": "Square", "color": [0.89, 0.13, 0.13], "nth": 1} drops text centered inside an annotation the user drew — preferred over manual x/y for filling drawn boxes}. '
                     "add_text/replace_text embed a CJK font: Chinese text works directly and "
                     "pdf_read_pdf reads it back correctly. To fill text inside a box the user "
                     "drew, locate it first via pdf_read_pdf pageDetails.annotations (rect/type/"

@@ -15,6 +15,7 @@
 - 修订 15（2026-12-20）：选区联动扩展到全部四个应用——GridCraft 读取选区（区域/统计/单元格值）、DeckCraft 读取选中形状/幻灯片（文本/名称/页标题）；PdfCraft 因 Web 控制通道不响应且选区绘制在 Canvas 上暂无法读取（降级为浏览器文本选层，通常为空，已记录为上游限制）；中间件选区提示从「WordCraft 文本改写」泛化为按文档类型给出对应写回工具，明细见 §9j
 - 修订 16（2026-12-20）：修复「PDF 红框加字」事故链——① `add_text`/`replace_text` 中文改用**内嵌字体子集**（微软雅黑等，自动 subset），不再用非内嵌 `china-s`（PdfCraft 等查看器可能不渲染、anydoc 提取为乱码）；② `pdf_inspect` 文本提取改为 **PyMuPDF 优先**（anydoc 降为扫描件回退），`pdf_read_pdf` 不再把正确的中文读成乱码误导智能体；③ `pdf_inspect` 的 `pageDetails` 暴露**批注/形状**（rect/type/color/contents），用户在 PdfCraft 画好框并保存后智能体可定位框体坐标在其内加字，明细见 §9k
 - 修订 17（2026-12-20）：① 新增 `fix_fonts` PDF 操作——把用户在 PdfCraft 自带文本工具输入的中文（以非内嵌 `Heiti` 引用存储、PdfCraft 自己都渲染为 `?`）重新用内嵌字体落盘；② 修复同文档多次插入共用字体别名导致的子集化后新字形变 □□（每次插入唯一别名）；③ 实战修复用户文件（红框内「你好世界」恢复），智能体经批注定位成功读到框坐标，明细见 §9l
+- 修订 18（2026-12-20）：新增 `add_text_in_annot` 一步式操作——按类型/颜色/nth 定位用户画的批注框并**自动居中落字**（字号自适应框体），智能体不再需要读坐标、算基线；同时回答「为什么不用 MCP 调 PdfCraft 命令」——Web 构建的控制通道不响应且该通道只存在于用户浏览器标签页内、服务端智能体无法触达（MCP 仅桌面版提供），详见 §9m
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -651,6 +652,19 @@ MD: '访问 示例站点示例站点'
 
 **3. 实战修复记录**
 用户文件 `/.octop/untitled/mxvor86r-keusqg/未命名.pdf`（两个红框批注 + 「你好」+ 损坏的「世界」）：redact 全部文本 span → 在右侧红框中心以 18pt 内嵌字体重写「你好世界」→ 渲染图确认框内文字完整、提取正确。期间悬浮聊天智能体也在操作同一文件（已能经批注定位框体）；其写入将被 `base_sha256` 乐观锁拦下、重读后发现任务已完成——多端并发保护按设计工作。
+
+## 9m. 修订 18 明细（为什么不用 MCP 调 PdfCraft 命令 + add_text_in_annot 一步落字）
+
+**用户问题**：「写入两个字搞这么复杂，不能直接用 MCP 调用 PdfCraft 中的相关命令吗？」
+
+**结论：现在不能，且未来也不该依赖它。**
+1. **PdfCraft 的 MCP 服务只在桌面版提供**（desktop `--control` / MCP server）；本项目托管的是 GitHub Release 的 **Web 构建（静态 WASM）**，没有 MCP 端点。
+2. Web 构建的等价物是 `?control` 开启的 `window.pdfcraft` 页面 API（`request/execute/docInspect/uiInspect/screenshot`）——但它**只存在于用户浏览器标签页里**。悬浮聊天的智能体运行在**服务端**，与服务端之间只有 `craft-web-host` 的文件桥接消息（`<app>:ready/open/save/dirty/failed`），没有任何「服务端 → 浏览器内应用」的调用通道；即使通道可达，也无从触达。实测该控制通道在 iframe 绑定与独立页两种模式下对所有方法（ui.state/docInspect/screenshot）均 30s 超时（上游问题，错误文案「a hidden tab answers when it is shown again」），修订 15 已记录。
+3. 因此可靠的路径就是**直接编辑工作区文件**（PyMuPDF）+ 编辑器 stat 轮询自动刷新——这正是 WordCraft 模式；本线程实际只用了 6 次调用（pdf_read_pdf ×2、pdf_edit_pdf ×1、execute ×3），与事故线程的 47 块已不可同日而语。
+
+**进一步降低复杂度：新增 `add_text_in_annot` 一步式操作**（`suite.py`）：`{"op": "add_text_in_annot", "text": "你好", "annot_type": "Square", "color": [r,g,b], "nth": 1, "page": 1, "font_size": 可选}`——后端定位匹配的批注框，按内嵌 CJK 字体测宽、**自动居中落字**（字号自适应框体，cap 72pt），调用方不再需要读坐标、算基线、挑原点。`pdf_edit_pdf` 工具描述已声明该操作为「填充用户所画框」的首选。单元测试断言插入文本 bbox 落在批注 rect 内；office 套件 **20 passed**；后端已重启。
+
+**未来若要真正驱动 PdfCraft 自身命令**（在用户打开的编辑器里就地打字/选区），需要上游在 `craft-web-host` 协议中新增服务端可达的消息类型（或由宿主前端代理 `window.pdfcraft` 调用并经 postMessage 转发）——已超出本轮范围，记录为后续增强方向。
 
 ## 9. 已发现并修复（修订 2 补记）
 

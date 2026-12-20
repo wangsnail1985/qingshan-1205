@@ -1095,6 +1095,74 @@ def _pdf_op_fix_fonts(current: bytes, index: int) -> tuple[bytes | None, str | N
         document.close()
 
 
+def _pdf_op_add_text_in_annot(
+    current: bytes, edit: dict[str, Any], index: int
+) -> tuple[bytes | None, str | None]:
+    """Drop *text* centered inside an annotation the user drew (e.g. a red
+    box) — no coordinate reasoning needed by the caller."""
+    try:
+        import pymupdf as fitz
+    except Exception as exc:  # noqa: BLE001
+        return None, f"edits[{index}]: PyMuPDF is not available: {exc}"
+    text = str(edit.get("text") or "").strip()
+    if not text:
+        return None, f"edits[{index}]: text is required"
+    page_number = int(edit.get("page") or 1)
+    want_type = str(edit.get("annot_type") or "Square")
+    want_color = edit.get("color")
+    nth = int(edit.get("nth") or 1)
+    document = fitz.open(stream=current, filetype="pdf")
+    try:
+        if not 1 <= page_number <= document.page_count:
+            return None, f"edits[{index}]: no such page {page_number}"
+        page = document[page_number - 1]
+        matches = []
+        for annot in page.annots() or []:
+            if annot.type[1] != want_type:
+                continue
+            colors = annot.colors or {}
+            stroke = colors.get("stroke")
+            if want_color and (not stroke or max(abs(a - b) for a, b in zip(stroke, want_color)) > 0.05):
+                continue
+            matches.append(fitz.Rect(annot.rect))
+        if not matches:
+            return None, (
+                f"edits[{index}]: no {want_type} annotation found on page {page_number}"
+                + (" with the given color" if want_color else "")
+            )
+        nth = max(1, min(nth, len(matches)))
+        rect = matches[nth - 1]
+
+        fontfile = _cjk_fontfile()
+        if not fontfile:
+            return None, f"edits[{index}]: no CJK font file available to embed"
+        font = fitz.Font(fontfile=fontfile)
+        fontsize = float(edit.get("font_size") or 0)
+        if fontsize <= 0:
+            # Fit the text inside the rect with padding, capped so short text
+            # doesn't blow up to the full box height.
+            text_width = font.text_length(text, fontsize=100)
+            scale_w = (rect.width - 12) / max(text_width, 1) * 100
+            fontsize = max(8.0, min(scale_w, (rect.height - 10) * 0.8, 72.0))
+        text_width = font.text_length(text, fontsize=fontsize)
+        x = rect.x0 + (rect.width - text_width) / 2
+        baseline = rect.y0 + (rect.height + fontsize * 0.7) / 2
+        _insert_cjk_text(
+            page,
+            (x, baseline),
+            text,
+            fontsize=fontsize,
+            color=(0, 0, 0),
+        )
+        try:
+            document.subset_fonts()
+        except Exception:  # noqa: BLE001 - fontTools missing: keep full font
+            pass
+        return document.tobytes(), None
+    finally:
+        document.close()
+
+
 def pdf_apply(
     data: bytes, edits: list[dict[str, Any]], resolve_other: Any = None
 ) -> tuple[bytes, int, str | None]:
@@ -1119,6 +1187,14 @@ def pdf_apply(
                 continue
             if op == "fix_fonts":
                 new_bytes, failure = _pdf_op_fix_fonts(current, index)
+                if failure:
+                    return b"", applied, failure
+                assert new_bytes is not None
+                current = new_bytes
+                applied += 1
+                continue
+            if op == "add_text_in_annot":
+                new_bytes, failure = _pdf_op_add_text_in_annot(current, edit, index)
                 if failure:
                     return b"", applied, failure
                 assert new_bytes is not None
@@ -1201,7 +1277,7 @@ def pdf_apply(
                 return b"", applied, (
                     f"edits[{index}]: unknown op {op!r} "
                     "(delete_pages | keep_pages | rotate | reorder_pages | merge | "
-                    "replace_text | add_text | fix_fonts)"
+                    "replace_text | add_text | add_text_in_annot | fix_fonts)"
                 )
             buffer = io.BytesIO()
             writer.write(buffer)
