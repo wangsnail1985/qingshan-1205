@@ -33,7 +33,10 @@ import { withFromWorkspace } from "../utils/fromWorkspace";
 import { publicUrl } from "../utils/publicUrl";
 import {
   clearActiveWordCraftDoc,
+  clearActiveWordCraftSelectionReader,
   setActiveWordCraftDoc,
+  setActiveWordCraftSelectionReader,
+  type WordCraftSelection,
 } from "../utils/activeWordCraftDoc";
 import { scheduleWordcraftTask } from "../utils/wordcraftScheduler";
 import {
@@ -429,6 +432,176 @@ export default function CraftEditor({
     });
     return () => clearActiveWordCraftDoc(agentId, docPath);
   }, [agentId, currentRel]);
+
+  // Expose the editor's current selection so chat turns carry office_selection
+  // (the WordCraftEditor does the same via window.<app> control APIs).
+  const readSelection = useCallback(
+    async (): Promise<WordCraftSelection | null> => {
+      const win = iframeRef.current?.contentWindow;
+      if (!win) return null;
+      const api = (
+        win as unknown as Record<
+          string,
+          {
+            docInspect?: (params: Record<string, unknown>) => Promise<unknown>;
+            execute?: (
+              command: string,
+              params?: Record<string, unknown>,
+            ) => Promise<unknown>;
+          } | undefined
+        >
+      )[craft];
+      const race = <T,>(p: Promise<T>, ms: number): Promise<T | null> =>
+        Promise.race([
+          p.catch(() => null),
+          new Promise<null>((resolve) =>
+            window.setTimeout(() => resolve(null), ms),
+          ),
+        ]);
+
+      // PdfCraft's web control channel does not answer (upstream issue), and
+      // it draws its own selection on canvas — fall back to the browser
+      // selection over the canvas text layer when present.
+      if (craft === "pdfcraft") {
+        try {
+          const text = win.getSelection()?.toString().trim() || "";
+          return text ? { text } : null;
+        } catch {
+          return null;
+        }
+      }
+      if (!api?.docInspect || !api.execute) return null;
+      try {
+        const doc = (await race(api.docInspect({}), 1500)) as {
+          selection?: {
+            shapes?: number[];
+            slide?: number;
+            slides?: number[];
+            text?: unknown;
+          };
+          activeSheet?: unknown;
+          sheets?: Array<{ name?: unknown }>;
+        } | null;
+        const sel = doc?.selection;
+        if (!doc || !sel) return null;
+
+        // Text caret selection (editing a shape's text).
+        if (typeof sel.text === "string" && sel.text.trim()) {
+          return { text: sel.text.trim() };
+        }
+
+        if (craft === "gridcraft") {
+          // GridCraft's docInspect.selection is a plain range string
+          // ("A1:B2" or multi-area "A1:B2,D4").
+          const range = String(doc.selection || "").trim();
+          if (!range) return null;
+          const sheetIndex = typeof doc.activeSheet === "number" ? doc.activeSheet : 0;
+          const sheetName = String(doc.sheets?.[sheetIndex]?.name ?? "");
+          const lines: string[] = [`选中区域 ${range}`];
+          if (sheetName) lines[0] += `（工作表「${sheetName}」）`;
+          const stats = (await race(
+            api.execute("selection.stats", {}),
+            1200,
+          )) as { count?: number; numeric?: number; sum?: number } | null;
+          if (stats && typeof stats.count === "number") {
+            const parts = [`共 ${stats.count} 个单元格`];
+            if (stats.numeric) {
+              parts.push(`${stats.numeric} 个数值`);
+              if (typeof stats.sum === "number") {
+                parts.push(`合计 ${stats.sum}`);
+              }
+            }
+            lines[0] += `：${parts.join("，")}`;
+          }
+          const read = (await race(
+            api.execute("sheet.read", { range: range.split(",")[0] }),
+            1500,
+          )) as { values?: unknown[][] } | null;
+          const values = read?.values ?? [];
+          const capRows = 30;
+          const capCols = 12;
+          const shown = values.slice(0, capRows);
+          for (const row of shown) {
+            const cells = (row ?? [])
+              .slice(0, capCols)
+              .map((cell) =>
+                cell === null || cell === undefined ? "" : String(cell),
+              );
+            if (cells.some((cell) => cell !== "")) {
+              lines.push(cells.join(" | "));
+            }
+          }
+          if (values.length > capRows) {
+            lines.push(`（仅显示前 ${capRows} 行）`);
+          }
+          return { text: lines.join("\n") };
+        }
+
+        // DeckCraft: selected shape ids on a slide, or selected slides.
+        if (craft === "deckcraft") {
+          const slideIndex = typeof sel.slide === "number" ? sel.slide : 0;
+          const docSlides = (await race(
+            api.execute("document.inspect", {}),
+            1500,
+          )) as {
+            slides?: Array<{ index?: number; title?: string }>;
+          } | null;
+          const titleOf = (index: number) =>
+            docSlides?.slides?.find((s) => s.index === index)?.title || "";
+
+          if (Array.isArray(sel.shapes) && sel.shapes.length > 0) {
+            const slideInfo = (await race(
+              api.execute("slide.inspect", { index: slideIndex }),
+              1500,
+            )) as {
+              shapes?: Array<{
+                id?: number;
+                name?: string;
+                kind?: string;
+                text?: string;
+              }>;
+            } | null;
+            const lines: string[] = [`已选中第 ${slideIndex + 1} 页的 ${sel.shapes.length} 个元素：`];
+            for (const id of sel.shapes.slice(0, 10)) {
+              const shape = slideInfo?.shapes?.find((sh) => sh.id === id);
+              if (!shape) {
+                lines.push(`- 元素 #${id}`);
+                continue;
+              }
+              const label = shape.name || shape.kind || `#${id}`;
+              const text = String(shape.text || "").trim();
+              lines.push(
+                `- ${label}${text ? `：「${text.slice(0, 200)}」` : "（无文本）"}`,
+              );
+            }
+            const slideTitle = titleOf(slideIndex);
+            if (slideTitle) lines.push(`（所在页标题：${slideTitle}）`);
+            return { text: lines.join("\n") };
+          }
+
+          if (Array.isArray(sel.slides) && sel.slides.length > 0) {
+            const lines = [`已选中 ${sel.slides.length} 张幻灯片：`];
+            for (const index of sel.slides.slice(0, 10)) {
+              const title = titleOf(index);
+              lines.push(`- 第 ${index + 1} 页${title ? `：${title}` : ""}`);
+            }
+            return { text: lines.join("\n") };
+          }
+          return null;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    },
+    [craft],
+  );
+
+  useEffect(() => {
+    if (!agentId || !currentRel) return;
+    setActiveWordCraftSelectionReader(agentId, readSelection);
+    return () => clearActiveWordCraftSelectionReader(agentId, readSelection);
+  }, [agentId, currentRel, readSelection]);
 
   // Probe the server for the static build before mounting the iframe.
   useEffect(() => {

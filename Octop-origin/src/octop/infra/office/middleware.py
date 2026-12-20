@@ -52,11 +52,14 @@ def _selection_block(selection: dict[str, Any]) -> str:
         except (TypeError, ValueError):
             pos_note = ""
     return (
-        "### 用户当前选中的文本\n"
-        "用户在 WordCraft 编辑器中选中了下面这段原文（当用户说“选中部分”“这段”“选区”时即指这段）：\n"
+        "### 用户当前选中的内容\n"
+        "用户在文档编辑器中选中了下面这段内容（当用户说“选中部分”“这段”“选区”时即指这段；"
+        "表格选区是单元格区域，幻灯片选区是形状文本）：\n"
         f"<selection{pos_note}>\n{text}\n</selection>\n"
-        "如果用户要求改写、润色、翻译、续写或修改选中的内容：先调用 office_read_docx 读取全文，"
-        "只改写这段选中文本，其余内容保持原样，然后用 office_update_docx 写回全文。"
+        "如果用户要求改写、润色、翻译、续写或修改选中的内容：先读取当前文档确认上下文，"
+        "只修改选中部分，其余保持原样，然后写回当前文件（.docx 用 office_read_docx + "
+        "office_update_docx 全文写回或 office_apply_edits 定点替换；.pptx 用 deck_edit_pptx "
+        "的 set_shape_text；.xlsx 用 grid_edit_xlsx 的 set_cells）。"
     )
 
 

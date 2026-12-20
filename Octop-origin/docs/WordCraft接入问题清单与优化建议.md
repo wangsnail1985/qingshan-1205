@@ -12,6 +12,7 @@
 - 修订 12（2026-12-20）：修复 PdfCraft 遮罩色块不跟随系统的问题——顶栏遮罩取色改用系统 `prefers-color-scheme`（PdfCraft `theme="system"`），宿主手动设为浅色时不再出现白色方块
 - 修订 13（2026-12-20）：修正 PdfCraft 深浅色彻底跟随宿主/系统解析结果——`prepareCraftStorage` 在 iframe 挂载前把 `pdfcraft/config.toml` 的 `theme` 直接写为宿主解析出的 `light`/`dark`（首次访问写入最小配置），遮罩同步使用同一宿主模式，修复系统浅色时 PdfCraft 仍深色 / 白色方块
 - 修订 14（2026-12-20）：悬浮聊天按打开的文件划分对话——每打开/切换一个文件自动新建空对话（发送后才在服务端建线程进入记录），输入框提示「仅操作当前显示的文件」，发送自动携带当前文件 `office_document`；独立入口（未命名 docx/pptx/xlsx/pdf）自动在工作区 `.octop/untitled/<token>/` 建真实空白草稿并绑定宿主桥接，使 AI 可实际操作该未命名文件，明细见 §9i
+- 修订 15（2026-12-20）：选区联动扩展到全部四个应用——GridCraft 读取选区（区域/统计/单元格值）、DeckCraft 读取选中形状/幻灯片（文本/名称/页标题）；PdfCraft 因 Web 控制通道不响应且选区绘制在 Canvas 上暂无法读取（降级为浏览器文本选层，通常为空，已记录为上游限制）；中间件选区提示从「WordCraft 文本改写」泛化为按文档类型给出对应写回工具，明细见 §9j
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -596,6 +597,22 @@ MD: '访问 示例站点示例站点'
 - 独立入口：`/office/pdf` → 草稿 `/.octop/untitled/.../未命名.pdf` + PdfCraft host 桥接空白页；`/office/deck` → `.../未命名.pptx`；`/office/grid` → `.../未命名.xlsx`；`/office/word` → `.../未命名.docx`（WordCraft 状态 ready）——均新对话 + 相同 placeholder；测试产生的线程与 `.octop/untitled` 草稿已清理。
 
 **构建/部署**：`tsc -b --force` 通过、`vite build` 成功；后端已重启（新增 `/api/office/word/new`，未认证探测 401 证明路由存在）。
+
+## 9j. 修订 15 明细（选区联动扩展到 GridCraft / DeckCraft / PdfCraft）
+
+**问题**：用户在 GridCraft 中选中单元格区域后，悬浮聊天智能体收不到任何选中信息，无法针对选区操作。根因：`office_selection` 的读取器此前只在 `WordCraftEditor`（.docx）中注册（`setActiveWordCraftSelectionReader`），CraftEditor（deck/grid/pdf）从未注册，聊天发送时 `readActiveWordCraftSelection` 返回 null。
+
+**实现**（`CraftEditor.tsx` 新增 `readSelection` 并随绑定文件注册）：
+- **GridCraft**：`docInspect` 的 `selection` 是区域字符串（如 `A1:B2`，多区域 `A1:B2,D4`）→ 组装「选中区域 A1:B2（工作表「预算」）：共 4 个单元格，1 个数值，合计 150」+ `selection.stats` + `sheet.read`（首区域）输出单元格内容网格（截断 30 行 × 12 列，超出注明）。
+- **DeckCraft**：`docInspect.selection` 含 `shapes`（页内形状 id）/`slide`/`slides`（浏览视图选中的页）/`text`（编辑文本时光标选区）→ 文本选区直接透传；形状选区用 `slide.inspect` 逐个取名称与文本（「已选中第 1 页的 1 个元素：- Title 1：「画布编辑验证」（所在页标题：…）」）；幻灯片选区列出页码与标题（截断 10 个）。
+- **PdfCraft**：上游限制——Web 构建控制通道（`?control` 的 `window.pdfcraft`）对所有请求（ui.state/docInspect/screenshot）均 30s 超时不响应（绑定页与独立页均复现，见错误文案「a hidden tab answers when it is shown again」），且其选区绘制在 Canvas 上、不进入浏览器 DOM 选层。降级策略：读取 iframe 内浏览器 `getSelection()`（通常为空）→ 为 null；`office_document` 仍正常携带，AI 可用 pdf 工具读取/操作整份文档。待上游修复控制通道后可接入真实选区。
+- **中间件提示泛化**（`middleware.py` `_selection_block`）：标题改「用户当前选中的内容」，说明表格选区是单元格区域、幻灯片选区是形状文本；写回指引按文档类型列出（docx 全文写回/office_apply_edits、pptx set_shape_text、xlsx set_cells），不再只针对 WordCraft。
+
+**端到端实测**（拦截聊天 WebSocket 发送帧）：
+- Grid：`selection.set A1:B2` → 发送「对选中的区域求和」→ payload 含 `office_document:"/sample-grid.xlsx"` 与 `office_selection.text:"选中区域 A1:B2（工作表「预算」）：共 4 个单元格，1 个数值，合计 150\n项目 | 金额\n服务器 | 150"`；
+- Deck：`selection.select ids:[2]` → 发送「把选中的标题改为…」→ payload 含 `office_selection.text:"已选中第 1 页的 1 个元素：\n- Title 1：「画布编辑验证」…"`；
+- Word 路径回归：WordCraftEditor 原读取器不变。
+- 构建 `tsc -b --force`/`vite build` 通过；后端重启生效（middleware 为 Python 改动）；office 16 passed。
 
 ## 9. 已发现并修复（修订 2 补记）
 
