@@ -8,6 +8,7 @@
 - 修订 8（2026-12-20）：纠正接入路线——DeckCraft / GridCraft / PdfCraft 是 ArtCraft 开源 Rust/WASM 应用（与 WordCraft 同一套 `craft-web-host` 桥接协议），改为直接托管三个真实 Web 构建并复用 `?host=parent` 桥接（而非自建轻量编辑器）；自建页面已移除，明细见 §9f
 - 修订 9（2026-12-20）：深浅色随系统——嵌入式应用同步宿主解析出的系统明暗（DeckCraft `view.dark`、PdfCraft `view.theme.dark/light`、GridCraft `view.darkMode`），宿主偏好保持 `system`；明细见 §9f 末尾「主题同步」
 - 修订 10（2026-12-20）：真实应用界面整理——GridCraft 界面强制中文（PdfCraft 已中文；DeckCraft 0.20.0 上游无中文资源，详见 §9g）；隐藏 Home / Discord / About；DeckCraft 与 GridCraft 的 File 菜单参考 WordCraft 改为顶部功能区（自定义 File Ribbon），明细见 §9g
+- 修订 11（2026-12-20）：DeckCraft 源码重建中文化（补齐 zh-hans 目录并替换 vendor 构建，启动时 `app.language=zh-hans`）；PdfCraft 进入 `/office/pdf` 默认打开空白 PDF「未命名.pdf」并隐藏 Home 首页（移除欢迎页 Discord 遮罩），明细见 §9h
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -553,6 +554,21 @@ MD: '访问 示例站点示例站点'
 - GridCraft：`ui.language=zh` 中文界面；Home 遮罩生效；点击 File 显示中文功能区、无原生后台；信息弹窗显示 sample-grid.xlsx / 预算等工作簿信息；点击「公式」标签切到 Formulas。
 - PdfCraft：绑定页与独立首页中 Home、Discord、帮助(H) 均消失；独立首页社区 Discord 横幅被隐藏；深/浅色下遮罩与背景一致（独立页深色 PdfCraft 由 `theme = "system"` 驱动）。
 - 构建 `tsc -b --force` 通过、`vite build` 成功；后端文件未改。
+
+## 9h. 修订 11 明细（DeckCraft 中文重建 + PdfCraft 默认空白 PDF）
+
+**1. DeckCraft 界面中文化（源码重建）**
+- 上游现状：v0.20.0 Release 的 web 构建未嵌入任何 craft-i18n 目录（wasm 内无 fr/es 文案），且 `LANGUAGES = ["en","de","fr","es"]`；craft-i18n 的 zh-hans 目录下没有 `deckcraft.tsv`（仅 common/wordcraft/pdfcraft 等）。因此只靠设置/命令无法切中文。
+- 处理：在临时目录下载 DeckCraft main（Cargo 版本 0.20.0）源码，安装 Rust 1.100.1（x86_64-pc-windows-gnu，w64devkit GCC 16 + 补空 `libgcc_eh.a`）与 trunk 0.22.2；拉取 `craft-i18n` 锁定 rev `e388c15`，在 `crates/ui-egui/src/i18n.rs` 的 `LANGUAGES` 加入 `"zh-hans"`，并生成 `locales/zh-hans/deckcraft.tsv`（660 条：201 条复用现有 zh-hans 词库［common/wordcraft 等］，459 条人工翻译），`CRAFT_I18N_DIR` 指向该目录触发 build.rs 嵌入；`trunk build --release` 产出 90MB wasm + 174KB JS，覆盖部署到 `vendor/deckcraft-web`（原 0.20.0 构建备份于 `/e/tmp/deckcraft-web-backup`，`fonts/` 保留）。
+- 前端：`applyCraftSetup("deckcraft")` 在就绪后调用 `app.language {language:"zh-hans"}`（DeckCraft Web 偏好不持久化，每次挂载均设置）；`app.qat remove app.home` 保持。
+- 实测：新建标签打开 `/office/deck?agent=main&file=/sample-deck.pptx`，`ui.language=zh-hans`；顶部标签（文件/主页/插入/绘制/设计/过渡/动画/幻灯片放映/录制/审阅/视图）与功能区（粘贴/剪切/复制/新建幻灯片/布局/重置/节/字体/段落/图片…）中文；自定义 File 功能区（新建/打开/保存/另存为/信息/关闭/打印/导出/选项）正常；`slide.new` + `file.save` 写回工作区成功（API 回读 3 页）。
+- 已知：main 分支中晚于词库的新增文案（如 `+ New Slide` 侧栏按钮、状态栏 `Slide 1 of 2` 的 `status.slideCount` 上下文、校对语言 `English (United States)`）仍回落英文；其余核心菜单/命令已中文。构建产物不进 git，部署需携带本次 `vendor/deckcraft-web`。
+
+**2. PdfCraft 默认新建空白 PDF / 隐藏 Home 页**
+- 后端 `office.py` 新增 `/pdfcraft/blank.pdf` 与 `/pdfcraft/未命名.pdf` 两条静态路由（在动态静态路由前注册），返回 `suite_blank("pdf")` 生成的 A4 空白 PDF（`application/pdf`，no-cache），已重启验证 200。
+- 前端 `CraftPages` 的 PdfCraft 独立页 iframe 改为 `?file=/pdfcraft/未命名.pdf&control`：进入 `/office/pdf` 直接打开「未命名.pdf」空白文档（1 页 A4），不再显示 PdfCraft 欢迎/Home 页（Home 按钮本身已被遮罩拦截）；移除 `welcome-discord` 欢迎横幅遮罩（不再有遮挡正文风险），仅保留 home / discord / help-menu 三个顶栏遮罩。
+- 实测（新标签强刷，bundle `index.j02_wg5t.js`）：iframe src 为 `?file=%2Fpdfcraft%2F%E6%9C%AA%E5%91%BD%E5%90%8D.pdf&control`，标签显示「未命名.pdf」，页面为空白 A4；遮罩列表 `["home","discord","help-menu"]`；PdfCraft 配置 `theme="system"` 保持随系统深浅色。
+- 构建：`tsc -b --force` 通过、`vite build` 成功；后端已重启。
 
 ## 9. 已发现并修复（修订 2 补记）
 

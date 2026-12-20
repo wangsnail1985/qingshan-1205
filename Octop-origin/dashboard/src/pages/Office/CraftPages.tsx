@@ -70,7 +70,6 @@ function StandaloneCraft({
         el,
         craft,
         () => isDarkRef.current,
-        { pdfStandalone: craft === "pdfcraft" },
       );
     } catch {
       /* iframe document not ready */
@@ -196,8 +195,14 @@ function StandaloneCraft({
 
   const queryParts: string[] = [];
   if (query) queryParts.push(query);
-  // PdfCraft only installs window.pdfcraft (used for theme sync) with ?control.
-  if (craft === "pdfcraft") queryParts.push("control");
+  if (craft === "pdfcraft") {
+    // Open a blank A4 PDF directly: PdfCraft's home/welcome page is hidden and
+    // entering /office/pdf lands in a new blank document ready to annotate.
+    queryParts.push(
+      `file=${encodeURIComponent(publicUrl("pdfcraft/未命名.pdf"))}`,
+    );
+    queryParts.push("control");
+  }
   const src = `${publicUrl(`${craft}/`)}${queryParts.length ? `?${queryParts.join("&")}` : ""}`;
   return (
     <iframe

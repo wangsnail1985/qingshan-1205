@@ -32,7 +32,7 @@ export function installCraftUiTweaks(
   iframe: HTMLIFrameElement,
   craft: TweakCraft,
   getDark: () => boolean,
-  options: CraftUiTweakOptions = {},
+  _options: CraftUiTweakOptions = {},
 ): () => void {
   const noop = (): void => {};
   let doc: Document | null = null;
@@ -109,20 +109,6 @@ export function installCraftUiTweaks(
       minimumWidth: 760,
       style: { left: "350px", top: "36px", width: "54px", height: "32px" },
     });
-    if (options.pdfStandalone) {
-      // Welcome home screen community banner (Discord card + external links).
-      addMask({
-        key: "welcome-discord",
-        color: "pdfbody",
-        minimumWidth: 900,
-        style: {
-          left: "194px",
-          right: "16px",
-          top: "112px",
-          height: "156px",
-        },
-      });
-    }
   }
 
   const maskColor = (color: MaskSpec["color"]): string => {

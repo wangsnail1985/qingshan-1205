@@ -154,7 +154,16 @@ export async function applyCraftSetup(
   if (typeof api?.execute !== "function") return;
   try {
     if (craft === "deckcraft") {
-      await api.execute("app.qat", { remove: "app.home" });
+      try {
+        await api.execute("app.qat", { remove: "app.home" });
+      } catch {
+        /* old builds */
+      }
+      try {
+        await api.execute("app.language", { language: "zh-hans" });
+      } catch {
+        /* builds without the zh-hans catalog stay English */
+      }
     } else if (craft === "gridcraft") {
       try {
         const raw = win?.localStorage?.getItem("gridcraft.ui");

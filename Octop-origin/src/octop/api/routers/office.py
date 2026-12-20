@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from octop.infra.utils.paths import PathLayout
 
@@ -142,6 +142,20 @@ def _make_static(app: str):
 
     static.__name__ = f"{app}_static"
     return static
+
+
+@router.get("/pdfcraft/blank.pdf", include_in_schema=False)
+@router.get("/pdfcraft/未命名.pdf", include_in_schema=False)
+async def pdfcraft_blank_pdf() -> Response:
+    """A blank A4 PDF used by /office/pdf so PdfCraft opens a new document
+    instead of its home/welcome screen."""
+    from octop.infra.office.suite import suite_blank
+
+    return Response(
+        content=suite_blank("pdf"),
+        media_type="application/pdf",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 for _app in CRAFT_APPS:
