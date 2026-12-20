@@ -183,7 +183,7 @@ export async function applyCraftSetup(
 }
 
 /** Pre-seed persisted app prefs before the iframe mounts (same-origin storage). */
-export function prepareCraftStorage(craft: CraftApp): void {
+export function prepareCraftStorage(craft: CraftApp, dark = false): void {
   try {
     if (craft === "gridcraft") {
       const raw = localStorage.getItem("gridcraft.ui");
@@ -198,13 +198,21 @@ export function prepareCraftStorage(craft: CraftApp): void {
     if (craft === "pdfcraft") {
       const key = "pdfcraft/config.toml";
       const raw = localStorage.getItem(key);
-      if (!raw) return;
-      const patched = raw
-        .replace(/^theme\s*=\s*".*"$/m, 'theme = "system"')
-        .replace(
-          /^animation_effects\s*=\s*".*"$/m,
-          'animation_effects = "system"',
+      const mode = dark ? "dark" : "light";
+      if (!raw) {
+        // First visit: PdfCraft will merge this into its defaults. Match the
+        // host's resolved appearance instead of relying on PdfCraft's own
+        // prefers-color-scheme detection (which can disagree with the host).
+        localStorage.setItem(
+          key,
+          `schema_version = 1\n\n[layout]\ntheme = "${mode}"\n`,
         );
+        return;
+      }
+      const patched = raw.replace(
+        /^theme\s*=\s*".*"$/m,
+        `theme = "${mode}"`,
+      );
       if (patched !== raw) localStorage.setItem(key, patched);
     }
   } catch {

@@ -433,7 +433,7 @@ export default function CraftEditor({
   // Probe the server for the static build before mounting the iframe.
   useEffect(() => {
     let alive = true;
-    prepareCraftStorage(craft);
+    prepareCraftStorage(craft, isDarkRef.current);
     void checkCraftAvailable(craft).then((ok) => {
       if (!alive) return;
       setAvailable(ok);

@@ -51,7 +51,7 @@ function StandaloneCraft({
 
   useEffect(() => {
     let alive = true;
-    prepareCraftStorage(craft);
+    prepareCraftStorage(craft, isDarkRef.current);
     void checkCraftAvailable(craft).then((ok) => {
       if (alive) setAvailable(ok);
     });

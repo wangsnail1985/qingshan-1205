@@ -111,20 +111,12 @@ export function installCraftUiTweaks(
     });
   }
 
-  // PdfCraft's persisted config forces `theme = "system"`, so its chrome follows
-  // the OS color scheme even when the host app has an explicit light preference.
-  // GridCraft, by contrast, is driven by the host's resolved mode.
-  const systemDark = (): boolean => {
-    try {
-      return window.matchMedia("(prefers-color-scheme: dark)").matches;
-    } catch {
-      return getDark();
-    }
-  };
-
+  // PdfCraft's persisted config is patched to the host's resolved light/dark
+  // mode before its iframe mounts, so its chrome and these masks share the
+  // same color source (the host theme). GridCraft uses the same host mode.
   const maskColor = (color: MaskSpec["color"]): string => {
-    if (color === "gridtop") return getDark() ? "#262626" : "#f3f3f3";
-    const dark = systemDark();
+    const dark = getDark();
+    if (color === "gridtop") return dark ? "#262626" : "#f3f3f3";
     if (color === "pdfbody") return dark ? "#19191c" : "#ffffff";
     return dark ? "#26262a" : "#ffffff";
   };
