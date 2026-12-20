@@ -242,7 +242,12 @@ def build_suite_tools(*, workspace_for: Callable[[str], Any]) -> list[Structured
                     '{"op": "merge", "path": "/other.pdf", "after": 0 (insert other PDF after page n; 0 = front)}; '
                     '{"op": "replace_text", "find": "old", "replace": "new", "pages": "all" | [1]}; '
                     '{"op": "add_text", "page": 1, "text": "note", "x": 72, "y": 90, "font_size": 14}. '
-                    "replace_text works on the selectable text layer; layout/fonts may shift slightly. "
+                    "add_text/replace_text embed a CJK font: Chinese text works directly and "
+                    "pdf_read_pdf reads it back correctly. To fill text inside a box the user "
+                    "drew, locate it first via pdf_read_pdf pageDetails.annotations (rect/type/"
+                    "color per annotation), then aim x/y inside that rect. Verify with one "
+                    "pdf_read_pdf after writing; if a write fails three times, stop and tell "
+                    "the user instead of retrying further. "
                     "Pass base_sha256 from pdf_read_pdf to detect concurrent edits."
                 )
             ),

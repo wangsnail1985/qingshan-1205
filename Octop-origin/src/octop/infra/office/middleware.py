@@ -80,7 +80,11 @@ def _office_hint(path: str, selection: dict[str, Any] | None = None) -> str:
         "grid_read_xlsx + grid_edit_xlsx（单元格/行列/样式/工作表）；.pdf 用 "
         "pdf_read_pdf + pdf_edit_pdf（删除/保留/旋转/重排/合并页，replace_text 可改文本层文字）。"
         "每次 AI 写入都会自动保存快照，用户要求撤销时用 office_list_versions + "
-        "office_restore_docx 回滚。"
+        "office_restore_docx 回滚。\n"
+        "定位用户在页面上画的框/图形：先 pdf_read_pdf，从 pageDetails.annotations 里读"
+        "批注的 type/color/rect，把文字/内容放进对应 rect 内。"
+        "写完用一次 pdf_read_pdf 验证即可；若同一问题连续尝试 3 次仍失败，"
+        "停止尝试，向用户说明已尝试的办法与失败原因并询问下一步，不要无限重试。"
         "目标文档一律以上面这个路径为准，不要根据历史对话里的其他文件名猜测。"
         "保存后用一两句话简短说明已写入哪个文档。"
     )
