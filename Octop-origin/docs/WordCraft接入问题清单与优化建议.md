@@ -13,6 +13,7 @@
 - 修订 13（2026-12-20）：修正 PdfCraft 深浅色彻底跟随宿主/系统解析结果——`prepareCraftStorage` 在 iframe 挂载前把 `pdfcraft/config.toml` 的 `theme` 直接写为宿主解析出的 `light`/`dark`（首次访问写入最小配置），遮罩同步使用同一宿主模式，修复系统浅色时 PdfCraft 仍深色 / 白色方块
 - 修订 14（2026-12-20）：悬浮聊天按打开的文件划分对话——每打开/切换一个文件自动新建空对话（发送后才在服务端建线程进入记录），输入框提示「仅操作当前显示的文件」，发送自动携带当前文件 `office_document`；独立入口（未命名 docx/pptx/xlsx/pdf）自动在工作区 `.octop/untitled/<token>/` 建真实空白草稿并绑定宿主桥接，使 AI 可实际操作该未命名文件，明细见 §9i
 - 修订 15（2026-12-20）：选区联动扩展到全部四个应用——GridCraft 读取选区（区域/统计/单元格值）、DeckCraft 读取选中形状/幻灯片（文本/名称/页标题）；PdfCraft 因 Web 控制通道不响应且选区绘制在 Canvas 上暂无法读取（降级为浏览器文本选层，通常为空，已记录为上游限制）；中间件选区提示从「WordCraft 文本改写」泛化为按文档类型给出对应写回工具，明细见 §9j
+- 修订 16（2026-12-20）：修复「PDF 红框加字」事故链——① `add_text`/`replace_text` 中文改用**内嵌字体子集**（微软雅黑等，自动 subset），不再用非内嵌 `china-s`（PdfCraft 等查看器可能不渲染、anydoc 提取为乱码）；② `pdf_inspect` 文本提取改为 **PyMuPDF 优先**（anydoc 降为扫描件回退），`pdf_read_pdf` 不再把正确的中文读成乱码误导智能体；③ `pdf_inspect` 的 `pageDetails` 暴露**批注/形状**（rect/type/color/contents），用户在 PdfCraft 画好框并保存后智能体可定位框体坐标在其内加字，明细见 §9k
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -613,6 +614,28 @@ MD: '访问 示例站点示例站点'
 - Deck：`selection.select ids:[2]` → 发送「把选中的标题改为…」→ payload 含 `office_selection.text:"已选中第 1 页的 1 个元素：\n- Title 1：「画布编辑验证」…"`；
 - Word 路径回归：WordCraftEditor 原读取器不变。
 - 构建 `tsc -b --force`/`vite build` 通过；后端重启生效（middleware 为 Python 改动）；office 16 passed。
+
+## 9k. 修订 16 明细（PDF 红框加字事故链修复）
+
+**现象**：用户在 PdfCraft 未命名 PDF 中画了红框，让悬浮聊天智能体「在框中加入文字您好世界」。智能体折腾了很久（VBScript 手写 PDF、反复恢复快照），最终把「您好，世界」写在了页面左上角而非红框内，且编辑器弹「文件已被 AI 修改」冲突横幅。
+
+**读史还原的三层根因**
+1. **红框从未进入文件**：红框是用户在 PdfCraft 画布上画的批注，从未 Ctrl+S 保存——它只存在于编辑器内存。AI 通过 `pdf_read_pdf` 读到的磁盘文件是空白页（无批注信息），自然不知道框在哪；PdfCraft Web 控制通道不响应（修订 15 已记录），选区/批注也无法实时读取。所以 AI 只能按默认坐标把字写在左上角。
+2. **`pdf_read_pdf` 乱码误导**：内置 `add_text` 用 PyMuPDF 非内嵌 `china-s` 字体写中文——**渲染与 PyMuPDF 提取都正确**（本次渲染图验证），但 `pdf_inspect` 的文本提取优先走 anydoc，anydoc 对非内嵌 CJK CID 字体提取出乱码（`` `¨Y}ÿ… ``）。智能体每次写完用 `pdf_read_pdf` 复读都看到乱码，误判「add_text 中文必乱码」，于是走了手写 PDF 的弯路，最后把整份文件替换为自己的生成品。
+3. **编辑器冲突横幅**：用户画布有未保存的红框，AI 写文件后 stat 轮询发现 sha 变化，弹出「文件已被 AI 或其他窗口修改；当前有未保存的修改，重新加载会丢弃它们」。用户未重载，画布仍是「红框无文字」；若此时在 PdfCraft 保存，反而会用画布版本覆盖掉 AI 写入的文字。
+
+**修复**
+- `suite.py` 新增 `_cjk_fontfile()`（msyh.ttc / simsun.ttc / simhei / Deng / WQY / vendor Noto Sans SC 依次探测并缓存）；`add_text` 与 `replace_text` 对非 ASCII 文本改用 `_insert_cjk_text`：**内嵌真实字体**（`fontfile=` + 自定义别名），写完 `document.subset_fonts()` 尽量子集化（需 fontTools，缺失则跳过）；找不到字体文件时退回 `china-s`。内嵌字体在所有查看器（含 PdfCraft wasm）可渲染，anydoc/pymupdf 提取均正确。
+- `pdf_inspect` 文本提取改为 **PyMuPDF 优先**（按页 get_text 拼接），空文本（扫描件）才回退 anydoc，再回退 pypdf——`pdf_read_pdf` 不再产生「写对了却读成乱码」的误导。
+- `pdf_inspect` 的 `pageDetails` 每页新增 `annotations`（rect/type/color/contents，上限 50 条）：用户在 PdfCraft 把框画好**保存**后，智能体即可从批注里拿到框的坐标与颜色，在其内 `add_text` 精确落字。
+
+**验证**
+- 单元测试新增 `test_pdf_add_text_chinese_embedded_and_inspect`（中文 add_text 后 `pdf_inspect` 文本含「您好，世界」、文件为内嵌字体子集大小）与 `test_pdf_inspect_lists_annotations`（Square 批注 rect/contents 列出）；office 套件 **18 passed**。
+- 端到端（API 实测）：空白未命名 PDF → `add_text "您好，世界"` → `pdf_inspect` 文本正确返回「您好，世界」。
+- 渲染回归：PyMuPDF pixmap 渲染确认中文字形正确。
+- 后端已重启生效。
+
+**用户侧正确姿势（红框加字）**：① 在 PdfCraft 画红框 → **Ctrl+S 保存**（框进入文件）；② 对悬浮聊天说「在红框里加上『××』」——智能体从 `pdf_read_pdf` 的 annotations 里读到框坐标，用 `add_text` 把字放进框内（内嵌字体，保存后重新加载即可见）；③ 若画布有未保存修改时 AI 改了文件，横幅二选一：重载（丢弃画布改动，取 AI 版本）或保留（之后 PdfCraft 保存会覆盖 AI 版本）。
 
 ## 9. 已发现并修复（修订 2 补记）
 

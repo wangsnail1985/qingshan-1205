@@ -20,8 +20,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 from copy import copy, deepcopy
+from pathlib import Path
 from typing import Any
 
 from octop.infra.office.history import save_snapshot_async
@@ -780,33 +782,66 @@ def pdf_inspect(data: bytes, max_chars: int = 30_000) -> dict[str, Any]:
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data))
+    # PyMuPDF extracts embedded-CJK text correctly (anydoc garbles the
+    # non-embedded builtin CJK fonts); anydoc stays as the fallback for
+    # scanned/OCR PDFs where PyMuPDF finds no text layer.
     text = ""
     try:
-        import anydoc
+        import pymupdf as fitz
 
-        text = anydoc.to_markdown_bytes(data, "pdf") or ""
-    except Exception:  # noqa: BLE001 - anydoc OCR-hosted failures fall back to pypdf
-        pages_text = []
-        for page in reader.pages[:20]:
-            try:
-                pages_text.append(page.extract_text() or "")
-            except Exception:  # noqa: BLE001
-                pages_text.append("")
-        text = "\n\n".join(pages_text)
+        document = fitz.open(stream=data, filetype="pdf")
+        text = "\n\n".join(page.get_text() for page in document)
+        document.close()
+    except Exception:  # noqa: BLE001
+        text = ""
+    if not text.strip():
+        try:
+            import anydoc
+
+            text = anydoc.to_markdown_bytes(data, "pdf") or ""
+        except Exception:  # noqa: BLE001
+            text = ""
+        if not text.strip():
+            pages_text = []
+            for page in reader.pages[:20]:
+                try:
+                    pages_text.append(page.extract_text() or "")
+                except Exception:  # noqa: BLE001
+                    pages_text.append("")
+            text = "\n\n".join(pages_text)
     page_details = []
     try:
         import pymupdf as fitz
 
         document = fitz.open(stream=data, filetype="pdf")
         for number, page in enumerate(document, 1):
-            page_details.append(
-                {
-                    "page": number,
-                    "width": round(float(page.rect.width), 1),
-                    "height": round(float(page.rect.height), 1),
-                    "rotation": int(page.rotation or 0),
-                }
-            )
+            detail: dict[str, Any] = {
+                "page": number,
+                "width": round(float(page.rect.width), 1),
+                "height": round(float(page.rect.height), 1),
+                "rotation": int(page.rotation or 0),
+            }
+            # Drawn shapes/comments (e.g. a red box the user wants text in)
+            # live in annotations; expose them so agents can locate them.
+            annots = []
+            try:
+                for annot in page.annots() or []:
+                    colors = annot.colors or {}
+                    annots.append(
+                        {
+                            "rect": [round(v, 1) for v in annot.rect],
+                            "type": annot.type[1] if annot.type else "",
+                            "color": colors.get("stroke"),
+                            "contents": (annot.info or {}).get("content", ""),
+                        }
+                    )
+                    if len(annots) >= 50:
+                        break
+            except Exception:  # noqa: BLE001
+                pass
+            if annots:
+                detail["annotations"] = annots
+            page_details.append(detail)
         document.close()
     except Exception:  # noqa: BLE001
         page_details = [
@@ -821,6 +856,73 @@ def pdf_inspect(data: bytes, max_chars: int = 30_000) -> dict[str, Any]:
         "truncated": truncated,
         "pageDetails": page_details,
     }
+
+
+def _cjk_fontfile() -> str | None:
+    """Locate a real CJK font file so inserted text embeds it.
+
+    Non-embedded built-in CJK fonts (``china-s``) render in PyMuPDF but are
+    extracted as mojibake by some readers and may not render in wasm viewers.
+    An embedded subset renders and extracts everywhere.
+    """
+    global _CJK_FONT_CACHE
+    if _CJK_FONT_CACHE is not None:
+        return _CJK_FONT_CACHE or None
+    candidates = [
+        r"C:\Windows\Fonts\msyh.ttc",
+        r"C:\Windows\Fonts\simsun.ttc",
+        r"C:\Windows\Fonts\simhei.ttf",
+        r"C:\Windows\Fonts\Deng.ttf",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        str(
+            Path(__file__).resolve().parents[4]
+            / "vendor"
+            / "wordcraft-web"
+            / "fonts"
+            / "NotoSansSC-VF.ttf"
+        ),
+        str(
+            Path(__file__).resolve().parents[4]
+            / "vendor"
+            / "deckcraft-web"
+            / "fonts"
+            / "NotoSansSC-VF.ttf"
+        ),
+    ]
+    found = next((c for c in candidates if os.path.isfile(c)), "")
+    _CJK_FONT_CACHE = found or ""
+    return _CJK_FONT_CACHE or None
+
+
+_CJK_FONT_CACHE: str | None = None
+
+
+def _insert_cjk_text(page: Any, point: tuple[float, float], text: str, *, fontsize: float, color: tuple[float, float, float]) -> None:
+    """Insert *text* embedding a real CJK font when available.
+
+    The caller must call ``document.subset_fonts()`` before saving to keep the
+    file small (best effort — silently skipped without fontTools).
+    """
+    fontfile = _cjk_fontfile()
+    if fontfile:
+        page.insert_text(
+            point,
+            text,
+            fontsize=fontsize,
+            fontname="octop-cjk",
+            fontfile=fontfile,
+            color=color,
+        )
+    else:
+        page.insert_text(
+            point,
+            text,
+            fontsize=fontsize,
+            fontname="china-s",
+            color=color,
+        )
 
 
 def _pdf_op_replace_text(
@@ -846,7 +948,6 @@ def _pdf_op_replace_text(
         if bad:
             return None, f"edits[{index}]: pages out of range: {bad}"
         replaced = 0
-        fontname = "helv" if replace.isascii() else "china-s"
         for page_number in targets:
             page = document[page_number - 1]
             rects = page.search_for(find)
@@ -860,16 +961,20 @@ def _pdf_op_replace_text(
                     continue
                 fontsize = max(6.0, min(float(rect.height) * 0.8, 72.0))
                 baseline = float(rect.y0) + fontsize * 0.9
-                page.insert_text(
+                _insert_cjk_text(
+                    page,
                     (float(rect.x0), baseline),
                     replace,
                     fontsize=fontsize,
-                    fontname=fontname,
                     color=(0, 0, 0),
                 )
             replaced += len(rects)
         if replaced == 0:
             return None, f"edits[{index}]: text {find!r} was not found"
+        try:
+            document.subset_fonts()
+        except Exception:  # noqa: BLE001 - fontTools missing: keep full font
+            pass
         return document.tobytes(), None
     finally:
         document.close()
@@ -902,13 +1007,17 @@ def _pdf_op_add_text(
                 if len(hex_color) == 6
                 else [0, 0, 0]
             )
-        page.insert_text(
+        _insert_cjk_text(
+            page,
             (x, y),
             text,
             fontsize=fontsize,
-            fontname="helv" if text.isascii() else "china-s",
             color=tuple(color),
         )
+        try:
+            document.subset_fonts()
+        except Exception:  # noqa: BLE001 - fontTools missing: keep full font
+            pass
         return document.tobytes(), None
     finally:
         document.close()

@@ -388,7 +388,7 @@ def test_pdf_replace_text_and_reorder():
     )
     assert failure is None and applied == 2
     new_doc = fitz.open(stream=new_bytes, filetype="pdf")
-    assert "New title" in new_doc[2].get_text()
+    assert "New title" in new_doc[2].get_text().replace(" ", " ")
     assert "Third" in new_doc[0].get_text()
     assert "第二页" in new_doc[1].get_text()
     new_doc.close()
@@ -421,3 +421,53 @@ def test_pdf_keep_pages_and_add_text():
     assert "Added" in result[0].get_text()
     assert "Page B" in result[1].get_text()
     result.close()
+
+
+def test_pdf_add_text_chinese_embedded_and_inspect():
+    """add_text with Chinese embeds a real font: renders, and extracts
+    correctly through pdf_inspect (anydoc path too) — regression for the
+    "红框添加文字" incident where builtin china-s text extracted as mojibake
+    and misled the agent into replacing the whole file."""
+    from octop.infra.office.suite import pdf_apply, pdf_inspect
+    import pymupdf as fitz
+
+    doc = fitz.open()
+    doc.new_page(width=595, height=842)
+    data = doc.tobytes()
+    doc.close()
+
+    new_bytes, applied, failure = pdf_apply(data, [
+        {"op": "add_text", "page": 1, "text": "您好，世界", "x": 72, "y": 90, "font_size": 14},
+    ])
+    assert failure is None and applied == 1
+
+    info = pdf_inspect(new_bytes, max_chars=2000)
+    assert "您好，世界" in info["text"], info["text"]
+
+    d2 = fitz.open(stream=new_bytes, filetype="pdf")
+    assert "您好，世界" in d2[0].get_text()
+    # The embedded font subset makes the file bigger than the 1.2KB builtin.
+    assert len(new_bytes) > 5000
+    d2.close()
+
+
+def test_pdf_inspect_lists_annotations():
+    """Drawn boxes/comments are exposed so agents can locate them."""
+    from octop.infra.office.suite import pdf_inspect
+    import pymupdf as fitz
+
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    annot = page.add_rect_annot(fitz.Rect(100, 100, 300, 200))
+    annot.set_colors(stroke=(1, 0, 0))
+    annot.set_info(content="红框")
+    annot.update()
+    data = doc.tobytes()
+    doc.close()
+
+    info = pdf_inspect(data, max_chars=2000)
+    annots = info["pageDetails"][0].get("annotations") or []
+    assert any(a["type"] == "Square" for a in annots), annots
+    square = next(a for a in annots if a["type"] == "Square")
+    assert abs(square["rect"][0] - 100.0) <= 1.0
+    assert square["contents"] == "红框"
