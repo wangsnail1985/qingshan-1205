@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from octop.infra.office.history import save_snapshot_async
+from octop.infra.utils.paths import PathLayout
 
 _PPT = (".pptx", ".ppt")
 _XLS = (".xlsx", ".xlsm", ".xls")
@@ -877,6 +878,10 @@ def _cjk_fontfile() -> str | None:
         "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
         "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        # Server deployments: the WordCraft web assets (uploaded under
+        # OCTOP_HOME/wordcraft-web) carry a Noto Sans SC copy — reuse it for
+        # PDF text embedding.
+        str(PathLayout.from_env().root / "wordcraft-web" / "fonts" / "NotoSansSC-VF.ttf"),
         str(
             Path(__file__).resolve().parents[4]
             / "vendor"
