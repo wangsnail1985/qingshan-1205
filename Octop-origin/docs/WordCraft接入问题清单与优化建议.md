@@ -4,6 +4,7 @@
 - 修订 4（2026-12-19）：第二梯队完成——文件标签自检降级（§2.3）、悬浮聊天独立线程（§4.1）、轮询合并降频（§5.1）、.doc 提示（§3.2）；§3.3/§3.4 按用户指示暂不处理
 - 修订 5（2026-12-19）：第三梯队完成——office_apply_edits 保真段落编辑（§3.1）、快照+版本恢复（§1.3）、工具面板 office 分组文案（§6.3）、office 工具 pytest（§6.4）、§5.3 评估结论（子域不可行，维持同源）；另按用户要求：空白 WordCraft 页也显示悬浮聊天
 - 修订 6（2026-12-20）：参考 WordCraft 架构接入 DeckCraft / GridCraft / PdfCraft（原 §3.3/§3.4 落地）——六个 AI 工具、/api/office/document 端点、三个套件编辑器页（含悬浮聊天），明细见 §9d
+- 修订 7（2026-12-20）：修复套件从文档中心进入无文件卡加载中/无法新建问题（文件选择器 + 新建空白文档）；三个套件编辑器从大纲级 MVP 升级为可常规编辑（Deck 画布形状/文本框/位置尺寸/排序，Grid 公式栏/样式/行列/工作表，PDF 文本替换/保留页/重排），明细见 §9e
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -480,6 +481,24 @@ MD: '访问 示例站点示例站点'
 
 **已知限制（MVP）**
 - DeckCraft 为大纲级编辑（无视觉渲染；python-pptx 无法渲染幻灯片，后续可接 LibreOffice 渲染或 Univer）；GridCraft 保存时 openpyxl 会丢弃工作簿内的图表/图片对象；PdfCraft 不支持正文改写（PDF 文本层不可编辑，仅页面级操作 + AI 读取）。
+
+## 9e. 修订 7 明细（套件入口修复 + 常规编辑能力升级）
+
+**用户反馈的问题**：「DeckCraft / GridCraft / PdfCraft 接入完成，是否正常接入？怎么无法实现常规的编辑操作？」
+排查结论：接入链路本身是通的（端点/六工具/快照/悬浮聊天），但有两层真实缺陷——① 文档中心点击 PPT/Excel/PDF 图标只跳 `/office/deck|grid|pdf`（不带 `agent`/`file`），`useSuiteDocument` 在 `filePath` 为空时提前 return，状态永远停在「加载中…」，页面既无文件列表也无新建入口；② 上一版编辑器是 MVP：Deck 只有标题/正文/备注大纲，Grid 只能改单元格值，PDF 只能按页删/转/并，确实做不了常规编辑。
+
+**修复内容**
+
+| 模块 | 变更 | 验证 |
+| --- | --- | --- |
+| 入口/文件管理 | 新增 `GET /api/office/documents?agent_id=&kind=`（按 kind 聚合 glob 列出工作区文件，过滤 `.office-history`/隐藏目录）；新增 `POST /api/office/document/new?agent_id=&path=`（按扩展名生成空白 pptx/xlsx/pdf，已存在返回 409）；`_safe_rel` 统一拒绝 `..` 与历史目录。前端无 `file` 时渲染文件选择器（新建文件名 + 已有文件列表 + 悬浮聊天），编辑器头部「打开 / 新建」可返回 | 浏览器实测：hub 点 PPT 进入选择器（列出 sample-deck.pptx），输入 `e2e-new-deck` 新建后直接打开空白演示文稿，清理删除 204 |
+| DeckCraft | `deck_inspect` 增加幻灯片 `width/height` 与每页 `shapes`（id/name/kind/text/left/top/width/height）；新增 ops `set_shape_text` / `update_shape`（文本+EMU 几何）/ `add_textbox` / `delete_shape` / `move_slide`；重写 `duplicate_slide` 为真实复制形状与图片关系（原实现只克隆 `sldId` 引用同一 slide part，会得到共享同一页的“假副本”）；`_set_frame_text` 保留段落/run 格式 | pytest：形状定位改文本/几何、新增文本框、删除形状、复制+移动+独立删除、图片页复制均通过；浏览器：Deck 页画布按幻灯片比例渲染定位形状，选中标题改文本→保存→横幅「已保存到工作区」、磁盘与标题同步更新 |
+| GridCraft | 新增 ops `insert_row` / `delete_row` / `add_col` / `delete_col` / `set_style`（bold/italic/align/fill/color/numberFormat）；`set_cells` 空字符串写为 None；`grid_inspect` 返回非默认样式 `styles`；前端重写为表格编辑器：公式栏、单元格选中、Enter/Tab 键盘导航、加粗/斜体/对齐/填充、追加行/插入行/删除行/追加列/删除列、工作表新建/重命名/删除、工作表切换有未保存确认 | pytest：插入/删除行、追加列、样式写入并回读；浏览器：Grid 页 B2 改为 150、加粗、保存后 API 回读 `rows[1][1]==150` 且 `styles.B2.bold==true` |
+| PdfCraft | `pdf_inspect` 增加 `pageDetails`（页宽高/旋转）；新增 ops `keep_pages` / `reorder_pages` / `replace_text`（PyMuPDF：搜索文本层→redact→按原位置重写，支持中文 `china-s` 字体）/ `add_text`；前端改为页选择 chips + 旋转所选/全部、删除所选页、仅保留所选页、查找替换（所选页或全部）、合并工作区 PDF | pytest：中文/英文替换+重排、keep_pages+add_text；浏览器：选第 1 页旋转 90° 后 API 回读 rotation=90；选第 2 页「仅保留所选页」后 pages=1、页 chip 剩 1 个、横幅显示保存成功 |
+
+**验证汇总**：`pytest tests/unit/infra/office` **16 passed**（suite_tools 11 + office_tools 5），`tests/unit/utils/test_doc_edit.py` 8 passed；`npx tsc -b --force` 无错；`BUILD_FAST=1 npx vite build` 成功；服务已按 OctopStart 计划任务重启（新路由未认证返回 401）。
+
+**仍存在的边界**：DeckCraft 仍是形状文本框级的可视化编辑（支持位置/尺寸数值与文本，但无主题母版、形状拖拽缩放、图表/图片替换，非文本元素显示为占位框）；GridCraft 保存经 openpyxl 重写，工作簿内图表/图片会丢失；PdfCraft `replace_text` 仅对可搜索文本层有效，替换后按原字号近似重排，复杂字体/换行可能偏移。要彻底对齐 WPS/Office 仍建议后续引入 Univer（表格/幻灯片）或 LibreOffice 渲染/转换服务。
 
 ## 9. 已发现并修复（修订 2 补记）
 

@@ -259,3 +259,165 @@ def office_suite_mod_sha(data: bytes) -> str:
     import hashlib
 
     return hashlib.sha256(data).hexdigest()
+
+
+# ---- v2: shape-level deck editing, grid styles/rows, pdf text replace ----
+
+def _deck_bytes() -> bytes:
+    from pptx import Presentation
+    from pptx.util import Inches
+    from io import BytesIO as _B
+
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    slide.shapes.title.text = "封面"
+    body = slide.placeholders[1]
+    body.text = "第一行"
+    body.text_frame.add_paragraph().text = "第二行"
+    box = slide.shapes.add_textbox(Inches(1), Inches(4), Inches(4), Inches(1))
+    box.text_frame.text = "备注框"
+    buf = _B()
+    prs.save(buf)
+    return buf.getvalue()
+
+
+def test_deck_inspect_shapes_and_edit_geometry():
+    from io import BytesIO as _B
+    from octop.infra.office.suite import deck_apply, deck_inspect
+    from pptx import Presentation
+
+    data = _deck_bytes()
+    info = deck_inspect(data)
+    assert info["width"] > 0 and info["height"] > 0
+    shapes = info["slides"][0]["shapes"]
+    assert len(shapes) == 3
+    box = next(s for s in shapes if s["kind"] == "text")
+    assert box["text"] == "备注框"
+
+    new_bytes, applied, failure = deck_apply(
+        data,
+        [
+            {"op": "update_shape", "slide": 1, "shape_id": box["id"], "text": "改后文本框", "left": 1000000, "top": 2000000},
+            {"op": "add_textbox", "slide": 1, "text": "新增文本框", "left": 500000, "top": 500000, "width": 900000, "height": 300000},
+        ],
+    )
+    assert failure is None and applied == 2
+    again = deck_inspect(new_bytes)
+    texts = [s["text"] for s in again["slides"][0]["shapes"]]
+    assert "改后文本框" in texts and "新增文本框" in texts
+    updated = next(s for s in again["slides"][0]["shapes"] if s["text"] == "改后文本框")
+    assert updated["left"] == 1000000 and updated["top"] == 2000000
+
+
+def test_deck_duplicate_move_delete_and_delete_shape():
+    from io import BytesIO as _B
+    from octop.infra.office.suite import deck_apply, deck_inspect
+
+    data = _deck_bytes()
+    new_bytes, applied, failure = deck_apply(
+        data,
+        [
+            {"op": "duplicate_slide", "slide": 1},
+            {"op": "move_slide", "slide": 2, "to": 1},
+        ],
+    )
+    assert failure is None and applied == 2
+    info = deck_inspect(new_bytes)
+    assert info["count"] == 2
+    assert info["slides"][0]["title"] == "封面"
+    # duplicated slide is independent: delete the first only
+    shape_id = info["slides"][0]["shapes"][0]["id"]
+    trimmed, applied, failure = deck_apply(
+        new_bytes,
+        [{"op": "delete_shape", "slide": 1, "shape_id": shape_id}, {"op": "delete_slide", "slide": 2}],
+    )
+    assert failure is None and applied == 2
+    final = deck_inspect(trimmed)
+    assert final["count"] == 1
+    assert all(s["id"] != shape_id for s in final["slides"][0]["shapes"])
+
+
+def test_grid_rows_cols_and_styles():
+    from io import BytesIO as _B
+    from octop.infra.office.suite import grid_apply, grid_inspect
+    import openpyxl
+
+    data = _sample_xlsx()
+    new_bytes, applied, failure = grid_apply(
+        data,
+        [
+            {"op": "insert_row", "sheet": "数据", "index": 2, "values": ["香蕉", 5]},
+            {"op": "delete_row", "sheet": "数据", "index": 3},
+            {"op": "add_col", "sheet": "数据", "values": ["备注", "好"]},
+            {"op": "set_style", "sheet": "数据", "cells": {"A1": {"bold": True, "fill": "FFF2CC", "align": "center"}}},
+        ],
+    )
+    assert failure is None and applied == 4
+    info = grid_inspect(new_bytes)
+    sheet = info["sheets"][0]
+    assert sheet["rows"][0][0] == "名称"
+    assert sheet["rows"][1][0] == "香蕉"
+    assert sheet["styles"]["A1"]["bold"] is True
+    assert sheet["styles"]["A1"]["fill"] == "FFF2CC"
+    assert sheet["styles"]["A1"]["align"] == "center"
+    wb = openpyxl.load_workbook(_B(new_bytes))
+    assert wb["数据"]["C1"].value == "备注"
+
+
+def test_pdf_replace_text_and_reorder():
+    from io import BytesIO as _B
+    from octop.infra.office.suite import pdf_apply, pdf_inspect
+    import pymupdf as fitz
+
+    doc = fitz.open()
+    page = doc.new_page(width=300, height=300)
+    page.insert_text((40, 80), "Hello world", fontsize=16)
+    page2 = doc.new_page(width=300, height=300)
+    page2.insert_text((40, 80), "第二页", fontsize=16, fontname="china-s")
+    page3 = doc.new_page(width=300, height=300)
+    page3.insert_text((40, 80), "Third", fontsize=16)
+    data = doc.tobytes()
+    doc.close()
+
+    new_bytes, applied, failure = pdf_apply(
+        data,
+        [
+            {"op": "replace_text", "find": "Hello world", "replace": "New title", "pages": "all"},
+            {"op": "reorder_pages", "order": [3, 2, 1]},
+        ],
+    )
+    assert failure is None and applied == 2
+    new_doc = fitz.open(stream=new_bytes, filetype="pdf")
+    assert "New title" in new_doc[2].get_text()
+    assert "Third" in new_doc[0].get_text()
+    assert "第二页" in new_doc[1].get_text()
+    new_doc.close()
+    info = pdf_inspect(new_bytes)
+    assert info["pages"] == 3 and len(info["pageDetails"]) == 3
+
+
+def test_pdf_keep_pages_and_add_text():
+    from octop.infra.office.suite import pdf_apply
+    import pymupdf as fitz
+
+    writer = fitz.open()
+    for label in ("A", "B", "C", "D"):
+        page = writer.new_page(width=300, height=300)
+        page.insert_text((40, 80), f"Page {label}", fontsize=16)
+    data = writer.tobytes()
+    writer.close()
+
+    new_bytes, applied, failure = pdf_apply(
+        data,
+        [
+            {"op": "keep_pages", "pages": [4, 2]},
+            {"op": "add_text", "page": 1, "text": "Added", "x": 40, "y": 160, "font_size": 12},
+        ],
+    )
+    assert failure is None and applied == 2
+    result = fitz.open(stream=new_bytes, filetype="pdf")
+    assert result.page_count == 2
+    assert "Page D" in result[0].get_text()
+    assert "Added" in result[0].get_text()
+    assert "Page B" in result[1].get_text()
+    result.close()

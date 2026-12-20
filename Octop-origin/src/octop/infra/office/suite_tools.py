@@ -119,9 +119,15 @@ def build_suite_tools(*, workspace_for: Callable[[str], Any]) -> list[Structured
                     "JSON array of slide ops applied in order: "
                     '{"op": "add_slide", "title": "...", "body": ["line", ...]}; '
                     '{"op": "set_slide_text", "slide": n, "title": "...", "body": [...]}; '
+                    '{"op": "set_shape_text", "slide": n, "shape_id": id, "text": "..."}; '
+                    '{"op": "update_shape", "slide": n, "shape_id": id, "text": "...", "left": emu, "top": emu, "width": emu, "height": emu}; '
+                    '{"op": "add_textbox", "slide": n, "text": "...", "left": emu, "top": emu, "width": emu, "height": emu, "font_size": 24}; '
+                    '{"op": "delete_shape", "slide": n, "shape_id": id}; '
                     '{"op": "set_notes", "slide": n, "text": "..."}; '
                     '{"op": "delete_slide", "slide": n}; '
-                    '{"op": "duplicate_slide", "slide": n, "title": "...", "body": [...]}. '
+                    '{"op": "duplicate_slide", "slide": n}; '
+                    '{"op": "move_slide", "slide": n, "to": m}. '
+                    "shape_id comes from deck_read_pptx shapes; geometry is in EMU. "
                     "Pass base_sha256 from deck_read_pptx to detect concurrent edits."
                 )
             ),
@@ -174,6 +180,11 @@ def build_suite_tools(*, workspace_for: Callable[[str], Any]) -> list[Structured
                     "JSON array of sheet ops applied in order: "
                     '{"op": "set_cells", "sheet": "Sheet1", "cells": {"B3": "text", "C4": 42, "D5": "=SUM(A1:A5)"}}; '
                     '{"op": "add_row", "sheet": "Sheet1", "values": ["a", 2]}; '
+                    '{"op": "insert_row", "sheet": "Sheet1", "index": 3, "values": [...]}; '
+                    '{"op": "delete_row", "sheet": "Sheet1", "index": 3}; '
+                    '{"op": "add_col", "sheet": "Sheet1", "values": ["header", ...]}; '
+                    '{"op": "delete_col", "sheet": "Sheet1", "index": 2}; '
+                    '{"op": "set_style", "sheet": "Sheet1", "cells": {"A1": {"bold": true, "italic": false, "align": "center", "fill": "FFF2CC", "color": "FF0000", "numberFormat": "0.00"}}}; '
                     '{"op": "add_sheet", "name": "New"}; '
                     '{"op": "rename_sheet", "from": "Old", "to": "New"}; '
                     '{"op": "delete_sheet", "name": "Old"}. '
@@ -226,8 +237,12 @@ def build_suite_tools(*, workspace_for: Callable[[str], Any]) -> list[Structured
                     "JSON array of page ops applied in order (1-based pages): "
                     '{"op": "delete_pages", "pages": [2, 5]}; '
                     '{"op": "rotate", "pages": "all" | [1, 3], "degrees": 90}; '
-                    '{"op": "merge", "path": "/other.pdf", "after": 0 (insert other PDF after page n; 0 = front)}. '
-                    "PDF text content cannot be rewritten — use merge/delete/rotate only. "
+                    '{"op": "reorder_pages", "order": [2, 1, 3]}; '
+                    '{"op": "keep_pages", "pages": [1, 3]}; '
+                    '{"op": "merge", "path": "/other.pdf", "after": 0 (insert other PDF after page n; 0 = front)}; '
+                    '{"op": "replace_text", "find": "old", "replace": "new", "pages": "all" | [1]}; '
+                    '{"op": "add_text", "page": 1, "text": "note", "x": 72, "y": 90, "font_size": 14}. '
+                    "replace_text works on the selectable text layer; layout/fonts may shift slightly. "
                     "Pass base_sha256 from pdf_read_pdf to detect concurrent edits."
                 )
             ),
@@ -281,8 +296,8 @@ def build_suite_tools(*, workspace_for: Callable[[str], Any]) -> list[Structured
             "plus sha256. Always read before pdf_edit_pdf."
         )),
         StructuredTool.from_function(coroutine=pdf_edit_pdf, name=PDF_EDIT, description=(
-            "Page-level operations on a workspace PDF: delete pages, rotate, "
-            "merge another workspace PDF. In-place edit with automatic snapshot. "
-            "PDF text content cannot be rewritten."
+            "Edit a workspace PDF: delete / rotate / reorder pages, merge another "
+            "workspace PDF, find-and-replace text in the text layer, add text. "
+            "In-place edit with automatic snapshot."
         )),
     ]
