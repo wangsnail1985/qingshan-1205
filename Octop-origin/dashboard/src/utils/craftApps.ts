@@ -77,16 +77,20 @@ export function applyCraftTheme(
 ): boolean {
   const api = craftApi(win, craft);
   if (typeof api?.execute !== "function") return false;
+  if (craft === "pdfcraft") {
+    // PdfCraft follows the system color scheme through its persisted config
+    // (`theme = "system"`, patched by prepareCraftStorage). Its web control
+    // channel doesn't answer theme commands reliably.
+    return true;
+  }
   try {
     let pending: Promise<unknown> | unknown;
     if (craft === "wordcraft") {
       pending = api.execute("ui.theme", { value: dark ? "dark" : "light" });
     } else if (craft === "deckcraft") {
       pending = api.execute("view.dark", { on: dark });
-    } else if (craft === "gridcraft") {
-      pending = api.execute("view.darkMode", { on: dark });
     } else {
-      pending = api.execute(dark ? "view.theme.dark" : "view.theme.light", {});
+      pending = api.execute("view.darkMode", { on: dark });
     }
     void Promise.resolve(pending).catch(() => {});
     return true;
@@ -135,4 +139,66 @@ export async function seedDeckCraftFont(
     /* leave default fonts */
   }
   return true;
+}
+
+/**
+ * One-shot per-session app setup once the control API is available:
+ *  - DeckCraft: remove the Home button from the Quick Access Toolbar.
+ *  - GridCraft: switch the interface language to Chinese.
+ */
+export async function applyCraftSetup(
+  win: Window | null | undefined,
+  craft: CraftApp,
+): Promise<void> {
+  const api = craftApi(win, craft);
+  if (typeof api?.execute !== "function") return;
+  try {
+    if (craft === "deckcraft") {
+      await api.execute("app.qat", { remove: "app.home" });
+    } else if (craft === "gridcraft") {
+      try {
+        const raw = win?.localStorage?.getItem("gridcraft.ui");
+        const lang = raw
+          ? (JSON.parse(raw) as { language?: string }).language
+          : "";
+        if (lang !== "zh") {
+          await api.execute("app.language.set", { language: "zh" });
+        }
+      } catch {
+        await api.execute("app.language.set", { language: "zh" });
+      }
+    }
+  } catch {
+    /* best-effort setup */
+  }
+}
+
+/** Pre-seed persisted app prefs before the iframe mounts (same-origin storage). */
+export function prepareCraftStorage(craft: CraftApp): void {
+  try {
+    if (craft === "gridcraft") {
+      const raw = localStorage.getItem("gridcraft.ui");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (parsed.language !== "zh") {
+        parsed.language = "zh";
+        localStorage.setItem("gridcraft.ui", JSON.stringify(parsed));
+      }
+      return;
+    }
+    if (craft === "pdfcraft") {
+      const key = "pdfcraft/config.toml";
+      const raw = localStorage.getItem(key);
+      if (!raw) return;
+      const patched = raw
+        .replace(/^theme\s*=\s*".*"$/m, 'theme = "system"')
+        .replace(
+          /^animation_effects\s*=\s*".*"$/m,
+          'animation_effects = "system"',
+        );
+      if (patched !== raw) localStorage.setItem(key, patched);
+    }
+  } catch {
+    /* ignore malformed prefs */
+  }
 }

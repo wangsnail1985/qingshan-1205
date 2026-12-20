@@ -20,12 +20,15 @@ import { publicUrl } from "../../utils/publicUrl";
 import {
   CRAFT_FETCH_HINTS,
   CRAFT_LABELS,
+  applyCraftSetup,
   applyCraftTheme,
   checkCraftAvailable,
   isCraftApiReady,
+  prepareCraftStorage,
   seedDeckCraftFont,
   type CraftApp,
 } from "../../utils/craftApps";
+import { installCraftUiTweaks } from "../../utils/craftUiTweaks";
 
 type BoundCraft = Exclude<CraftApp, "wordcraft">;
 
@@ -44,9 +47,11 @@ function StandaloneCraft({
   const isDarkRef = useRef(isDark);
   isDarkRef.current = isDark;
   const fontBootedRef = useRef(false);
+  const tweaksCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let alive = true;
+    prepareCraftStorage(craft);
     void checkCraftAvailable(craft).then((ok) => {
       if (alive) setAvailable(ok);
     });
@@ -54,6 +59,30 @@ function StandaloneCraft({
       alive = false;
     };
   }, [craft]);
+
+  const installTweaks = useCallback(() => {
+    const el = iframeRef.current;
+    if (!el) return;
+    tweaksCleanupRef.current?.();
+    tweaksCleanupRef.current = null;
+    try {
+      tweaksCleanupRef.current = installCraftUiTweaks(
+        el,
+        craft,
+        () => isDarkRef.current,
+        { pdfStandalone: craft === "pdfcraft" },
+      );
+    } catch {
+      /* iframe document not ready */
+    }
+  }, [craft]);
+
+  useEffect(() => {
+    return () => {
+      tweaksCleanupRef.current?.();
+      tweaksCleanupRef.current = null;
+    };
+  }, []);
 
   // Push the host's resolved light/dark theme into the standalone app as soon
   // as its control API is ready (PdfCraft installs it after posting ready).
@@ -65,14 +94,15 @@ function StandaloneCraft({
       if (stopped) return;
       const win = iframeRef.current?.contentWindow;
       if (win && isCraftApiReady(win, craft)) {
-        applyCraftTheme(win, craft, isDarkRef.current);
-        if (craft === "deckcraft" && !fontBootedRef.current) {
-          fontBootedRef.current = true;
-          void seedDeckCraftFont(win).then(() => {
-            applyCraftTheme(win, craft, isDarkRef.current);
-          });
-        }
         stopped = true;
+        void (async () => {
+          if (craft === "deckcraft" && !fontBootedRef.current) {
+            fontBootedRef.current = true;
+            await seedDeckCraftFont(win);
+          }
+          await applyCraftSetup(win, craft);
+          applyCraftTheme(win, craft, isDarkRef.current);
+        })();
         return;
       }
       window.setTimeout(tick, 250);
@@ -174,6 +204,7 @@ function StandaloneCraft({
       ref={iframeRef}
       title={appLabel}
       src={src}
+      onLoad={installTweaks}
       style={{
         flex: 1,
         width: "100%",

@@ -7,6 +7,7 @@
 - 修订 7（2026-12-20）：修复套件从文档中心进入无文件卡加载中/无法新建问题（文件选择器 + 新建空白文档）；三个套件编辑器从大纲级 MVP 升级为可常规编辑（Deck 画布形状/文本框/位置尺寸/排序，Grid 公式栏/样式/行列/工作表，PDF 文本替换/保留页/重排），明细见 §9e
 - 修订 8（2026-12-20）：纠正接入路线——DeckCraft / GridCraft / PdfCraft 是 ArtCraft 开源 Rust/WASM 应用（与 WordCraft 同一套 `craft-web-host` 桥接协议），改为直接托管三个真实 Web 构建并复用 `?host=parent` 桥接（而非自建轻量编辑器）；自建页面已移除，明细见 §9f
 - 修订 9（2026-12-20）：深浅色随系统——嵌入式应用同步宿主解析出的系统明暗（DeckCraft `view.dark`、PdfCraft `view.theme.dark/light`、GridCraft `view.darkMode`），宿主偏好保持 `system`；明细见 §9f 末尾「主题同步」
+- 修订 10（2026-12-20）：真实应用界面整理——GridCraft 界面强制中文（PdfCraft 已中文；DeckCraft 0.20.0 上游无中文资源，详见 §9g）；隐藏 Home / Discord / About；DeckCraft 与 GridCraft 的 File 菜单参考 WordCraft 改为顶部功能区（自定义 File Ribbon），明细见 §9g
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -526,6 +527,32 @@ MD: '访问 示例站点示例站点'
 **部署提示**：三个新 Web 构建同样不进 git（`.gitignore` 已加），服务器需将 `deckcraft-web`（含 `fonts/NotoSansSC-VF.ttf`）、`gridcraft-web`、`pdfcraft-web` 放入 `OCTOP_HOME/`（或设置对应 `OCTOP_*_WEB_DIR`）；nginx 需 `application/wasm` MIME、对 `.wasm/.js/.html` gzip，PdfCraft 的 `models/`（~12MB OCR 模型）随目录保留并允许重新验证。
 
 **主题同步（修订 9）**：宿主 `ThemeContext` 在偏好为 `system` 时已监听 `prefers-color-scheme`，`isDark` 随系统切换；此前 admin 的浏览器账号级偏好 `theme:user:1` 存的是 `light`，导致系统深色时宿主／悬浮聊天仍为浅色而 PdfCraft 已跟随系统变深色。本次：① 将当前浏览器 admin 的账号级偏好改回 `system`（保留其 slate 调色板）；② 新增 `craftApps.applyCraftTheme / seedDeckCraftFont`，`CraftEditor` 与 `CraftPages` 独立页在 iframe 就绪后及 `isDark` 变化时把明暗推送给真实应用：DeckCraft `view.dark {on}`、PdfCraft `view.theme.dark|light`（PdfCraft iframe 加 `&control` 以获得 `window.pdfcraft`，安装延迟用重试轮询兜底）、GridCraft `view.darkMode {on}`；WordCraft 原 `ui.theme` 同步保留。实测系统深色下：宿主 `data-theme=dark`、PdfCraft 深色、DeckCraft（绑定页与独立页）`brightness=dark` 且界面深色、悬浮聊天深色；GridCraft 0.20.0 Web 构建 `view.darkMode {on:true}` 返回 `{on:true}` 且 `gridcraft.ui.dark=true` 但画布未变深（其 Web 构建自身限制，命令与状态已同步，待上游修复）。
+
+## 9g. 修订 10 明细（中文界面 + 隐藏 Home/Discord/About + Deck/Grid 文件功能区）
+
+**1. 语言中文化**
+- **GridCraft**：`applyCraftSetup` 在应用就绪后调用 `app.language.set {language:"zh"}`（若 `gridcraft.ui.language` 不是 zh），`prepareCraftStorage` 在 iframe 挂载前预写 `gridcraft.ui.language="zh"`；界面（文件/开始/插入/绘图/页面布局/公式/数据/审阅/视图/自动化）已实测为中文，并持久化。
+- **PdfCraft**：配置 `language = "auto"` 在中文系统下本就显示中文（菜单/欢迎页/工具侧栏均为中文）；主题配置由 `prepareCraftStorage` 强制写回 `theme = "system"`、`animation_effects = "system"`。
+- **DeckCraft**：**限制**——0.20.0 Web 构建的 wasm 中只有语言名称列表（中文(中国)等），没有任何中文 UI 翻译资源，Preferences 中也没有界面语言选项，因此无法通过设置或命令切换中文；我们自建的 File 功能区为中文，其余 App 界面仍为英文，待上游提供本地化后再启用。
+
+**2. 隐藏 Home / Discord / About**
+- **DeckCraft**：启动时调用 `app.qat {remove:"app.home"}` 从快速访问工具栏移除 Home 按钮（每会话+轮询兜底）；原生 File 后台页（含 Home / About / Discord 社区链接）被自定义功能区拦截替换，无法再从菜单打开；菜单里不再提供 About。主界面无独立 Discord 按钮。
+- **GridCraft**：在标题栏 Home 按钮位置（本地 106,2,30,30）叠加点击屏蔽遮罩（随主题配色）；原生 File 后台（开始/账户/关于等）被自定义功能区替换；菜单中不提供 Home/账户/About。
+- **PdfCraft**：通过遮罩+事件拦截隐藏顶部 Home 按钮（10,4,38,34）、顶部 Discord 按钮（右锚定 116/142×34）、`帮助(H)` 菜单（隐藏含 About 的整项菜单，350,36,54×32）；独立空白页额外遮住欢迎页「加入 ArtCraft 社区」Discord 横幅（194,112 至右 16，高 156；窗口宽度不足时自动停用，避免误盖正文）；遮罩颜色按宿主明暗取 PdfCraft 实际顶栏/背景色（亮 #ffffff、暗 #26262a / #19191c），实测与背景无缝。
+- **WordCraft**：沿用既有设置（隐藏 Discord/Developer/Citations/Help/About/Share 等）。
+
+**3. DeckCraft / GridCraft 的 File 菜单改为功能区**
+新增 `dashboard/src/utils/craftFileRibbon.ts`（参照 `wordcraftFileRibbon.ts`）与 `craftUiTweaks.ts`：
+- 拦截 File 标签区域（本地 x 7–58、y 28–62）的指针事件，不打开原生 Backstage；同时 300ms 轮询 `uiInspect.backstage` 自检：若原生后台仍被打开（Alt+F 等），立即关闭（Deck `app.backstage {on:false}` / Grid `ui.backstage {page:""}`）并展开自定义功能区；
+- 自定义功能区：顶部中文标签条（文件/开始/插入/…，点击非文件标签关闭功能区并调用 Deck `view.tab` / Grid `ui.ribbonTab` 切换）+ 分组按钮（文件操作：新建/打开/保存/另存为；文档：信息/关闭；输出：打印/导出；设置：选项），深浅主题变量自动跟随；
+- 命令对应：DeckCraft 新建 `file.new {blank:true}`、打开本地文件 `file.openBytes`、保存 `file.save`、另存为 `file.saveBytes` 复制到工作区（经宿主 `__octopCraftSave` 桥接；独立页则下载）、信息 `file.info`、打印 `app.print`、导出打开原生导出对话框 `app.exportDialog`、关闭 `file.close`、选项 `app.preferences`；GridCraft 新建 `file.new`、打开本地文件 `file.open {name,base64}`、保存 `file.save`、另存为 `file.saveBytes` 复制、信息 `document.inspect`+`file.properties`、打印 `file.print`、导出 `file.exportPdf`（写回工作区 `<原名>.pdf`）、关闭 `file.close`、选项弹窗（计算模式 `formulas.calculationOptions`）。
+- 启动/就绪时 `CraftEditor`/`StandaloneCraft` 都会安装 tweaks 并暴露宿主保存回调（`window.__octopCraftSave`）。
+
+**4. 实测**
+- DeckCraft（绑定 + 独立页）：QAT 中 `app.home` 已移除；点击 File 出现中文功能区（文件/开始/插入/…；新建/打开/保存/另存为/信息/关闭/打印/导出/选项），`uiInspect.backstage=null`；信息弹窗显示 sample-deck.pptx / 2 页；点击「插入」标签后 `view.tab` 切到 Insert 且功能区关闭。
+- GridCraft：`ui.language=zh` 中文界面；Home 遮罩生效；点击 File 显示中文功能区、无原生后台；信息弹窗显示 sample-grid.xlsx / 预算等工作簿信息；点击「公式」标签切到 Formulas。
+- PdfCraft：绑定页与独立首页中 Home、Discord、帮助(H) 均消失；独立首页社区 Discord 横幅被隐藏；深/浅色下遮罩与背景一致（独立页深色 PdfCraft 由 `theme = "system"` 驱动）。
+- 构建 `tsc -b --force` 通过、`vite build` 成功；后端文件未改。
 
 ## 9. 已发现并修复（修订 2 补记）
 

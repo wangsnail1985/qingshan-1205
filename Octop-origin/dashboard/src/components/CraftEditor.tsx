@@ -39,11 +39,14 @@ import { scheduleWordcraftTask } from "../utils/wordcraftScheduler";
 import {
   CRAFT_FETCH_HINTS,
   CRAFT_LABELS,
+  applyCraftSetup,
   applyCraftTheme,
   checkCraftAvailable,
+  prepareCraftStorage,
   seedDeckCraftFont,
   type CraftApp,
 } from "../utils/craftApps";
+import { installCraftUiTweaks } from "../utils/craftUiTweaks";
 
 type BoundCraft = Exclude<CraftApp, "wordcraft">;
 
@@ -161,6 +164,7 @@ export default function CraftEditor({
   const dismissedExternalShaRef = useRef("");
   const isDarkRef = useRef(isDark);
   isDarkRef.current = isDark;
+  const tweaksCleanupRef = useRef<(() => void) | null>(null);
 
   const iframeSrc = useMemo(() => {
     const params = new URLSearchParams({ host: "parent" });
@@ -378,6 +382,42 @@ export default function CraftEditor({
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
 
+  const attachHostSave = useCallback(() => {
+    try {
+      const win = iframeRef.current?.contentWindow as
+        | (Window & { __octopCraftSave?: unknown })
+        | null;
+      if (win) {
+        win.__octopCraftSave = (data: unknown) =>
+          handleSaveRef.current(data as CraftSaveMessage);
+      }
+    } catch {
+      /* iframe not ready */
+    }
+  }, []);
+
+  const installTweaks = useCallback(() => {
+    const el = iframeRef.current;
+    if (!el) return;
+    tweaksCleanupRef.current?.();
+    tweaksCleanupRef.current = null;
+    attachHostSave();
+    try {
+      tweaksCleanupRef.current = installCraftUiTweaks(el, craft, () =>
+        isDarkRef.current,
+      );
+    } catch {
+      /* iframe document not ready */
+    }
+  }, [attachHostSave, craft]);
+
+  useEffect(() => {
+    return () => {
+      tweaksCleanupRef.current?.();
+      tweaksCleanupRef.current = null;
+    };
+  }, []);
+
   // Bind the open workspace document as chat context (office_document).
   useEffect(() => {
     if (!agentId || !currentRel) return;
@@ -393,6 +433,7 @@ export default function CraftEditor({
   // Probe the server for the static build before mounting the iframe.
   useEffect(() => {
     let alive = true;
+    prepareCraftStorage(craft);
     void checkCraftAvailable(craft).then((ok) => {
       if (!alive) return;
       setAvailable(ok);
@@ -435,10 +476,12 @@ export default function CraftEditor({
         case `${craft}:ready`: {
           iframeReadyRef.current = true;
           void (async () => {
+            installTweaks();
             if (craft === "deckcraft" && !fontSeededRef.current) {
               fontSeededRef.current = true;
               await seedDeckCraftFont(iframeRef.current?.contentWindow);
             }
+            await applyCraftSetup(iframeRef.current?.contentWindow, craft);
             applyThemeWithRetry();
             canOpenRef.current = true;
             if (pendingBytesRef.current) {
@@ -467,7 +510,15 @@ export default function CraftEditor({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [appLabel, applyThemeWithRetry, available, craft, loadFile, postOpen]);
+  }, [
+    appLabel,
+    applyThemeWithRetry,
+    available,
+    craft,
+    installTweaks,
+    loadFile,
+    postOpen,
+  ]);
 
   // Poll the workspace file; reload automatically when clean, prompt when dirty.
   useEffect(() => {
@@ -680,6 +731,7 @@ export default function CraftEditor({
           ref={iframeRef}
           title={appLabel}
           src={iframeSrc}
+          onLoad={installTweaks}
           style={frameStyle}
           allow="fullscreen; clipboard-read; clipboard-write"
           allowFullScreen
