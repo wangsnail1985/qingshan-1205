@@ -6,6 +6,7 @@
 - 修订 6（2026-12-20）：参考 WordCraft 架构接入 DeckCraft / GridCraft / PdfCraft（原 §3.3/§3.4 落地）——六个 AI 工具、/api/office/document 端点、三个套件编辑器页（含悬浮聊天），明细见 §9d
 - 修订 7（2026-12-20）：修复套件从文档中心进入无文件卡加载中/无法新建问题（文件选择器 + 新建空白文档）；三个套件编辑器从大纲级 MVP 升级为可常规编辑（Deck 画布形状/文本框/位置尺寸/排序，Grid 公式栏/样式/行列/工作表，PDF 文本替换/保留页/重排），明细见 §9e
 - 修订 8（2026-12-20）：纠正接入路线——DeckCraft / GridCraft / PdfCraft 是 ArtCraft 开源 Rust/WASM 应用（与 WordCraft 同一套 `craft-web-host` 桥接协议），改为直接托管三个真实 Web 构建并复用 `?host=parent` 桥接（而非自建轻量编辑器）；自建页面已移除，明细见 §9f
+- 修订 9（2026-12-20）：深浅色随系统——嵌入式应用同步宿主解析出的系统明暗（DeckCraft `view.dark`、PdfCraft `view.theme.dark/light`、GridCraft `view.darkMode`），宿主偏好保持 `system`；明细见 §9f 末尾「主题同步」
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -523,6 +524,8 @@ MD: '访问 示例站点示例站点'
 - 构建：`npx tsc -b --force` 通过、`vite build` 成功；后端 pytest 仍 16 passed。
 
 **部署提示**：三个新 Web 构建同样不进 git（`.gitignore` 已加），服务器需将 `deckcraft-web`（含 `fonts/NotoSansSC-VF.ttf`）、`gridcraft-web`、`pdfcraft-web` 放入 `OCTOP_HOME/`（或设置对应 `OCTOP_*_WEB_DIR`）；nginx 需 `application/wasm` MIME、对 `.wasm/.js/.html` gzip，PdfCraft 的 `models/`（~12MB OCR 模型）随目录保留并允许重新验证。
+
+**主题同步（修订 9）**：宿主 `ThemeContext` 在偏好为 `system` 时已监听 `prefers-color-scheme`，`isDark` 随系统切换；此前 admin 的浏览器账号级偏好 `theme:user:1` 存的是 `light`，导致系统深色时宿主／悬浮聊天仍为浅色而 PdfCraft 已跟随系统变深色。本次：① 将当前浏览器 admin 的账号级偏好改回 `system`（保留其 slate 调色板）；② 新增 `craftApps.applyCraftTheme / seedDeckCraftFont`，`CraftEditor` 与 `CraftPages` 独立页在 iframe 就绪后及 `isDark` 变化时把明暗推送给真实应用：DeckCraft `view.dark {on}`、PdfCraft `view.theme.dark|light`（PdfCraft iframe 加 `&control` 以获得 `window.pdfcraft`，安装延迟用重试轮询兜底）、GridCraft `view.darkMode {on}`；WordCraft 原 `ui.theme` 同步保留。实测系统深色下：宿主 `data-theme=dark`、PdfCraft 深色、DeckCraft（绑定页与独立页）`brightness=dark` 且界面深色、悬浮聊天深色；GridCraft 0.20.0 Web 构建 `view.darkMode {on:true}` 返回 `{on:true}` 且 `gridcraft.ui.dark=true` 但画布未变深（其 Web 构建自身限制，命令与状态已同步，待上游修复）。
 
 ## 9. 已发现并修复（修订 2 补记）
 

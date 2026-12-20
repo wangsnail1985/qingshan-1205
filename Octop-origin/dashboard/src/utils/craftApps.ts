@@ -1,6 +1,7 @@
 /**
  * ArtCraft web editors (WordCraft / DeckCraft / GridCraft / PdfCraft) shared
- * helpers: static-build availability probe with a cached per-app promise.
+ * helpers: static-build availability probe, light/dark theme sync through each
+ * app's `window.<app>.execute` control API, and the DeckCraft CJK font seed.
  */
 
 import { publicUrl } from "./publicUrl";
@@ -38,4 +39,100 @@ export function checkCraftAvailable(
     .catch(() => false);
   availability.set(app, probe);
   return probe;
+}
+
+interface CraftControlApi {
+  execute?: (
+    command: string,
+    params?: Record<string, unknown>,
+  ) => Promise<unknown>;
+}
+
+function craftApi(win: Window | null | undefined, craft: CraftApp): CraftControlApi | null {
+  try {
+    const api = (win as unknown as Record<string, unknown> | null | undefined)?.[craft];
+    return api && typeof api === "object" ? (api as CraftControlApi) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the app's control API is ready inside the iframe window. */
+export function isCraftApiReady(
+  win: Window | null | undefined,
+  craft: CraftApp,
+): boolean {
+  const api = craftApi(win, craft);
+  return typeof api?.execute === "function";
+}
+
+/**
+ * Push the host's resolved light/dark mode into an embedded ArtCraft app.
+ * Returns false while the app's control API is not ready yet.
+ */
+export function applyCraftTheme(
+  win: Window | null | undefined,
+  craft: CraftApp,
+  dark: boolean,
+): boolean {
+  const api = craftApi(win, craft);
+  if (typeof api?.execute !== "function") return false;
+  try {
+    let pending: Promise<unknown> | unknown;
+    if (craft === "wordcraft") {
+      pending = api.execute("ui.theme", { value: dark ? "dark" : "light" });
+    } else if (craft === "deckcraft") {
+      pending = api.execute("view.dark", { on: dark });
+    } else if (craft === "gridcraft") {
+      pending = api.execute("view.darkMode", { on: dark });
+    } else {
+      pending = api.execute(dark ? "view.theme.dark" : "view.theme.light", {});
+    }
+    void Promise.resolve(pending).catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let deckFontDataPromise: Promise<string | null> | null = null;
+
+async function loadDeckFontBase64(): Promise<string | null> {
+  if (deckFontDataPromise) return deckFontDataPromise;
+  deckFontDataPromise = (async () => {
+    try {
+      const res = await fetch(publicUrl("deckcraft/fonts/NotoSansSC-VF.ttf"));
+      if (!res.ok) return null;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    } catch {
+      return null;
+    }
+  })();
+  return deckFontDataPromise;
+}
+
+/**
+ * DeckCraft's web build ships no CJK font; register Noto Sans SC through its
+ * `font.add` command (session-scoped) so Chinese text renders instead of tofu.
+ * Returns false while the app's control API is not ready yet.
+ */
+export async function seedDeckCraftFont(
+  win: Window | null | undefined,
+): Promise<boolean> {
+  const api = craftApi(win, "deckcraft");
+  if (typeof api?.execute !== "function") return false;
+  const data = await loadDeckFontBase64();
+  if (!data) return true;
+  try {
+    await api.execute("font.add", { data });
+  } catch {
+    /* leave default fonts */
+  }
+  return true;
 }

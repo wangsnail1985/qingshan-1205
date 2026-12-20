@@ -8,18 +8,22 @@
  *   real chat page so AI tools and manual edits converge on the same file.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import { useAgent } from "../../context/AgentContext";
+import { useTheme } from "../../context/ThemeContext";
 import CraftEditor from "../../components/CraftEditor";
 import FloatingChat from "./FloatingChat";
 import { publicUrl } from "../../utils/publicUrl";
 import {
   CRAFT_FETCH_HINTS,
   CRAFT_LABELS,
+  applyCraftTheme,
   checkCraftAvailable,
+  isCraftApiReady,
+  seedDeckCraftFont,
   type CraftApp,
 } from "../../utils/craftApps";
 
@@ -33,8 +37,13 @@ function StandaloneCraft({
   query?: string;
 }) {
   const { t } = useTranslation();
+  const { isDark } = useTheme();
   const appLabel = CRAFT_LABELS[craft];
   const [available, setAvailable] = useState<boolean | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
+  const fontBootedRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -45,6 +54,40 @@ function StandaloneCraft({
       alive = false;
     };
   }, [craft]);
+
+  // Push the host's resolved light/dark theme into the standalone app as soon
+  // as its control API is ready (PdfCraft installs it after posting ready).
+  useEffect(() => {
+    if (!available) return;
+    let stopped = false;
+    fontBootedRef.current = false;
+    const tick = () => {
+      if (stopped) return;
+      const win = iframeRef.current?.contentWindow;
+      if (win && isCraftApiReady(win, craft)) {
+        applyCraftTheme(win, craft, isDarkRef.current);
+        if (craft === "deckcraft" && !fontBootedRef.current) {
+          fontBootedRef.current = true;
+          void seedDeckCraftFont(win).then(() => {
+            applyCraftTheme(win, craft, isDarkRef.current);
+          });
+        }
+        stopped = true;
+        return;
+      }
+      window.setTimeout(tick, 250);
+    };
+    tick();
+    return () => {
+      stopped = true;
+    };
+  }, [available, craft]);
+
+  // Re-apply immediately when the system (or host preference) flips mode.
+  useEffect(() => {
+    if (!available) return;
+    applyCraftTheme(iframeRef.current?.contentWindow, craft, isDark);
+  }, [available, craft, isDark]);
 
   const retry = useCallback(() => {
     setAvailable(null);
@@ -121,9 +164,14 @@ function StandaloneCraft({
     );
   }
 
-  const src = `${publicUrl(`${craft}/`)}${query ? `?${query}` : ""}`;
+  const queryParts: string[] = [];
+  if (query) queryParts.push(query);
+  // PdfCraft only installs window.pdfcraft (used for theme sync) with ?control.
+  if (craft === "pdfcraft") queryParts.push("control");
+  const src = `${publicUrl(`${craft}/`)}${queryParts.length ? `?${queryParts.join("&")}` : ""}`;
   return (
     <iframe
+      ref={iframeRef}
       title={appLabel}
       src={src}
       style={{

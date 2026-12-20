@@ -28,6 +28,7 @@ import { useTranslation } from "react-i18next";
 
 import { getApiUrl } from "../api/config";
 import { getAuthToken, requestBlob } from "../api/request";
+import { useTheme } from "../context/ThemeContext";
 import { withFromWorkspace } from "../utils/fromWorkspace";
 import { publicUrl } from "../utils/publicUrl";
 import {
@@ -38,7 +39,9 @@ import { scheduleWordcraftTask } from "../utils/wordcraftScheduler";
 import {
   CRAFT_FETCH_HINTS,
   CRAFT_LABELS,
+  applyCraftTheme,
   checkCraftAvailable,
+  seedDeckCraftFont,
   type CraftApp,
 } from "../utils/craftApps";
 
@@ -125,6 +128,7 @@ export default function CraftEditor({
   style,
 }: CraftEditorProps) {
   const { t } = useTranslation();
+  const { isDark } = useTheme();
   const appLabel = CRAFT_LABELS[craft];
   const initialRel = useMemo(
     () => toWorkspaceRel(path, agentId),
@@ -155,12 +159,37 @@ export default function CraftEditor({
   const [externalChange, setExternalChange] = useState(false);
   const externalShaRef = useRef("");
   const dismissedExternalShaRef = useRef("");
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
 
   const iframeSrc = useMemo(() => {
     const params = new URLSearchParams({ host: "parent" });
     if (author) params.set("author", author);
-    return `${publicUrl(`${craft}/`)}?${params.toString()}`;
+    const base = `${publicUrl(`${craft}/`)}?${params.toString()}`;
+    // PdfCraft only installs window.pdfcraft when `?control` is present; the
+    // host uses it to mirror the app's light/dark display theme.
+    return craft === "pdfcraft" ? `${base}&control` : base;
   }, [author, craft]);
+
+  // Push the host's resolved light/dark mode (system when preference is
+  // "system") into the embedded app. PdfCraft installs its control API just
+  // after posting ready, so retry briefly until it is available.
+  const applyThemeWithRetry = useCallback(
+    (attempt = 0) => {
+      const ok = applyCraftTheme(
+        iframeRef.current?.contentWindow,
+        craft,
+        isDarkRef.current,
+      );
+      if (ok || attempt >= 25) return;
+      window.setTimeout(() => applyThemeWithRetry(attempt + 1), 150);
+    },
+    [craft],
+  );
+
+  useEffect(() => {
+    if (iframeReadyRef.current) applyThemeWithRetry();
+  }, [isDark, applyThemeWithRetry]);
 
   const fetchFile = useCallback(
     async (rel: string): Promise<ArrayBuffer> => {
@@ -185,41 +214,6 @@ export default function CraftEditor({
     },
     [craft],
   );
-
-  // DeckCraft's web build ships no CJK font; register Noto Sans SC through its
-  // `font.add` command before handing it the presentation so Chinese text
-  // renders instead of tofu boxes. (The font is per-session, so re-run on
-  // every iframe mount.)
-  const seedDeckCraftFont = useCallback(async () => {
-    if (craft !== "deckcraft") return;
-    const api = (
-      iframeRef.current?.contentWindow as unknown as
-        | {
-            deckcraft?: {
-              execute?: (
-                command: string,
-                params?: Record<string, unknown>,
-              ) => Promise<unknown>;
-            };
-          }
-        | null
-        | undefined
-    )?.deckcraft;
-    if (!api?.execute) return;
-    try {
-      const res = await fetch(publicUrl(`${craft}/fonts/NotoSansSC-VF.ttf`));
-      if (!res.ok) return;
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      let binary = "";
-      const chunk = 0x8000;
-      for (let i = 0; i < bytes.length; i += chunk) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-      }
-      await api.execute("font.add", { data: btoa(binary) });
-    } catch (err) {
-      console.warn("DeckCraft CJK font seed failed", err);
-    }
-  }, [craft]);
 
   const loadFile = useCallback(
     async (opts?: { silent?: boolean }): Promise<boolean> => {
@@ -443,8 +437,9 @@ export default function CraftEditor({
           void (async () => {
             if (craft === "deckcraft" && !fontSeededRef.current) {
               fontSeededRef.current = true;
-              await seedDeckCraftFont();
+              await seedDeckCraftFont(iframeRef.current?.contentWindow);
             }
+            applyThemeWithRetry();
             canOpenRef.current = true;
             if (pendingBytesRef.current) {
               postOpen(pendingBytesRef.current, basename(relRef.current));
@@ -472,7 +467,7 @@ export default function CraftEditor({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [appLabel, available, craft, loadFile, postOpen, seedDeckCraftFont]);
+  }, [appLabel, applyThemeWithRetry, available, craft, loadFile, postOpen]);
 
   // Poll the workspace file; reload automatically when clean, prompt when dirty.
   useEffect(() => {
