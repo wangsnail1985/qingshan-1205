@@ -36,10 +36,14 @@ describe("sidebarNavLayout", () => {
     const editor = editorFromCatalog(sections, null);
     expect(editor.ungrouped).toEqual([
       "chat",
-      "office",
       "experts",
       "tasks",
       "token-usage",
+    ]);
+    // 文档默认归入「设置」组首项。
+    expect(editor.itemsByGroup.settings?.slice(0, 2)).toEqual([
+      "office",
+      "personalization",
     ]);
     expect(editor.groups.map((group) => group.id)).toEqual([
       "settings",
@@ -69,40 +73,57 @@ describe("sidebarNavLayout", () => {
       "settings",
       "control",
     ]);
+    // experts/tasks 缺失于已保存布局，恢复到前栏默认位置。
     expect(applied[0]?.items.map((item) => item.key)).toEqual([
       "chat",
-      "office",
+      "experts",
+      "tasks",
     ]);
     expect(applied[1]?.title).toBe("配置");
+    // office 缺失于已保存布局，恢复到「设置」组默认位置（首项）；
+    // 其余缺失项（channels/connectors/knowledge-bases）按目录顺序补齐其后。
     expect(applied[1]?.items.map((item) => item.key)).toEqual([
+      "office",
       "personalization",
+      "channels",
+      "connectors",
+      "knowledge-bases",
     ]);
     expect(applied[2]?.groupKey).toBe("nav.control");
   });
 
-  it("sends keys missing from a saved layout to hidden", () => {
+  it("restores keys missing from a saved layout to their default spots", () => {
     const editor = editorFromCatalog(catalog(), {
       groups: [{ id: "settings" }],
-      items: [{ key: "chat" }],
+      items: [
+        { key: "chat" },
+        { key: "token-usage", hidden: true },
+      ],
     });
-    expect(editor.ungrouped).toEqual(["chat"]);
-    expect(editor.hidden).toContain("experts");
-    expect(editor.hidden).toContain("personalization");
-    expect(
-      sectionsFromLayout(catalog(), {
-        groups: [{ id: "settings" }],
-        items: [{ key: "chat" }],
-      })
-        .flatMap((section) => section.items.map((item) => item.key))
-        .includes("experts"),
-    ).toBe(false);
+    expect(editor.ungrouped).toEqual(["chat", "experts", "tasks"]);
+    expect(editor.itemsByGroup.settings?.slice(0, 2)).toEqual([
+      "office",
+      "personalization",
+    ]);
+    expect(editor.hidden).toEqual(["token-usage"]);
+    const shown = sectionsFromLayout(catalog(), {
+      groups: [{ id: "settings" }],
+      items: [
+        { key: "chat" },
+        { key: "token-usage", hidden: true },
+      ],
+    })
+      .flatMap((section) => section.items.map((item) => item.key));
+    expect(shown).toContain("experts");
+    expect(shown).toContain("office");
+    expect(shown).not.toContain("token-usage");
   });
 
   it("moves a deleted group's items to the front of the ungrouped list", () => {
     const editor = editorFromCatalog(catalog(), null);
     const next = deleteGroup(editor, "settings");
     expect(next.groups.map((group) => group.id)).toEqual(["control", "admin"]);
-    expect(next.ungrouped.slice(0, 2)).toEqual(["personalization", "channels"]);
+    expect(next.ungrouped.slice(0, 2)).toEqual(["office", "personalization"]);
     expect(next.ungrouped).toContain("chat");
   });
 
@@ -142,10 +163,12 @@ describe("sidebarNavLayout", () => {
     expect(shown).not.toContain("admin-users");
     expect(shown).not.toContain("channels");
     expect(shown).toContain("chat");
+    expect(shown).toContain("office");
     expect(shown).not.toContain("personalization");
+    // office 恢复进「设置」组后，该组因有可见项而重新显示。
     expect(
       visibleEditorGroups(editor, sections).map((group) => group.id),
-    ).toEqual(["c_aabbccdd"]);
+    ).toEqual(["settings", "c_aabbccdd"]);
   });
 
   it("keeps a new empty group only in the editor", () => {

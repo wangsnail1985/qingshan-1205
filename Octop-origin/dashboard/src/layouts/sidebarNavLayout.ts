@@ -114,7 +114,31 @@ export function editorFromCatalog(
     }
   }
   for (const key of defaultKeyOrder(base)) {
-    if (!seen.has(key)) hidden.push(key);
+    if (seen.has(key)) continue;
+    // Keys absent from the saved layout (e.g. nav entries added later)
+    // restore to their catalog-default spot — inside their designed group,
+    // before the first following catalog sibling the layout already places.
+    // Keys without a catalog group fall back to the front block.
+    const home = base.groups.find(
+      (group) => base.itemsByGroup[group.id]?.includes(key) ?? false,
+    );
+    if (!home) {
+      ungrouped.push(key);
+      continue;
+    }
+    groupIds.add(home.id);
+    if (!itemsByGroup[home.id]) itemsByGroup[home.id] = [];
+    const catalogOrder = base.itemsByGroup[home.id];
+    const arr = itemsByGroup[home.id];
+    let insertAt = arr.length;
+    for (let i = catalogOrder.indexOf(key) + 1; i < catalogOrder.length; i++) {
+      const at = arr.indexOf(catalogOrder[i]);
+      if (at >= 0) {
+        insertAt = at;
+        break;
+      }
+    }
+    arr.splice(insertAt, 0, key);
   }
   return { groups, ungrouped, itemsByGroup, hidden };
 }
@@ -191,9 +215,6 @@ function sectionForGroup(
   return null;
 }
 
-/** Keys that stay visible even under a saved layout; not user-customizable. */
-const PINNED_NAV_KEYS = ["office"] as const;
-
 /** Sidebar sections. Empty groups are omitted. `null` layout keeps the catalog. */
 export function sectionsFromLayout(
   sections: NavSection[],
@@ -213,34 +234,6 @@ export function sectionsFromLayout(
       .filter((item): item is NavItem => Boolean(item));
     const section = sectionForGroup(group, items);
     if (section) result.push(section);
-  }
-  // Pinned items stay visible regardless of a layout saved before they existed.
-  const shown = new Set(
-    result.flatMap((section) => section.items.map((item) => item.key)),
-  );
-  const pinned: NavItem[] = [];
-  for (const section of sections) {
-    for (const item of section.items) {
-      if (
-        (PINNED_NAV_KEYS as readonly string[]).includes(item.key) &&
-        !shown.has(item.key)
-      ) {
-        pinned.push(item);
-      }
-    }
-  }
-  if (pinned.length > 0) {
-    const frontIndex = result.findIndex(
-      (section) => !section.id && !section.groupKey && !section.title,
-    );
-    if (frontIndex >= 0) {
-      result[frontIndex] = {
-        ...result[frontIndex],
-        items: [...result[frontIndex].items, ...pinned],
-      };
-    } else {
-      result.unshift({ items: pinned });
-    }
   }
   return result;
 }

@@ -131,6 +131,7 @@ export function navSectionLabel(
  * comes from {@link buildNavSections}.
  */
 export const SIDEBAR_GROUPED_NAV_KEYS = [
+  "office",
   "personalization",
   "channels",
   "connectors",
@@ -165,12 +166,6 @@ export function buildNavSections(
       icon: <MessageSquareText size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.chat",
     },
-    {
-      key: "office",
-      path: "/office",
-      icon: <FileText size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.office",
-    },
   ];
   if (navAllowed(user, "experts")) {
     topItems.push({
@@ -199,6 +194,13 @@ export function buildNavSections(
   const sections: NavSection[] = [{ items: topItems }];
 
   const settingsItems: NavItem[] = [];
+  // 文档（office）默认归入「设置」组首项，并可在侧栏自定义抽屉中隐藏/移动。
+  settingsItems.push({
+    key: "office",
+    path: "/office",
+    icon: <FileText size={iconSize} strokeWidth={iconStroke} />,
+    labelKey: "nav.office",
+  });
   if (navAllowed(user, "personalization")) {
     settingsItems.push({
       key: "personalization",
