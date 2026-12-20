@@ -198,7 +198,50 @@ Octop Dashboard (React)
 | `05454b46` | PdfCraft 遮罩配色修复白色方块 |
 | `0a016573` | PdfCraft 主题改为跟随宿主解析模式（修复浅色系统下仍深色） |
 | `3c5ed88e` | 悬浮聊天按当前文件新建对话；未命名独立页绑定工作区草稿 |
+| `c450f241` | 选区联动扩展到 Grid/Deck/Pdf：悬浮聊天随消息携带当前选区（`office_selection`） |
+| `b7e12d36` | PDF 加字事故链修复：内嵌 CJK 字体子集、提取 PyMuPDF 优先、暴露批注坐标 |
+| `9033c0b5` | office 提示增加批注定位与三次失败止损；PDF 工具描述声明中文直写 |
+| `13262750` | `fix_fonts` 操作重内嵌 PdfCraft 手输中文；唯一字体别名修复多段插入字形丢失 |
+| `93346c4b` | `add_text_in_annot` 一步式框内落字（自动居中/字号自适应）；说明 PdfCraft MCP 不可达原因 |
+| `8c137451` | 文档导航纳入自定义导航（隐藏/移动），默认归入设置组首项 |
 
 ---
 
-*本报告基于代码走查、单元测试与浏览器自动化实测整理；更细的逐项根因、修复前后对比与验证记录见 `docs/WordCraft接入问题清单与优化建议.md` 修订 1–14。*
+## 七、修订补记（2026-12-20 晚，报告撰写后的六批迭代）
+
+| 批次 | 内容 |
+| --- | --- |
+| 深浅色跟随系统 | 宿主偏好 `system` 时解析明暗并推给嵌入应用：Deck `view.dark`、Grid `view.darkMode`、Pdf 配置 `theme=light/dark`（其 Web 控制通道不可靠，改为挂载前写配置）；遮罩同源取色 |
+| 界面中文化 + 隐藏入口 | Grid `app.language.set zh`；DeckCraft 源码重建启用 zh-hans（660 条目录：复用 201 + 人工翻译 459，Rust/trunk 重建 wasm）；遮罩隐藏 PdfCraft Home/Discord/Help；Deck QAT 移除 Home；Deck/Grid File 菜单功能区化（中文标签 + 分组命令 + 自检关原生 Backstage） |
+| PdfCraft 默认空白文档 | `/office/pdf` 独立入口打开 `未命名.pdf`（A4 空白）并隐藏 Home 欢迎页 |
+| 悬浮聊天按文件隔离 | 每 `docKey`（文件路径）重建对话；发送才建线程；placeholder「仅操作当前显示的文件」；未命名独立页自动绑定 `.octop/untitled/<token>/` 真实草稿 |
+| 选区联动 | Grid（区域/统计/单元格值）、Deck（形状/页/文本光标）选区随消息作为 `office_selection` 发送；Word 原样；Pdf 降级（控制通道超时，上游限制） |
+| PDF 红框加字事故链 | ① `add_text/replace_text` 中文改内嵌字体子集（anydoc 提取不再乱码、PdfCraft 可渲染）；② `pdf_read_pdf` 提取改 PyMuPDF 优先（不再误导智能体）；③ `pageDetails.annotations` 暴露用户所画框坐标；④ `fix_fonts` 重内嵌 PdfCraft 手输中文（Heiti 非 内嵌 → `?`）；⑤ `add_text_in_annot` 一步式框内居中落字；⑥ 唯一字体别名修复多段插入 □□ |
+| 导航自定义 | 「文档」纳入自定义导航（可隐藏/拖动），默认「设置」组首项；缺失于已保存布局的导航项恢复到目录默认位 |
+
+---
+
+## 八、系统复杂度与稳定性影响评估
+
+**改动规模**：60 文件，+14907/−29（vs main）。后端 19 文件 +4176 行（office 基础设施/路由/工具，**以新增文件为主**）；前端约 1.07 万行（新页面/组件/utils 为主）；文档+脚本约 8%。vendor 静态资源 412MB **不入 git**（wordcraft 139M / pdfcraft 127M / deckcraft 108M / gridcraft 38M）。
+
+**对原有项目的侵入度：低。** 既有文件的修改集中在：
+- 工具注册三处小改（manager / tool_catalog / threads artifact 基集）；
+- 聊天元数据透传（chat models/turn + gateway processor 各一处 `office_document/office_selection`）；
+- `doc_edit` 超链接重复修复、导航默认位置与固定项移除、ChatInput placeholder、locales 文案；
+- 无数据库 schema 变更、无新增常驻服务进程、无鉴权链路改动。
+
+**稳定性影响：可控，风险面收敛在功能内。**
+- 办公功能全部隔离在 `/office/*` 页面、`office` 静态目录与 AI 工具；工具失败以 JSON error 返回，**不阻塞聊天主链路**；
+- 乐观锁（`base_sha256/expected_sha256`）+ `.office-history` 快照（每文件 10 份）防止手动/AI 互相覆盖，支持撤销；
+- 新增运行开销：① 每个打开的文档编辑器 1.5s stat 轮询（后台标签页暂停）；② 绑定文档时每轮对话注入 office 提示（数百 token，含选区时更大）；③ AI 工具目录 +11 个工具，加大模型选择面；④ `.octop/untitled/<token>/` 草稿与快照占工作区磁盘，暂无自动清理；⑤ 服务器需存在 CJK 字体文件（缺失时 PDF 中文写入退回非内嵌字体）。
+
+**复杂度增加点（长期维护面）**：
+- 四套上游 WASM 应用的差异适配层：DeckCraft 无内置中文字体（注入 + zh-hans 目录依赖本地 Rust/trunk 重建链）、GridCraft 深色命令已同步但 Web 构建不重绘、PdfCraft Web 控制通道超时（选区/就地编辑降级）——跟随上游 Release 升级需重验字体/遮罩/功能区；
+- 部署面：nginx 需 `application/wasm` MIME 与 gzip，`models/`（OCR）保留并允许重验证，四套 vendor 目录需随服务器携带。
+
+**稳定性实测**：pytest office 套件 20 passed + doc_edit 8 passed；`src/layouts` Vitest 51 passed；`tsc -b --force` / `vite build` 通过；浏览器端到端覆盖打开/保存/自动刷新/冲突横幅/选区/字体内嵌/隐藏遮罩/按文件对话。
+
+---
+
+*本报告基于代码走查、单元测试与浏览器自动化实测整理；更细的逐项根因、修复前后对比与验证记录见 `docs/WordCraft接入问题清单与优化建议.md` 修订 1–18（§9a–§9m）。**部署提示**：test-office 分支未合并 main；服务器需放置四套 `vendor/<app>-web`（DeckCraft 含 fonts/，PdfCraft 含 models/）或设置对应 `OCTOP_*_WEB_DIR`。*
