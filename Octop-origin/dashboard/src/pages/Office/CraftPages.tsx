@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useAgent } from "../../context/AgentContext";
 import { useTheme } from "../../context/ThemeContext";
 import CraftEditor from "../../components/CraftEditor";
+import { createUntitledDocument } from "../../api/modules/officeDoc";
 import FloatingChat from "./FloatingChat";
 import { publicUrl } from "../../utils/publicUrl";
 import {
@@ -224,6 +225,12 @@ function StandaloneCraft({
   );
 }
 
+const UNTITLED_EXT: Record<BoundCraft, string> = {
+  deckcraft: ".pptx",
+  gridcraft: ".xlsx",
+  pdfcraft: ".pdf",
+};
+
 function CraftOfficePage({
   craft,
   standaloneQuery,
@@ -236,8 +243,42 @@ function CraftOfficePage({
   const agentId = (params.get("agent") || "").trim();
   const filePath = (params.get("file") || "").trim();
   const chatAgentId = agentId || activeAgentId || "";
+  const isBound = Boolean(agentId && filePath);
+  const [draft, setDraft] = useState<{ agentId: string; path: string } | null>(
+    null,
+  );
+  const [draftFailed, setDraftFailed] = useState(false);
 
-  if (agentId && filePath) {
+  // Standalone entry (no workspace file): create a hidden blank draft in the
+  // active expert's workspace so the floating chat (office tools) and the host
+  // bridge operate a real file. Each open gets a fresh path and conversation.
+  useEffect(() => {
+    if (isBound || !chatAgentId) {
+      setDraft(null);
+      setDraftFailed(false);
+      return;
+    }
+    let cancelled = false;
+    const token = `${Date.now().toString(36)}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    const path = `/.octop/untitled/${token}/未命名${UNTITLED_EXT[craft]}`;
+    setDraft(null);
+    setDraftFailed(false);
+    void createUntitledDocument(chatAgentId, path)
+      .then((res) => {
+        if (cancelled) return;
+        setDraft({ agentId: chatAgentId, path: res.path || path });
+      })
+      .catch(() => {
+        if (!cancelled) setDraftFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isBound, chatAgentId, craft, agentId, filePath]);
+
+  if (isBound) {
     return (
       <div
         style={{
@@ -250,7 +291,52 @@ function CraftOfficePage({
         }}
       >
         <CraftEditor craft={craft} agentId={agentId} path={filePath} />
-        <FloatingChat agentId={agentId} />
+        <FloatingChat agentId={agentId} docKey={`file:${filePath}`} />
+      </div>
+    );
+  }
+
+  if (chatAgentId && draft) {
+    return (
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          background: "var(--fn-bg-layout, #f5f5f5)",
+          position: "relative",
+        }}
+      >
+        <CraftEditor
+          key={`${draft.agentId}:${draft.path}`}
+          craft={craft}
+          agentId={draft.agentId}
+          path={draft.path}
+        />
+        <FloatingChat
+          agentId={chatAgentId}
+          docKey={`file:${draft.path}`}
+        />
+      </div>
+    );
+  }
+
+  if (chatAgentId && !draftFailed) {
+    return (
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "var(--fn-text-tertiary, rgba(0,0,0,0.45))",
+          fontSize: 13,
+          background: "var(--fn-bg-layout, #f5f5f5)",
+        }}
+      >
+        正在新建空白文档…
       </div>
     );
   }
@@ -268,7 +354,7 @@ function CraftOfficePage({
       }}
     >
       <StandaloneCraft craft={craft} query={standaloneQuery} />
-      {chatAgentId ? <FloatingChat agentId={chatAgentId} /> : null}
+      {chatAgentId ? <FloatingChat agentId={chatAgentId} docKey={`untitled:${craft}`} /> : null}
     </div>
   );
 }

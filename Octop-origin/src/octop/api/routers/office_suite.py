@@ -149,6 +149,40 @@ async def create_document(
     }
 
 
+@router.post("/api/office/word/new", summary="Create a blank Word document")
+async def create_word_document(
+    agent_id: str,
+    path: str,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    rel = _safe_rel(path)
+    if not rel.lower().endswith(".docx"):
+        raise HTTPException(status_code=400, detail="path must end with .docx")
+    ws = await require_agent_workspace(
+        agent_id, user=user, as_user=as_user, server=server, owner_only=True
+    )
+    existing = await ws.adownload_bytes(rel)
+    if existing is not None:
+        raise HTTPException(status_code=409, detail=f"file already exists: /{rel}")
+    import io
+
+    from docx import Document
+
+    document = Document()
+    buffer = io.BytesIO()
+    document.save(buffer)
+    data = buffer.getvalue()
+    await ws.aupload_bytes(rel, data)
+    return {
+        "ok": True,
+        "kind": "word",
+        "path": f"/{rel}",
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+
+
 @router.get("/api/office/document", summary="Inspect a suite document")
 async def inspect_document(
     agent_id: str,

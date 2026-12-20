@@ -11,6 +11,7 @@
 - 修订 11（2026-12-20）：DeckCraft 源码重建中文化（补齐 zh-hans 目录并替换 vendor 构建，启动时 `app.language=zh-hans`）；PdfCraft 进入 `/office/pdf` 默认打开空白 PDF「未命名.pdf」并隐藏 Home 首页（移除欢迎页 Discord 遮罩），明细见 §9h
 - 修订 12（2026-12-20）：修复 PdfCraft 遮罩色块不跟随系统的问题——顶栏遮罩取色改用系统 `prefers-color-scheme`（PdfCraft `theme="system"`），宿主手动设为浅色时不再出现白色方块
 - 修订 13（2026-12-20）：修正 PdfCraft 深浅色彻底跟随宿主/系统解析结果——`prepareCraftStorage` 在 iframe 挂载前把 `pdfcraft/config.toml` 的 `theme` 直接写为宿主解析出的 `light`/`dark`（首次访问写入最小配置），遮罩同步使用同一宿主模式，修复系统浅色时 PdfCraft 仍深色 / 白色方块
+- 修订 14（2026-12-20）：悬浮聊天按打开的文件划分对话——每打开/切换一个文件自动新建空对话（发送后才在服务端建线程进入记录），输入框提示「仅操作当前显示的文件」，发送自动携带当前文件 `office_document`；独立入口（未命名 docx/pptx/xlsx/pdf）自动在工作区 `.octop/untitled/<token>/` 建真实空白草稿并绑定宿主桥接，使 AI 可实际操作该未命名文件，明细见 §9i
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -573,6 +574,28 @@ MD: '访问 示例站点示例站点'
 - 构建：`tsc -b --force` 通过、`vite build` 成功；后端已重启。
 - 修订 12 修正：遮罩颜色原先取宿主 `getDark()`（用户在外观里手动选浅色时为白色），而 PdfCraft 被强制 `theme="system"` 跟随系统深色，导致深色顶栏上出现白色方块。现 `craftUiTweaks` 对 PdfCraft 遮罩改用 `window.matchMedia("(prefers-color-scheme: dark)")` 系统值取色（暗 `#26262a`、亮 `#ffffff`，每 800ms 随系统重算），GridCraft Home 遮罩仍随宿主 `view.darkMode`；实测宿主浅色偏好 + 系统深色下三块遮罩均为 `rgb(38,38,42)`，与 PdfCraft 顶栏无缝。
 - 修订 13 修正：用户反馈「系统是浅色时 PdfCraft 仍是深色」——原因是 PdfCraft 的 `theme="system"` 走自身 `prefers-color-scheme` 检测，与宿主解析出的模式不一致（宿主为浅色、浏览器/系统检测为深色）。`prepareCraftStorage(craft, isDark)` 改为在 iframe 挂载前直接把 `pdfcraft/config.toml` 的 `theme` 写为宿主解析出的 `light` 或 `dark`（首次无配置时写入 `schema_version = 1` + `[layout] theme` 最小配置，PdfCraft 已验证可正常补全 7KB 默认配置）；遮罩色恢复与宿主 `getDark()` 同源；实测宿主浅色时 PdfCraft 顶栏/侧栏均为浅色（白底）、遮罩 `rgb(255,255,255)` 无缝，空白「未命名.pdf」正常打开。
+
+## 9i. 修订 14 明细（悬浮聊天按当前显示文件划分对话）
+
+**需求**：每打开一个文件，悬浮聊天自动新建一个对话，输入框提示「仅操作当前显示的文件」；用户点击发送后新建对话才进入记录；对话只与当前显示/操作的文件相关；切换到另一个「未命名」文件时新建对话并操作该文件。
+
+**实现**
+- **按文件重建对话**（`FloatingChat.tsx`）：新增 `docKey` 作用域（Office 各页传入：绑定文件 `file:<路径>`，独立页兜底 `untitled:<app>`）；`scopeKey = ${selectedAgentId}:${docKey}`，变化时 `iframeGeneration+1` 强制重挂嵌入的 ChatPage iframe（src 固定为 `/chat/<agent>?embed=1&officeEmbed=1`，不再复用/持久化旧的 `octop:office-thread:<agentId>` 线程，也不再切换 src 到旧线程）。
+- **发送后才进入记录**：空对话停在 `/chat/<agent>?embed=1&officeEmbed=1`，ChatPage 的 `useChatNavigation(skipPreferredRedirect)` 不跳首选会话、不请求 `POST /threads`；首次发送时 `useChatSend` 才调用 `createSession()` 创建服务端线程并导航到 `/chat/<agent>/<threadId>`，随后进入会话记录。
+- **输入框提示**：`ChatInput` 新增可选 `placeholder` 属性；`officeEmbed` 在 ChatPage 内用 ref 锁存（首次带 `officeEmbed=1` 后即使 in-iframe 导航到线程 URL 仍为 true），浮动聊天中 placeholder 固定为「**仅操作当前显示的文件**」。
+- **只操作当前文件**：`office_document` 仍由每次发送时的 `getActiveWordCraftDoc()` 注入（已实测发往 WebSocket 的 payload 为当前文件路径，如 `/hint-test.pdf`）；切换文件后新对话发送即携带新路径。
+- **未命名独立页变为真实工作区草稿**（解决「操作未命名那个文件」无法落地的问题）：
+  - `CraftPages.tsx`：`/office/deck|grid|pdf` 无文件参数且有专家时，调用 `POST /api/office/document/new` 在 `/.octop/untitled/<timestamp-rand>/未命名.{pptx,xlsx,pdf}` 创建空白文件，再以 `CraftEditor` 宿主桥接打开（PdfCraft 等不再用不可编辑的静态空白路由，改为 host=parent 绑定真实文件）；每次打开新 token/新路径 → 新作用域/新对话；创建失败则回退原独立 iframe。
+  - `Office/index.tsx`：`/office/word` 同样处理，新增后端 `POST /api/office/word/new`（python-docx 生成空白 `.docx` 到 `/.octop/untitled/<token>/未命名.docx`），用 `WordCraftEditor` 宿主桥接打开。
+  - 这样独立未命名文档的 `office_document` 指向真实工作区文件，AI 的 office 工具可实际读写并同步刷新编辑器。
+
+**实测**
+- 打开 `/office/pdf?agent=main&file=/hint-test.pdf`：悬浮聊天 iframe 为 `/chat/main?embed=1&officeEmbed=1`，输入框 placeholder=「仅操作当前显示的文件」，`window.__octopActiveWordCraftDoc = {path:"/hint-test.pdf"}`，服务端线程数不变（未发送不产生记录）。
+- 切到 `/office/pdf?agent=main&file=/sample-pdf.pdf`：iframe 重挂为新空对话，activeDoc 更新为 `/sample-pdf.pdf`，线程数仍不变。
+- 在新对话发送「你好」：服务端线程数 +1，iframe URL 变为 `/chat/main/thr_...`，placeholder 仍为「仅操作当前显示的文件」；拦截 WebSocket 验证发送 payload `office_document="/hint-test.pdf"`（当前文件）。
+- 独立入口：`/office/pdf` → 草稿 `/.octop/untitled/.../未命名.pdf` + PdfCraft host 桥接空白页；`/office/deck` → `.../未命名.pptx`；`/office/grid` → `.../未命名.xlsx`；`/office/word` → `.../未命名.docx`（WordCraft 状态 ready）——均新对话 + 相同 placeholder；测试产生的线程与 `.octop/untitled` 草稿已清理。
+
+**构建/部署**：`tsc -b --force` 通过、`vite build` 成功；后端已重启（新增 `/api/office/word/new`，未认证探测 401 证明路由存在）。
 
 ## 9. 已发现并修复（修订 2 补记）
 

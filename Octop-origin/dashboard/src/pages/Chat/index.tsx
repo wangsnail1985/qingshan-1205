@@ -154,11 +154,18 @@ function ChatPageInner() {
   const embedMode =
     isFramed ||
     new URLSearchParams(location.search).get("embed") === "1";
-  // Office floating chat: keep an independent thread per agent instead of
-  // attaching to the main chat's preferred session (issue list §4.1).
-  const officeEmbed =
+  // Office floating chat: keep an independent thread per opened document
+  // instead of attaching to the main chat's preferred session (issue list
+  // §4.1). Latch the flag so it survives the in-iframe navigation from
+  // `/chat/<agent>?officeEmbed=1` to `/chat/<agent>/<threadId>`.
+  const officeEmbedRef = useRef(false);
+  if (
     embedMode &&
-    new URLSearchParams(location.search).get("officeEmbed") === "1";
+    new URLSearchParams(location.search).get("officeEmbed") === "1"
+  ) {
+    officeEmbedRef.current = true;
+  }
+  const officeEmbed = embedMode && officeEmbedRef.current;
   const user = useCurrentUser();
   const { layoutMode } = useLayoutMode();
   const isMinimalLayout = layoutMode === "minimal";
@@ -2044,6 +2051,11 @@ function ChatPageInner() {
             ) : null}
             <ChatInput
               ref={chatInputRef}
+              placeholder={
+                officeEmbed
+                  ? t("office.floating.onlyCurrentFile", "仅操作当前显示的文件")
+                  : undefined
+              }
               onSend={wrappedHandleSend}
               onQueue={enqueueUnlessSharedBusy}
               queuedItems={displayQueuedItems}

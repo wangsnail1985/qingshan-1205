@@ -153,6 +153,8 @@ interface ChatInputProps {
   decisionSaved?: number;
   /** Managed experts hide model, connectors, knowledge, and expert pickers. */
   managed?: boolean;
+  /** Override the composer placeholder (e.g. Office floating chat scope hint). */
+  placeholder?: string;
 }
 
 const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
@@ -216,6 +218,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       contextMaxTokens = 128_000,
       decisionSaved = 0,
       managed = false,
+      placeholder,
     },
     ref,
   ) {
@@ -932,7 +935,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                       "chat.steer.placeholder",
                       "Keep typing to queue a mid-turn steer…",
                     )
-                  : t("chatWelcome.inputPlaceholder", "Message Octop...")
+                  : placeholder ??
+                    t("chatWelcome.inputPlaceholder", "Message Octop...")
               }
               rows={1}
               disabled={disabled}

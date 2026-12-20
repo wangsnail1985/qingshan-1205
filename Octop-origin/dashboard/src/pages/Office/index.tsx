@@ -8,6 +8,7 @@ import PageShell from "../../layouts/PageShell";
 import AgentSelector from "../../components/AgentSelector";
 import { useAgent } from "../../context/AgentContext";
 import WordCraftEditor from "../../components/WordCraftEditor";
+import { createUntitledWordDocument } from "../../api/modules/officeDoc";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { ensureWordCraftBootstrap, checkWordCraftAvailable } from "../../utils/wordcraftBootstrap";
 import { installWordCraftUiTweaks } from "../../utils/wordcraftUiTweaks";
@@ -290,8 +291,42 @@ export function WordOfficePage() {
   const { activeAgentId } = useAgent();
   const agentId = (params.get("agent") || "").trim();
   const filePath = (params.get("file") || "").trim();
+  const isBound = Boolean(agentId && filePath);
+  const [draft, setDraft] = useState<{ agentId: string; path: string } | null>(
+    null,
+  );
+  const [draftFailed, setDraftFailed] = useState(false);
 
-  if (agentId && filePath) {
+  // Standalone entry: create a hidden blank .docx in the active expert's
+  // workspace so the floating chat and WordCraft host bridge operate a real
+  // file; each open gets a fresh path and conversation.
+  useEffect(() => {
+    if (isBound || !activeAgentId) {
+      setDraft(null);
+      setDraftFailed(false);
+      return;
+    }
+    let cancelled = false;
+    const token = `${Date.now().toString(36)}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    const path = `/.octop/untitled/${token}/未命名.docx`;
+    setDraft(null);
+    setDraftFailed(false);
+    void createUntitledWordDocument(activeAgentId, path)
+      .then((res) => {
+        if (cancelled) return;
+        setDraft({ agentId: activeAgentId, path: res.path || path });
+      })
+      .catch(() => {
+        if (!cancelled) setDraftFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isBound, activeAgentId]);
+
+  if (isBound) {
     return (
       <div
         style={{
@@ -308,7 +343,52 @@ export function WordOfficePage() {
           path={filePath}
           author={currentUser?.username}
         />
-        <FloatingChat agentId={agentId} />
+        <FloatingChat agentId={agentId} docKey={`file:${filePath}`} />
+      </div>
+    );
+  }
+
+  if (activeAgentId && draft) {
+    return (
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          background: "var(--fn-bg-layout, #f5f5f5)",
+          position: "relative",
+        }}
+      >
+        <WordCraftEditor
+          key={`${draft.agentId}:${draft.path}`}
+          agentId={draft.agentId}
+          path={draft.path}
+          author={currentUser?.username}
+        />
+        <FloatingChat
+          agentId={activeAgentId}
+          docKey={`file:${draft.path}`}
+        />
+      </div>
+    );
+  }
+
+  if (activeAgentId && !draftFailed) {
+    return (
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "var(--fn-text-tertiary, rgba(0,0,0,0.45))",
+          fontSize: 13,
+          background: "var(--fn-bg-layout, #f5f5f5)",
+        }}
+      >
+        正在新建空白文档…
       </div>
     );
   }
@@ -325,7 +405,7 @@ export function WordOfficePage() {
       }}
     >
       <StandaloneWordCraft />
-      {activeAgentId ? <FloatingChat agentId={activeAgentId} /> : null}
+      {activeAgentId ? <FloatingChat agentId={activeAgentId} docKey="untitled:word" /> : null}
     </div>
   );
 }
