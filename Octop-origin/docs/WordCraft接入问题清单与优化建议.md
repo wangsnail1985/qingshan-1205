@@ -9,6 +9,7 @@
 - 修订 9（2026-12-20）：深浅色随系统——嵌入式应用同步宿主解析出的系统明暗（DeckCraft `view.dark`、PdfCraft `view.theme.dark/light`、GridCraft `view.darkMode`），宿主偏好保持 `system`；明细见 §9f 末尾「主题同步」
 - 修订 10（2026-12-20）：真实应用界面整理——GridCraft 界面强制中文（PdfCraft 已中文；DeckCraft 0.20.0 上游无中文资源，详见 §9g）；隐藏 Home / Discord / About；DeckCraft 与 GridCraft 的 File 菜单参考 WordCraft 改为顶部功能区（自定义 File Ribbon），明细见 §9g
 - 修订 11（2026-12-20）：DeckCraft 源码重建中文化（补齐 zh-hans 目录并替换 vendor 构建，启动时 `app.language=zh-hans`）；PdfCraft 进入 `/office/pdf` 默认打开空白 PDF「未命名.pdf」并隐藏 Home 首页（移除欢迎页 Discord 遮罩），明细见 §9h
+- 修订 12（2026-12-20）：修复 PdfCraft 遮罩色块不跟随系统的问题——顶栏遮罩取色改用系统 `prefers-color-scheme`（PdfCraft `theme="system"`），宿主手动设为浅色时不再出现白色方块
 - 范围：`test-office` 分支上的 WordCraft 接入（`257b781d` ~ `1f218f88`）与对 WordCraft 0.21.0 界面的改造
 - 结论来源：代码走查 + 本地实测（浏览器自动化、像素采样、转换器往返测试）
 - 配套文档：`docs/WordCraft接入与改造说明.md`、`docs/部署文档-Ubuntu公网-1216.md`
@@ -569,6 +570,7 @@ MD: '访问 示例站点示例站点'
 - 前端 `CraftPages` 的 PdfCraft 独立页 iframe 改为 `?file=/pdfcraft/未命名.pdf&control`：进入 `/office/pdf` 直接打开「未命名.pdf」空白文档（1 页 A4），不再显示 PdfCraft 欢迎/Home 页（Home 按钮本身已被遮罩拦截）；移除 `welcome-discord` 欢迎横幅遮罩（不再有遮挡正文风险），仅保留 home / discord / help-menu 三个顶栏遮罩。
 - 实测（新标签强刷，bundle `index.j02_wg5t.js`）：iframe src 为 `?file=%2Fpdfcraft%2F%E6%9C%AA%E5%91%BD%E5%90%8D.pdf&control`，标签显示「未命名.pdf」，页面为空白 A4；遮罩列表 `["home","discord","help-menu"]`；PdfCraft 配置 `theme="system"` 保持随系统深浅色。
 - 构建：`tsc -b --force` 通过、`vite build` 成功；后端已重启。
+- 修订 12 修正：遮罩颜色原先取宿主 `getDark()`（用户在外观里手动选浅色时为白色），而 PdfCraft 被强制 `theme="system"` 跟随系统深色，导致深色顶栏上出现白色方块。现 `craftUiTweaks` 对 PdfCraft 遮罩改用 `window.matchMedia("(prefers-color-scheme: dark)")` 系统值取色（暗 `#26262a`、亮 `#ffffff`，每 800ms 随系统重算），GridCraft Home 遮罩仍随宿主 `view.darkMode`；实测宿主浅色偏好 + 系统深色下三块遮罩均为 `rgb(38,38,42)`，与 PdfCraft 顶栏无缝。
 
 ## 9. 已发现并修复（修订 2 补记）
 
