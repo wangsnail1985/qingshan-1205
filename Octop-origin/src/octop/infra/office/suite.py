@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import secrets
 from copy import copy, deepcopy
 from pathlib import Path
 from typing import Any
@@ -902,16 +903,19 @@ _CJK_FONT_CACHE: str | None = None
 def _insert_cjk_text(page: Any, point: tuple[float, float], text: str, *, fontsize: float, color: tuple[float, float, float]) -> None:
     """Insert *text* embedding a real CJK font when available.
 
-    The caller must call ``document.subset_fonts()`` before saving to keep the
-    file small (best effort — silently skipped without fontTools).
+    Each call registers a **unique** font alias: reusing an alias whose font
+    was already subsetted makes new glyphs resolve to .notdef (□□). The caller
+    must call ``document.subset_fonts()`` before saving to keep the file small
+    (best effort — silently skipped without fontTools).
     """
     fontfile = _cjk_fontfile()
     if fontfile:
+        alias = f"octop-cjk-{secrets.token_hex(4)}"
         page.insert_text(
             point,
             text,
             fontsize=fontsize,
-            fontname="octop-cjk",
+            fontname=alias,
             fontfile=fontfile,
             color=color,
         )
@@ -1023,6 +1027,74 @@ def _pdf_op_add_text(
         document.close()
 
 
+_NON_EMBEDDED_CJK_FONTS = {
+    # Font names PdfCraft's web build (and some generators) reference without
+    # embedding a font program: viewers without the named font render "?".
+    "Heiti",
+    "STSong-Light",
+    "SimSun",
+    "MSung",
+    "Heiti-Bold",
+    "STHeiti",
+}
+
+
+def _pdf_op_fix_fonts(current: bytes, index: int) -> tuple[bytes | None, str | None]:
+    """Re-embed non-embedded CJK text spans (e.g. text typed in PdfCraft's own
+    editor, stored as a bare ``Heiti`` reference) with a real embedded font so
+    every viewer renders them instead of ``?``."""
+    try:
+        import pymupdf as fitz
+    except Exception as exc:  # noqa: BLE001
+        return None, f"edits[{index}]: PyMuPDF is not available: {exc}"
+    fontfile = _cjk_fontfile()
+    if not fontfile:
+        return None, f"edits[{index}]: no CJK font file available to embed"
+
+    document = fitz.open(stream=current, filetype="pdf")
+    try:
+        fixed = 0
+        for page in document:
+            jobs: list[tuple[str, float, tuple[float, float]]] = []
+            td = page.get_text("dict")
+            for block in td.get("blocks", []):
+                for line in block.get("lines", []):
+                    for span in line.get("spans", []):
+                        if span.get("font") not in _NON_EMBEDDED_CJK_FONTS:
+                            continue
+                        text = str(span.get("text") or "").strip()
+                        if not text:
+                            continue
+                        bbox = fitz.Rect(span["bbox"])
+                        # baseline ≈ bbox bottom minus descender headroom
+                        baseline = float(bbox.y1) - float(span["size"]) * 0.25
+                        jobs.append(
+                            (text, float(span["size"]), (float(bbox.x0), baseline))
+                        )
+                        page.add_redact_annot(bbox)
+            if not jobs:
+                continue
+            page.apply_redactions()
+            for text, size, point in jobs:
+                _insert_cjk_text(
+                    page,
+                    point,
+                    text,
+                    fontsize=size,
+                    color=(0, 0, 0),
+                )
+            fixed += len(jobs)
+        if fixed == 0:
+            return None, f"edits[{index}]: no non-embedded CJK text found to fix"
+        try:
+            document.subset_fonts()
+        except Exception:  # noqa: BLE001 - fontTools missing: keep full font
+            pass
+        return document.tobytes(), None
+    finally:
+        document.close()
+
+
 def pdf_apply(
     data: bytes, edits: list[dict[str, Any]], resolve_other: Any = None
 ) -> tuple[bytes, int, str | None]:
@@ -1039,6 +1111,14 @@ def pdf_apply(
         try:
             if op == "replace_text":
                 new_bytes, failure = _pdf_op_replace_text(current, edit, index)
+                if failure:
+                    return b"", applied, failure
+                assert new_bytes is not None
+                current = new_bytes
+                applied += 1
+                continue
+            if op == "fix_fonts":
+                new_bytes, failure = _pdf_op_fix_fonts(current, index)
                 if failure:
                     return b"", applied, failure
                 assert new_bytes is not None
@@ -1121,7 +1201,7 @@ def pdf_apply(
                 return b"", applied, (
                     f"edits[{index}]: unknown op {op!r} "
                     "(delete_pages | keep_pages | rotate | reorder_pages | merge | "
-                    "replace_text | add_text)"
+                    "replace_text | add_text | fix_fonts)"
                 )
             buffer = io.BytesIO()
             writer.write(buffer)

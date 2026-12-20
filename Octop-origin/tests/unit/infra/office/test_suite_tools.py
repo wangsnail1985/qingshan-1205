@@ -471,3 +471,38 @@ def test_pdf_inspect_lists_annotations():
     square = next(a for a in annots if a["type"] == "Square")
     assert abs(square["rect"][0] - 100.0) <= 1.0
     assert square["contents"] == "红框"
+
+
+def test_pdf_fix_fonts_reembeds_pdfcraft_typed_cjk():
+    """Text typed in PdfCraft's own editor is stored as a bare 'Heiti'
+    reference that renders as '?' in PdfCraft and other viewers without the
+    font. fix_fonts re-embeds it with a real CJK font."""
+    from octop.infra.office.suite import pdf_apply, pdf_inspect
+    import pymupdf as fitz
+
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    # Simulate PdfCraft's output: non-embedded builtin CJK reference.
+    page.insert_text((72, 120), "你好", fontsize=18, fontname="china-s")
+    data = doc.tobytes()
+    doc.close()
+    fonts_before = fitz.open(stream=data, filetype="pdf").get_page_fonts(0)
+    assert any(f[3] == "Heiti" for f in fonts_before), fonts_before
+
+    new_bytes, applied, failure = pdf_apply(data, [{"op": "fix_fonts"}])
+    assert failure is None and applied == 1
+
+    d2 = fitz.open(stream=new_bytes, filetype="pdf")
+    spans = [
+        s["text"]
+        for b in d2[0].get_text("dict")["blocks"]
+        for line in b.get("lines", [])
+        for s in line.get("spans", [])
+    ]
+    assert "你好" in spans, spans
+    fonts_after = d2.get_page_fonts(0)
+    assert not any(f[3] == "Heiti" for f in fonts_after), fonts_after
+    d2.close()
+
+    info = pdf_inspect(new_bytes, max_chars=500)
+    assert "你好" in info["text"]
