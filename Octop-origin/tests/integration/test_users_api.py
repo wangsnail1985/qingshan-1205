@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from tests.support.auth import create_plain_user, ensure_department_role
+from tests.support.auth import (
+    _department_manager_auth,
+    bearer,
+    create_plain_user,
+    ensure_department_role,
+    login,
+)
 
 
 async def test_create_list_get_delete(env):
@@ -625,3 +631,131 @@ async def test_sharing_audience_counts_enabled_users_and_groups(env):
     # 管理员 + 用户 synced groups + the manual Engineering group.
     assert body["group_count"] == 3
     assert body["my_sync_group_id"]
+
+
+_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
+    b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+async def test_create_user_with_gender_avatar_icon(env):
+    """创建时性别默认头像：male/female 落库，其他预设被拒（管理员同规则）。"""
+    c, srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "gendered_m",
+            "password": "TestPass12",
+            "role": "admin",
+            "avatar_icon": "male",
+        },
+    )
+    assert r.status_code == 201
+    assert r.json()["avatar_icon"] == "male"
+
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "gendered_f",
+            "password": "TestPass12",
+            "role": "admin",
+            "avatar_icon": "female",
+        },
+    )
+    assert r.status_code == 201
+    assert r.json()["avatar_icon"] == "female"
+
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "gendered_x",
+            "password": "TestPass12",
+            "role": "admin",
+            "avatar_icon": "teacher",
+        },
+    )
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "AVATAR_INVALID"
+
+
+async def test_dept_manager_creates_member_with_gender_icon(env):
+    """部门管理员创建成员时同样可设性别默认头像（走创建体，不需要 PATCH 权限）。"""
+    c, srv, auth = env
+    role_id = await ensure_department_role(c, auth, name="QA Gender Dept")
+    manager_auth = await _department_manager_auth(c, auth, role_id, "MgrPass12")
+    r = await c.post(
+        "/api/users",
+        headers=manager_auth,
+        json={
+            "username": "gendered_member",
+            "password": "TestPass12",
+            "role": role_id,
+            "avatar_icon": "female",
+        },
+    )
+    assert r.status_code == 201
+    assert r.json()["avatar_icon"] == "female"
+
+
+async def test_user_self_avatar(env):
+    """用户自助：本人可改 icon/传头像；越权改字段或动他人头像被拒；上限 2MB。"""
+    c, srv, auth = env
+    alice = await create_plain_user(c, auth, username="avself", password="TestPass12")
+    other = await create_plain_user(c, auth, username="avother", password="TestPass12")
+    tok = await login(c, username="avself", password="TestPass12")
+    uh = bearer(tok)
+
+    r = await c.patch(f"/api/users/{alice['id']}", headers=uh, json={"avatar_icon": "male"})
+    assert r.status_code == 200
+    assert r.json()["avatar_icon"] == "male"
+
+    # 借自助通道改其他字段 → 403
+    r = await c.patch(
+        f"/api/users/{alice['id']}",
+        headers=uh,
+        json={"avatar_icon": "male", "display_name": "X"},
+    )
+    assert r.status_code == 403
+    r = await c.patch(f"/api/users/{alice['id']}", headers=uh, json={"disabled": True})
+    assert r.status_code == 403
+
+    # 本人上传头像
+    r = await c.post(
+        f"/api/users/{alice['id']}/avatar",
+        headers=uh,
+        files={"file": ("a.png", _PNG, "image/png")},
+    )
+    assert r.status_code == 201
+    assert r.json()["avatar_url"]
+
+    # 超过 2MB → 413（路由级 read_upload_capped 先于内容嗅探）
+    big = _PNG + b"\x00" * (2 * 1024 * 1024)
+    r = await c.post(
+        f"/api/users/{alice['id']}/avatar",
+        headers=uh,
+        files={"file": ("big.png", big, "image/png")},
+    )
+    assert r.status_code == 413
+
+    # 动他人头像 → 403
+    r = await c.post(
+        f"/api/users/{other['id']}/avatar",
+        headers=uh,
+        files={"file": ("a.png", _PNG, "image/png")},
+    )
+    assert r.status_code == 403
+    r = await c.delete(f"/api/users/{other['id']}/avatar", headers=uh)
+    assert r.status_code == 403
+
+    # 管理员仍可管理他人头像
+    r = await c.post(
+        f"/api/users/{alice['id']}/avatar",
+        headers=auth,
+        files={"file": ("a.png", _PNG, "image/png")},
+    )
+    assert r.status_code == 201

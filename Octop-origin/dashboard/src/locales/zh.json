@@ -6571,6 +6571,11 @@
     "mfaResetConfirm": "清除 {{username}} 的全部 MFA 因素？对方需要重新登记。",
     "mfaResetSuccess": "已重置 MFA。",
     "mfaResetFailed": "无法重置 MFA。",
+    "genderLabel": "性别",
+    "genderUnset": "不设置",
+    "customAvatarLabel": "自定义头像",
+    "customAvatarPick": "选择图片",
+    "customAvatarHint": "仅支持图片文件，创建后可在个人菜单中修改。",
     "avatarIconMale": "男性",
     "avatarIconFemale": "女性"
   },

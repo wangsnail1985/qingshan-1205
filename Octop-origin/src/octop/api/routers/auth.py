@@ -299,13 +299,16 @@ async def upload_my_avatar(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, str | None]:
+    from octop.api.common.upload_limit import (  # noqa: PLC0415
+        MAX_PROFILE_AVATAR_BYTES,
+        read_upload_capped,
+    )
     from octop.infra.users.profile_avatar import profile_avatar_url, write_profile_avatar
 
-    write_profile_avatar(
-        server.services.avatars("user"),
-        str(user.id),
-        await file.read(),
+    data = await read_upload_capped(
+        file, max_bytes=MAX_PROFILE_AVATAR_BYTES, code=ErrorCode.AVATAR_TOO_LARGE
     )
+    write_profile_avatar(server.services.avatars("user"), str(user.id), data)
     return {
         "avatar_url": profile_avatar_url(
             server.services.avatars("user"),

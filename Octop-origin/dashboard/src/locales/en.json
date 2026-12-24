@@ -6571,6 +6571,11 @@
     "mfaResetConfirm": "Clear all MFA factors for {{username}}? They will need to enroll again.",
     "mfaResetSuccess": "MFA reset.",
     "mfaResetFailed": "Could not reset MFA.",
+    "genderLabel": "Gender",
+    "genderUnset": "Not set",
+    "customAvatarLabel": "Custom avatar",
+    "customAvatarPick": "Choose image",
+    "customAvatarHint": "Image files only; can be changed later from the avatar menu.",
     "avatarIconMale": "Male",
     "avatarIconFemale": "Female"
   },

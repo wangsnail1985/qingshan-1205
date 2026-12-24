@@ -15,8 +15,8 @@ from octop.infra.auth.mfa import MfaService
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import Role, User
 from octop.infra.users.permissions import (
-    USER_MANAGEMENT_PERMISSIONS,
     PERMISSIONS,
+    USER_MANAGEMENT_PERMISSIONS,
     expand_permission_grants,
     is_department_manager,
 )
@@ -69,6 +69,19 @@ class UserCreateBody(BaseModel):
         max_length=128,
         description="Expert catalog id. Defaults to general-assistant when omitted.",
     )
+    avatar_icon: str | None = Field(
+        default=None,
+        max_length=32,
+        description=(
+            "Default portrait preset. At creation only 'male'/'female' are "
+            "accepted — the gender option on the create form."
+        ),
+    )
+
+
+# Creation accepts only the gender presets; any other icon can be chosen later
+# by an administrator through the edit drawer.
+_CREATE_AVATAR_ICONS = frozenset({"male", "female"})
 
 
 class UserPatchBody(BaseModel):
@@ -413,6 +426,17 @@ async def create_user(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     template_id = _expert_template_id(body)
+    avatar_icon: str | None = None
+    if body.avatar_icon is not None and body.avatar_icon.strip():
+        from octop.infra.users.profile_avatar import clean_avatar_icon  # noqa: PLC0415
+
+        avatar_icon = clean_avatar_icon(body.avatar_icon)
+        if avatar_icon not in _CREATE_AVATAR_ICONS:
+            raise OctopError(
+                ErrorCode.AVATAR_INVALID,
+                "avatar_icon must be 'male' or 'female' at creation",
+                status=400,
+            )
     role_id, template_name, template_perms, template_policies = _resolve_role_template(
         server, body.role
     )
@@ -494,6 +518,8 @@ async def create_user(
         directory_provider_id=directory_provider_id,
     )
     await server.user_manager.set_resource_policy(user.username, **policy_kwargs)
+    if avatar_icon:
+        server.services.user_repo.set_avatar_icon(user.id, avatar_icon)
     if template_id is not None:
         from octop.infra.agents.experts.default_agent import (  # noqa: PLC0415
             try_bootstrap_default_agent,
@@ -660,22 +686,33 @@ async def get_user(
 async def patch_user(
     user_id: int,
     body: UserPatchBody,
-    actor: Any = Depends(require_permission("users")),
+    actor: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     row = server.user_manager.get_row(user_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
-    _assert_department_scope(actor, row)
+    # 用户可以只改自己的头像预设（自助换头像，与 /auth/me 等价）；其余字段
+    # 仍要求用户管理权限。字段集白名单防止借自助通道改 role/permissions 等。
+    self_icon_only = (
+        user_id == actor.id
+        and body.disabled is None
+        and set(body.model_fields_set) <= {"avatar_icon"}
+    )
+    if not self_icon_only:
+        if not _can_manage_users(actor):
+            raise OctopError(ErrorCode.FORBIDDEN, "user management permission required")
+        _assert_department_scope(actor, row)
     if not actor.is_admin:
-        # 部门管理员只能停用/启用本部门用户，其余编辑动作留给管理员。
-        if body.disabled is None or set(body.model_fields_set) - {"disabled"}:
-            raise OctopError(
-                ErrorCode.FORBIDDEN,
-                "department managers may only enable or disable users",
-            )
-        if user_id == actor.id:
-            raise OctopError(ErrorCode.FORBIDDEN, "cannot disable yourself")
+        if not self_icon_only:
+            # 部门管理员只能停用/启用本部门用户，其余编辑动作留给管理员。
+            if body.disabled is None or set(body.model_fields_set) - {"disabled"}:
+                raise OctopError(
+                    ErrorCode.FORBIDDEN,
+                    "department managers may only enable or disable users",
+                )
+            if user_id == actor.id:
+                raise OctopError(ErrorCode.FORBIDDEN, "cannot disable yourself")
     elif body.disabled is True and user_id == actor.id:
         # 管理员同样禁止停用自己：boot 只加载 enabled 用户，停用自己后所有
         # 请求 403，且界面上没有任何管理员能再恢复。
@@ -831,20 +868,28 @@ async def delete_user(
 async def upload_user_avatar(
     user_id: int,
     file: UploadFile = File(...),  # noqa: B008
-    actor: Any = Depends(require_permission("users")),
+    actor: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, str | None]:
-    if not actor.is_admin:
-        raise OctopError(ErrorCode.FORBIDDEN, "only an administrator can edit profiles")
+    # 用户可以给自己传头像（自助换头像，与 /auth/me/avatar 等价）；给他人传
+    # 仍仅限管理员。
+    if user_id != actor.id and not actor.is_admin:
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "only the account owner or an administrator can change an avatar",
+        )
     if server.user_manager.get_row(user_id) is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    from octop.api.common.upload_limit import (  # noqa: PLC0415
+        MAX_PROFILE_AVATAR_BYTES,
+        read_upload_capped,
+    )
     from octop.infra.users.profile_avatar import write_profile_avatar
 
-    write_profile_avatar(
-        server.services.avatars("user"),
-        str(user_id),
-        await file.read(),
+    data = await read_upload_capped(
+        file, max_bytes=MAX_PROFILE_AVATAR_BYTES, code=ErrorCode.AVATAR_TOO_LARGE
     )
+    write_profile_avatar(server.services.avatars("user"), str(user_id), data)
     return {"avatar_url": _user_avatar_url(server, user_id)}
 
 
@@ -865,11 +910,14 @@ async def get_user_avatar(
 @router.delete("/{user_id}/avatar", status_code=204)
 async def delete_user_avatar(
     user_id: int,
-    actor: Any = Depends(require_permission("users")),
+    actor: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> None:
-    if not actor.is_admin:
-        raise OctopError(ErrorCode.FORBIDDEN, "only an administrator can edit profiles")
+    if user_id != actor.id and not actor.is_admin:
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "only the account owner or an administrator can change an avatar",
+        )
     if server.user_manager.get_row(user_id) is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
     from octop.infra.users.profile_avatar import delete_profile_avatar

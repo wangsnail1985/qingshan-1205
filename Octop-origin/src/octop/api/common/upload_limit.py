@@ -8,6 +8,10 @@ from octop.infra.errors import ErrorCode, OctopError
 
 _DEFAULT_CHUNK = 1024 * 1024
 
+# Profile portraits stay small (they are rendered as tiny round avatars), so
+# routes cap uploads well below the storage-layer sniff limit (5 MiB).
+MAX_PROFILE_AVATAR_BYTES = 2 * 1024 * 1024
+
 
 class AsyncByteReader(Protocol):
     async def read(self, size: int = -1) -> bytes: ...

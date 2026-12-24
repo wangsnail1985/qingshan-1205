@@ -48,6 +48,7 @@ import {
   CircleHelp,
   Coins,
   IdCard,
+  ImagePlus,
   KeyRound,
   LayoutGrid,
   List,
@@ -110,6 +111,7 @@ import {
   RoleSelectLabel,
   uploadUserAvatar,
 } from "./ProfileAvatar";
+import { pickImageFile, validateAvatarFile } from "../../../components/AvatarPicker/validate";
 
 const { Text } = Typography;
 
@@ -180,6 +182,8 @@ interface CreateValues extends PolicyFormValues {
   role_name?: string | null;
   create_default_expert?: boolean;
   expert_template_id?: string;
+  /** 性别默认头像：male/female 映射 avatar_icon，"none" 不设置。 */
+  gender?: "male" | "female" | "none";
 }
 
 interface EditValues extends PolicyFormValues {
@@ -1606,7 +1610,6 @@ export default function UsersListPanel() {
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingUserAvatar, setPendingUserAvatar] = useState<File | null>(null);
-  const [pendingUserIcon, setPendingUserIcon] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<CreateValues>();
   const directoryAccount = Form.useWatch("directory", form) === true;
@@ -2020,6 +2023,9 @@ export default function UsersListPanel() {
           role,
           permissions: [],
           role_name: roleName,
+          ...(values.gender === "male" || values.gender === "female"
+            ? { avatar_icon: values.gender }
+            : {}),
           ...policyPayload(values, { workspaceRootAllowed }),
           create_default_expert: Boolean(values.create_default_expert),
           // 模板固定用后端缺省的通用助手（general-assistant）
@@ -2034,20 +2040,8 @@ export default function UsersListPanel() {
             apiErrorMessage(err, t("experts.avatarUploadFailed"), t),
           );
         }
-      } else if (pendingUserIcon) {
-        try {
-          await request(`/users/${created.id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ avatar_icon: pendingUserIcon }),
-          });
-        } catch (err) {
-          message.error(
-            apiErrorMessage(err, t("experts.avatarUploadFailed"), t),
-          );
-        }
       }
       setPendingUserAvatar(null);
-      setPendingUserIcon(null);
       message.success(
         t("adminUsers.createSuccess", { username: values.username }),
       );
@@ -2070,6 +2064,7 @@ export default function UsersListPanel() {
       directory: false,
       password: undefined,
       confirm: undefined,
+      gender: "none",
       limit_workspace_root: false,
       workspace_root_dir: undefined,
       limit_token_quota: false,
@@ -2112,7 +2107,6 @@ export default function UsersListPanel() {
     // 曾因此提交出无 role 的请求而被后端 403。
     pendingCreateRef.current = fields;
     setPendingUserAvatar(null);
-    setPendingUserIcon(null);
     setCreateOpen(true);
   };
 
@@ -2786,18 +2780,51 @@ export default function UsersListPanel() {
             <div className={styles.createSectionTitle}>
               {t("adminUsers.createSectionAccount")}
             </div>
-            <ProfileAvatarPicker
-              kind="user"
-              icon={pendingUserIcon}
-              onPick={async (file) => {
-                setPendingUserAvatar(file);
-              }}
-              onSelectIcon={(icon) => {
-                setPendingUserIcon(icon);
-                setPendingUserAvatar(null);
-              }}
-              onRemove={() => setPendingUserAvatar(null)}
-            />
+            <Form.Item
+              label={t("adminUsers.genderLabel")}
+              name="gender"
+              initialValue="none"
+            >
+              <Radio.Group>
+                <Radio value="male">{t("adminUsers.avatarIconMale")}</Radio>
+                <Radio value="female">{t("adminUsers.avatarIconFemale")}</Radio>
+                <Radio value="none">{t("adminUsers.genderUnset")}</Radio>
+              </Radio.Group>
+            </Form.Item>
+            {actorIsAdmin ? (
+              <Form.Item label={t("adminUsers.customAvatarLabel")}>
+                <Space>
+                  <Button
+                    icon={<ImagePlus {...FIELD_ICON_PROPS} />}
+                    onClick={() => {
+                      void pickImageFile().then((file) => {
+                        if (!file) return;
+                        const err = validateAvatarFile(file, t);
+                        if (err) {
+                          message.error(err);
+                          return;
+                        }
+                        setPendingUserAvatar(file);
+                      });
+                    }}
+                  >
+                    {t("adminUsers.customAvatarPick")}
+                  </Button>
+                  {pendingUserAvatar ? (
+                    <>
+                      <span className={styles.pendingAvatarName}>
+                        {pendingUserAvatar.name}
+                      </span>
+                      <Button
+                        type="text"
+                        icon={<X {...FIELD_ICON_PROPS} />}
+                        onClick={() => setPendingUserAvatar(null)}
+                      />
+                    </>
+                  ) : null}
+                </Space>
+              </Form.Item>
+            ) : null}
             <Form.Item
               label={t("adminUsers.formUsername")}
               name="username"
