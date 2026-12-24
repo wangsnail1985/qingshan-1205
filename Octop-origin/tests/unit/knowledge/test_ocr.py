@@ -368,3 +368,37 @@ def test_is_vision_model_recognizes_ocr_named_models() -> None:
     assert is_vision_model({"id": "qwen3-ocr"})
     assert is_vision_model({"id": "qwen-vl-max"})
     assert not is_vision_model({"id": "qwen-turbo"})
+
+
+def test_remote_ocr_skips_failed_page_but_keeps_good_pages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A vision-model failure on one page must not fail the whole document."""
+    pdf = tmp_path / "scan.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    monkeypatch.setattr(
+        ocr,
+        "_image_inputs",
+        lambda _path: iter(
+            [
+                (1, b"page-1", "image/png"),
+                (2, b"page-2", "image/png"),
+                (3, b"page-3", "image/png"),
+            ]
+        ),
+    )
+
+    class Model:
+        calls = 0
+
+        @staticmethod
+        def invoke(_value: list[object]) -> SimpleNamespace:
+            Model.calls += 1
+            if Model.calls == 2:
+                raise RuntimeError("gateway reset")
+            return SimpleNamespace(content=f"第{Model.calls}页正文")
+
+    monkeypatch.setattr(ocr, "build_probe_chat_model", lambda *_a, **_k: Model())
+    extractor = ocr._RemoteOcr(SimpleNamespace(), "vision")
+
+    assert extractor.extract_pages(pdf) == [(1, "第1页正文"), (3, "第3页正文")]

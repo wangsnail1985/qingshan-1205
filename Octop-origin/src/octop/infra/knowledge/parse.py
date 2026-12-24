@@ -9,10 +9,13 @@ Two parallel entry points share the format detection and decoding helpers:
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
 import json
+import logging
 import re
+import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -25,6 +28,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from octop.infra.knowledge.ocr import OcrExtractor, OcrPageText
+
+logger = logging.getLogger(__name__)
 
 _PLAIN_TEXT_SUFFIXES = {
     ".md",
@@ -97,13 +102,104 @@ def _paragraph_pages(text: str, *, first_no: int = 1) -> list[Page]:
 # -- pages-per-format ---------------------------------------------------------
 
 
-def _pdf_pages(path: Path, *, ocr: Callable[[Path], list[OcrPageText]] | None) -> list[Page]:
+# Decryption mojibake surfaces as control characters (Cc/Cs/Cn) that never
+# appear in legitimate extraction (pypdf's page-break form feeds stay ≪1%).
+_PDF_GARBAGE_CONTROL_RATIO = 0.05
+_PDF_PASSWORD_MESSAGE = "PDF 受密码保护，无法提取内容；请解除密码保护后重新上传"
+
+
+def _control_char_ratio(text: str) -> float:
+    """Share of control/unassigned characters in *text* (empty text ratios 0)."""
+    stripped = text.strip()
+    if not stripped:
+        return 0.0
+    bad = sum(
+        1
+        for ch in stripped
+        if unicodedata.category(ch) in {"Cc", "Cs", "Co", "Cn"} and ch not in "\t\n\r\f\v"
+    )
+    return bad / len(stripped)
+
+
+def _pages_control_ratio(pages: list[Page]) -> float:
+    return _control_char_ratio(pages_to_text(pages))
+
+
+def _pymupdf_pdf_pages(path: Path) -> list[Page] | None:
+    """Extract per-page text with pymupdf, or ``None`` when it is not installed.
+
+    pymupdf decrypts owner-restricted PDFs (empty user password) correctly where
+    pypdf's AES path returns mojibake, so it is the fallback for encrypted or
+    garbled extractions. It ships with the knowledge-ocr extra.
+    """
+    try:
+        import pymupdf
+    except ImportError:
+        return None
+    document = pymupdf.open(path)
+    try:
+        if document.needs_pass and not document.authenticate(""):
+            raise ValueError(_PDF_PASSWORD_MESSAGE)
+        return [
+            Page(no=number, anchor=None, text=page.get_text() or "")
+            for number, page in enumerate(document, start=1)
+        ]
+    finally:
+        document.close()
+
+
+def _pdf_pages_via_pypdf(path: Path) -> tuple[list[Page], bool]:
+    """pypdf page units plus whether the file is encrypted.
+
+    Raises whatever pypdf throws for files it cannot open or decrypt (user
+    passwords, malformed xref); the caller falls back to pymupdf.
+    """
     from pypdf import PdfReader
 
+    reader = PdfReader(path)
+    encrypted = bool(getattr(reader, "is_encrypted", False))
+    if encrypted:
+        # Owner-restricted files (empty user password) still need an explicit
+        # decrypt call before their pages become readable.
+        with contextlib.suppress(Exception):
+            reader.decrypt("")
     pages = [
         Page(no=number, anchor=None, text=page.extract_text() or "")
-        for number, page in enumerate(PdfReader(path).pages, start=1)
+        for number, page in enumerate(reader.pages, start=1)
     ]
+    return pages, encrypted
+
+
+def _pdf_pages(path: Path, *, ocr: Callable[[Path], list[OcrPageText]] | None) -> list[Page]:
+    try:
+        pages, encrypted = _pdf_pages_via_pypdf(path)
+    except Exception as exc:
+        # pypdf cannot open or decrypt user-password / malformed files; pymupdf
+        # reads them and surfaces a friendly message when a password is needed.
+        pages = _pymupdf_pdf_pages(path)
+        if pages is None:
+            raise ValueError(f"failed to extract PDF text: {exc}") from exc
+    else:
+        if encrypted or _pages_control_ratio(pages) > _PDF_GARBAGE_CONTROL_RATIO:
+            # pypdf's AES decryption can return mojibake for owner-restricted
+            # files (common on government portals); pymupdf reads them
+            # correctly, so prefer it whenever its extraction is at least as
+            # clean.
+            pymupdf_pages = _pymupdf_pdf_pages(path)
+            if pymupdf_pages is not None and _pages_control_ratio(
+                pymupdf_pages
+            ) <= _pages_control_ratio(pages):
+                pages = pymupdf_pages
+    if _pages_control_ratio(pages) > _PDF_GARBAGE_CONTROL_RATIO:
+        # Still unusable after the fallback: index it as a scan (OCR) when one
+        # is configured, otherwise fail instead of poisoning the index.
+        if ocr is None:
+            raise ValueError(
+                "未能从 PDF 提取有效文本（文件可能已加密或损坏）；"
+                "请解除加密后重新上传，或在知识库设置中开启 OCR"
+            )
+        logger.warning("PDF %s extracts to garbled text; re-reading it through OCR", path.name)
+        pages = []
     # A PDF with no text layer at all is a scan: OCR page by page so each unit
     # keeps its page number and citations can say 第N页 / p.N.
     if not any(unit.text.strip() for unit in pages) and ocr is not None:
@@ -456,9 +552,7 @@ def parse_document(path: Path, *, ocr: OcrExtractor | None = None) -> str:
     if suffix == ".tsv":
         return _parse_delimited(path, delimiter="\t")
     if suffix == ".pdf":
-        from pypdf import PdfReader
-
-        text = "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+        text = pages_to_text(_pdf_pages(path, ocr=None))
         if text.strip() or ocr is None:
             return text
         return ocr(path)

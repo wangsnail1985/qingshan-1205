@@ -519,3 +519,143 @@ def test_pages_text_pdf_never_calls_ocr(tmp_path: Path, monkeypatch: pytest.Monk
     pages = parse_document_pages(path, ocr=unexpected_ocr)
 
     assert [(page.no, page.text) for page in pages] == [(1, "embedded text")]
+
+
+# -- encrypted / garbled PDFs --------------------------------------------------
+
+
+def _write_pymupdf_pdf(path: Path, *, user_pw: str | None = None) -> None:
+    """Write a one-page Chinese-text PDF via pymupdf, optionally password-protected."""
+    pymupdf = pytest.importorskip("pymupdf")
+    source = pymupdf.open()
+    page = source.new_page(width=595, height=842)
+    page.insert_text(
+        (60, 120),
+        "加密解析测试：科技创新券申领流程说明。",
+        fontname="china-s",
+        fontsize=14,
+    )
+    keywords: dict[str, object] = {}
+    if user_pw is None:
+        keywords = {"encryption": pymupdf.PDF_ENCRYPT_AES_256, "owner_pw": "x", "user_pw": ""}
+    elif user_pw:
+        keywords = {
+            "encryption": pymupdf.PDF_ENCRYPT_AES_256,
+            "owner_pw": "x",
+            "user_pw": user_pw,
+        }
+    source.save(path, **keywords)
+    source.close()
+
+
+def test_pages_owner_encrypted_pdf_extracts_real_text(tmp_path: Path) -> None:
+    """Owner-restricted PDFs (empty user password) must not index pypdf mojibake."""
+    path = tmp_path / "enc.pdf"
+    _write_pymupdf_pdf(path)
+
+    pages = parse_document_pages(path)
+
+    text = "\n".join(page.text for page in pages)
+    assert "科技创新券申领流程说明" in text
+
+
+def test_parse_document_owner_encrypted_pdf_extracts_real_text(tmp_path: Path) -> None:
+    path = tmp_path / "enc.pdf"
+    _write_pymupdf_pdf(path)
+
+    assert "科技创新券申领流程说明" in parse_document(path)
+
+
+def test_pages_user_password_pdf_raises_friendly_error(tmp_path: Path) -> None:
+    path = tmp_path / "locked.pdf"
+    _write_pymupdf_pdf(path, user_pw="abc123")
+
+    with pytest.raises(ValueError, match="密码保护"):
+        parse_document_pages(path)
+
+
+def test_image_inputs_reject_password_pdf(tmp_path: Path) -> None:
+    pytest.importorskip("pymupdf")
+    from octop.infra.knowledge import ocr
+
+    path = tmp_path / "locked.pdf"
+    _write_pymupdf_pdf(path, user_pw="abc123")
+
+    with pytest.raises(ValueError, match="密码保护"):
+        list(ocr._image_inputs(path))
+
+
+def test_pages_garbled_pypdf_output_falls_back_to_pymupdf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """pypdf decryption mojibake switches extraction to pymupdf (real text wins)."""
+    pytest.importorskip("pymupdf")
+    path = tmp_path / "garbled.pdf"
+    _write_pymupdf_pdf(path)
+
+    class _FakePage:
+        @staticmethod
+        def extract_text() -> str:
+            return "R [ÆmK\x00ÕÿVS\x1aN-\x88Lÿ\x1ayÑb\x80"
+
+    class _FakeReader:
+        def __init__(self, _path: object) -> None:
+            self.pages = [_FakePage()]
+            self.is_encrypted = False
+
+    monkeypatch.setattr("pypdf.PdfReader", _FakeReader)
+
+    pages = parse_document_pages(path)
+
+    assert "科技创新券申领流程说明" in "\n".join(page.text for page in pages)
+
+
+def test_pages_garbled_extraction_without_pymupdf_uses_ocr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without pymupdf, garbled text is re-read through OCR instead of indexed."""
+    path = tmp_path / "garbled.pdf"
+    path.write_bytes(b"%PDF-1.4")
+
+    class _FakePage:
+        @staticmethod
+        def extract_text() -> str:
+            return "R [ÆmK\x00ÕÿVS\x1aN-\x88Lÿ\x1ayÑb\x80"
+
+    class _FakeReader:
+        def __init__(self, _path: object) -> None:
+            self.pages = [_FakePage()]
+            self.is_encrypted = False
+
+    monkeypatch.setattr("pypdf.PdfReader", _FakeReader)
+    monkeypatch.setitem(__import__("sys").modules, "pymupdf", None)
+
+    def fake_ocr(_path: object) -> list[tuple[int | None, str]]:
+        return [(1, "扫描件 OCR 文本")]
+
+    pages = parse_document_pages(path, ocr=fake_ocr)
+
+    assert [(page.no, page.text) for page in pages] == [(1, "扫描件 OCR 文本")]
+
+
+def test_pages_garbled_extraction_without_pymupdf_or_ocr_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "garbled.pdf"
+    path.write_bytes(b"%PDF-1.4")
+
+    class _FakePage:
+        @staticmethod
+        def extract_text() -> str:
+            return "R [ÆmK\x00ÕÿVS\x1aN-\x88Lÿ\x1ayÑb\x80"
+
+    class _FakeReader:
+        def __init__(self, _path: object) -> None:
+            self.pages = [_FakePage()]
+            self.is_encrypted = False
+
+    monkeypatch.setattr("pypdf.PdfReader", _FakeReader)
+    monkeypatch.setitem(__import__("sys").modules, "pymupdf", None)
+
+    with pytest.raises(ValueError, match="加密或损坏"):
+        parse_document_pages(path)

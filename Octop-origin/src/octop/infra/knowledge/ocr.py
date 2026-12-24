@@ -330,6 +330,10 @@ def _image_inputs(path: Path) -> Iterator[tuple[int | None, bytes, str]]:
     pymupdf_api: Any = pymupdf
     document = pymupdf_api.open(path)
     try:
+        if document.needs_pass and not document.authenticate(""):
+            raise ValueError(
+                "PDF 受密码保护，无法读取页面内容；请解除密码保护后重新上传"
+            )
         for page_no, page in enumerate(document, start=1):
             yield (
                 page_no,
@@ -363,7 +367,12 @@ def _extract_pages_local(path: Path) -> list[OcrPageText]:
     engine = _rapidocr_engine()
     pages: list[OcrPageText] = []
     for page_no, data, _media_type in _image_inputs(path):
-        page_text = _engine_page_text(engine, data)
+        try:
+            page_text = _engine_page_text(engine, data)
+        except Exception:
+            # One unreadable page must not fail the whole document.
+            logger.warning("local OCR failed for page %s of %s", page_no, path.name, exc_info=True)
+            continue
         if page_text:
             pages.append((page_no, page_text))
     return pages
@@ -410,7 +419,19 @@ class _RemoteOcr:
     def extract_pages(self, path: Path) -> list[OcrPageText]:
         pages: list[OcrPageText] = []
         for page_no, data, media_type in _image_inputs(path):
-            text = self._page_text(path.name, data, media_type)
+            try:
+                text = self._page_text(path.name, data, media_type)
+            except Exception:
+                # One failed page (vision model hiccup, gateway reset) must not
+                # fail the whole document; a fully failed extraction still ends
+                # in "no extractable text".
+                logger.warning(
+                    "remote OCR failed for page %s of %s; skipping it",
+                    page_no,
+                    path.name,
+                    exc_info=True,
+                )
+                continue
             if text.strip():
                 pages.append((page_no, text))
         return pages
