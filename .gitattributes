@@ -1,0 +1,10 @@
+# 换行符策略
+#
+# 仓库用 core.autocrlf=true，提交时对象库已归一为 LF；但 Windows 工作区检出为 CRLF，
+# 而上游 octop-harness 的代码按 LF 假设解析（技能 frontmatter、快照、正则 `^---\n` 等），
+# 本地跑上游测试会成片失败（实测 test_builtin_skills 30 例里红 24 例）。
+# 强制这两个目录以 LF 检出：对象库不变，工作区与上游行为一致。
+#
+# 只针对「上游代码 + 我们对它的补丁」目录；本仓库自己写的代码不受影响。
+
+src/octop_harness/** text=auto eol=lf
