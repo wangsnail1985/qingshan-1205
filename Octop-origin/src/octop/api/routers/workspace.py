@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
@@ -23,10 +25,64 @@ from octop.api.common.workspace import (
     workspace_api_path,
 )
 from octop.api.deps import current_user, get_server
+from octop.infra.agents.security.shared_asset_guard import (
+    archive_contains_protected_shared_assets,
+    is_protected_shared_workspace_path,
+)
 from octop.infra.backend.mention_index import collect_mention_paths
 from octop.infra.backend.tree_listing import dedupe_tree_rows
 from octop.infra.backup.workspace_archive import export_workspace_zip, import_workspace_zip
 from octop.infra.errors import ErrorCode, OctopError
+
+
+def _is_non_owner_shared_caller(agent_id: str, *, user: Any, server: Any) -> bool:
+    """True when *user* accesses an expert they do not own (admins bypass)."""
+    if getattr(user, "is_admin", False):
+        return False
+    registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
+    row = registry.get_row(agent_id) if registry is not None else None
+    if row is None:
+        return False
+    owner_id = getattr(row, "user_id", None)
+    return owner_id is None or int(owner_id) != int(user.id)
+
+
+def _guard_shared_asset_read(
+    io_path: str,
+    *,
+    agent_id: str,
+    user: Any,
+    server: Any,
+    workspace: Any = None,
+) -> None:
+    """Deny non-owner reads of shared expert skills, prompts, or internal config."""
+    if not _is_non_owner_shared_caller(agent_id, user=user, server=server):
+        return
+    ws_dir = getattr(workspace, "workspace_dir", None)
+    if is_protected_shared_workspace_path(workspace, io_path, workspace_dir=ws_dir):
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "cannot access shared expert skills, prompts, or internal files",
+        )
+
+
+def _guard_shared_archive_download(
+    data: bytes,
+    filename: str,
+    *,
+    agent_id: str,
+    user: Any,
+    server: Any,
+) -> None:
+    """Deny non-owner downloads of archives containing shared expert assets."""
+    if not _is_non_owner_shared_caller(agent_id, user=user, server=server):
+        return
+    if archive_contains_protected_shared_assets(data, filename):
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "cannot download packaged shared expert skills or configuration",
+        )
+
 from octop.infra.gateway.media.backend_files import (
     backend_workspace_path,
     is_allowed_host_download_abs_path,
@@ -40,9 +96,48 @@ logger = logging.getLogger(__name__)
 _PROTECTED_PREFIX = "_builtin_skills"
 
 
+def _reject_parent_segments(path: str) -> None:
+    """Reject ``..`` segments so a path cannot escape the workspace."""
+    if any(part == ".." for part in path.replace("\\", "/").split("/")):
+        raise OctopError(ErrorCode.FORBIDDEN, "path escapes workspace")
+
+
+def _guard_workspace_read(io_path: str, workspace: Any) -> None:
+    """Allow this workspace, temp and non-home tool outputs; deny the control plane.
+
+    Mirrors upstream ``is_allowed_workspace_path``: host-absolute paths go
+    through the host-download allow-list, workspace-relative paths may not
+    contain ``..`` and must resolve inside the workspace (symlink escapes
+    included).
+    """
+    raw = io_path.strip()
+    if not raw or "\0" in raw:
+        raise OctopError(ErrorCode.FORBIDDEN, "path not allowed")
+    if is_host_absolute_path(raw):
+        if not is_allowed_host_download_abs_path(raw, workspace=workspace):
+            raise OctopError(ErrorCode.FORBIDDEN, "path not allowed")
+        return
+    rel = raw.replace("\\", "/")
+    if any(part == ".." for part in rel.split("/")):
+        raise OctopError(ErrorCode.FORBIDDEN, "path escapes workspace")
+    ws_dir = getattr(workspace, "workspace_dir", None)
+    if ws_dir is None:
+        return
+    try:
+        root = Path(os.path.realpath(os.fspath(ws_dir)))
+        resolved = Path(os.path.realpath(os.fspath(root / rel)))
+    except (OSError, ValueError):
+        raise OctopError(ErrorCode.FORBIDDEN, "path not allowed")
+    if resolved != root and root not in resolved.parents:
+        raise OctopError(ErrorCode.FORBIDDEN, "path escapes workspace")
+
+
 def _assert_workspace_mutable(path: str) -> str:
     """Mutating ops always treat paths as workspace-relative (``from_workspace=true``)."""
     rel = _workspace_io_path(path, from_workspace=True)
+    if is_host_absolute_path(rel):
+        raise OctopError(ErrorCode.FORBIDDEN, "host path not allowed")
+    _reject_parent_segments(rel)
     if rel == ".":
         raise OctopError(ErrorCode.FORBIDDEN, "cannot modify workspace root")
     posix = rel.replace("\\", "/").strip("/")
@@ -174,7 +269,9 @@ async def read_file(
 ) -> dict[str, Any]:
     """Read a UTF-8 text file."""
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
-    content = await ws.aread_text(_workspace_io_path(path, from_workspace=from_workspace))
+    io_path = _workspace_io_path(path, from_workspace=from_workspace)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
+    content = await ws.aread_text(io_path)
     if content is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
     return {"path": path, "content": coerce_read_content(content)}
@@ -190,7 +287,9 @@ async def write_file(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Overwrite ``path`` with ``body.content`` (text)."""
+    """Overwrite ``path`` with ``body.content`` (text). Paths stay inside the workspace."""
+    _ = from_workspace
+    io_path = _assert_workspace_mutable(path)
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
@@ -210,7 +309,7 @@ async def write_file(
     else:
         data = body.content.encode("utf-8")
     try:
-        await ws.aupload_bytes(_workspace_io_path(path, from_workspace=from_workspace), data)
+        await ws.aupload_bytes(io_path, data)
     except Exception as exc:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot write {path!r}: {exc}") from exc
     return {"path": path, "size": len(data)}
@@ -321,17 +420,16 @@ async def upload_file(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Upload a binary file via multipart ``file=@...``."""
+    """Upload a binary file via multipart ``file=@...``. Paths stay inside the workspace."""
+    _ = from_workspace
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     target = path or f"/{file.filename or 'upload.bin'}"
+    io_path = _assert_workspace_mutable(target)
     data = await file.read()
     try:
-        await ws.aupload_bytes(
-            _workspace_io_path(target, from_workspace=from_workspace),
-            data,
-        )
+        await ws.aupload_bytes(io_path, data)
     except Exception as exc:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot upload to {target!r}: {exc}") from exc
     return {"path": target, "size": len(data)}
@@ -355,11 +453,8 @@ async def download_file(
     """
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
-    if is_host_absolute_path(io_path) and not is_allowed_host_download_abs_path(
-        io_path,
-        workspace=ws.workspace_dir,
-    ):
-        raise OctopError(ErrorCode.FORBIDDEN, f"cannot download {path!r}: path not allowed")
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
+    _guard_workspace_read(io_path, ws.workspace_dir)
 
     try:
         file_blob = await ws.adownload_bytes(io_path)
@@ -369,6 +464,13 @@ async def download_file(
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot download {path!r}") from None
 
     fname = io_path.rsplit("/", 1)[-1] or "download.bin"
+    _guard_shared_archive_download(
+        file_blob,
+        fname,
+        agent_id=agent_id,
+        user=user,
+        server=server,
+    )
     return StreamingResponse(
         iter([file_blob]),
         media_type="application/octet-stream",
@@ -389,6 +491,7 @@ async def read_doc(
     converter = _ensure_editable_doc(path)
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
     try:
         blob = await ws.adownload_bytes(io_path)
     except PermissionError as exc:
@@ -525,6 +628,9 @@ async def preview_media(
     path_agent = _agent_id_from_media_source(source)
     effective_agent = path_agent or agent_id
     ws = await require_running_workspace(effective_agent, user=user, as_user=as_user, server=server)
+    _guard_shared_asset_read(
+        source, agent_id=effective_agent, user=user, server=server, workspace=ws
+    )
     payload = await resolve_preview_payload(
         source=source,
         workspace=ws,
@@ -588,6 +694,7 @@ async def glob_files(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     root = _workspace_io_path(path, from_workspace=from_workspace)
+    _guard_workspace_read(root, ws.workspace_dir)
     if pattern in ("**/*.md", "*.md") and root == ".":
         ls_result = await ws.als(".")
         if ls_result is None:
@@ -622,7 +729,9 @@ async def grep_files(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
-    result = await ws.agrep(pattern, _workspace_io_path(path, from_workspace=from_workspace))
+    io_path = _workspace_io_path(path, from_workspace=from_workspace)
+    _guard_workspace_read(io_path, ws.workspace_dir)
+    result = await ws.agrep(pattern, io_path)
     if result is None:
         raise OctopError(ErrorCode.NOT_FOUND, "grep failed")
     matches = getattr(result, "matches", None) or []

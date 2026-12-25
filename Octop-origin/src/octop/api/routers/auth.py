@@ -214,7 +214,9 @@ async def login(
             if user is not None:
                 amr = "ldap"
     if user is None:
-        raise OctopError(ErrorCode.AUTH_FAILED, "invalid credentials")
+        # Same code for an unknown account and a wrong password: the response
+        # must not reveal whether the username exists.
+        raise OctopError(ErrorCode.INVALID_CREDENTIALS, "invalid credentials")
     mfa = MfaService(server.services)
     if mfa.has_verified_factor(user.id):
         return mfa.issue_mfa_challenge(user, amr=amr)

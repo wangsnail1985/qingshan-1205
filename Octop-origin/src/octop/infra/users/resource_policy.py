@@ -310,6 +310,17 @@ def backend_policy_types_in(
     return found
 
 
+def _is_missing_backend_spec(spec: Any) -> bool:
+    """True when the backend spec is absent, empty or a blank string.
+
+    An omitted or empty spec resolves to ``local_shell`` at runtime, so it
+    must always be checked against the allow-list — on create *and* on update.
+    """
+    if spec is None or spec == {}:
+        return True
+    return isinstance(spec, str) and not spec.strip()
+
+
 def raise_if_backend_types_disallowed(
     policy_repo: Any,
     user_id: int,
@@ -317,7 +328,6 @@ def raise_if_backend_types_disallowed(
     *,
     named_kind: Callable[[str], str | None],
     previous: Any = None,
-    require_present: bool = False,
 ) -> None:
     """Reject backend types outside the user's allow-list.
 
@@ -329,7 +339,7 @@ def raise_if_backend_types_disallowed(
     if not allowed:
         return
     allowed_set = set(allowed)
-    if backend in (None, {}) and require_present:
+    if _is_missing_backend_spec(backend):
         used = {"local_shell"}
     else:
         used = backend_policy_types_in(backend, named_kind=named_kind)
@@ -362,7 +372,9 @@ def assert_backend_within_user_root(
     directory. An update whose workspace already lives outside that directory
     must reject them instead of rewriting ``root_dir`` away from the files.
     """
-    if backend is None:
+    if _is_missing_backend_spec(backend):
+        if allowed_root and reject_host_root:
+            raise ValueError("path outside allowed workspace root")
         return
     if not allowed_root:
         assert_backend_root_dirs_allowed(backend, restrict_to_home=False)

@@ -105,6 +105,7 @@
     "notImplemented": "This page is under construction."
   },
   "apiErrors": {
+    "INVALID_CREDENTIALS": "Incorrect username or password.",
     "AUTH_FAILED": "Authentication failed.",
     "TOKEN_EXPIRED": "Session expired. Please sign in again.",
     "SETUP_REQUIRED": "Initial setup is required.",

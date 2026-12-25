@@ -958,7 +958,6 @@ class AgentManager:
                     spec.user_id,
                     config.get("backend"),
                     named_kind=self._named_storage_kind,
-                    require_present=True,
                 )
                 self._assert_model_ref(spec.user_id, spec.default_model)
 
@@ -1207,13 +1206,19 @@ class AgentManager:
                 agent_id, parsed_profile_cfg, pin_workspace_dir=True
             )
             owner_row = self._repos.agent_repo.get(agent_id)
+            previous_cfg = parse_config_json(owner_row.config_json) if owner_row is not None else {}
             if owner_row is not None and getattr(owner_row, "kind", None) == "managed":
                 from octop.infra.agents.managed import preserve_managed_config  # noqa: PLC0415
 
                 preserve_managed_config(
                     parsed_profile_cfg,
-                    parse_config_json(owner_row.config_json),
+                    previous_cfg,
                 )
+            # An update that omits the backend must not silently strip it:
+            # the expert would fall back to the default backend and dodge the
+            # owner's storage allow-list. Carry the stored spec over instead.
+            if "backend" not in parsed_profile_cfg and "backend" in previous_cfg:
+                parsed_profile_cfg["backend"] = previous_cfg["backend"]
             if (
                 not compaction_set
                 and COMPACTION_CONFIG_KEY not in parsed_profile_cfg
@@ -1402,6 +1407,17 @@ class AgentManager:
             row = self._repos.agent_repo.get(agent_id)
             if row is None:
                 raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+            # The stored backend may have drifted outside the owner's storage
+            # allow-list (policy tightened after the expert was created).
+            # Refuse to start it instead of running an unauthorized backend.
+            cfg = self._agent_config_dict(row)
+            try:
+                self._assert_backend_types_allowed_for_row(row, cfg.get("backend"))
+            except OctopError as exc:
+                self._repos.agent_repo.set_state(
+                    agent_id, "failed", error=format_agent_start_error(exc)
+                )
+                raise
             await self._start_agent(row, init_workspace=False)
 
     def _lifecycle_lock_for(self, agent_id: str) -> asyncio.Lock:
@@ -4253,12 +4269,41 @@ class AgentManager:
         resolved = neutralize_disowned_workspace_root(resolved, workspace_dir=workspace_dir)
         return omit_docker_volumes(resolved)
 
+    def _assert_backend_types_allowed_for_row(
+        self,
+        row: AgentRow,
+        backend_spec: Any,
+    ) -> None:
+        """Reject a stored backend outside the owner's storage allow-list."""
+        if row.user_id is None:
+            return
+        from octop.infra.users.resource_policy import raise_if_backend_types_disallowed
+
+        raise_if_backend_types_disallowed(
+            self._repos.user_policy_repo,
+            row.user_id,
+            backend_spec,
+            named_kind=self._named_storage_kind,
+        )
+
+    def _authorized_backend_spec_for_row(
+        self,
+        row: AgentRow,
+        *,
+        cfg: dict[str, Any] | None = None,
+        workspace_dir: Path | None = None,
+    ) -> Any:
+        """Backend spec for *row* after checking the owner's storage policy."""
+        effective_cfg = self._agent_config_dict(row) if cfg is None else cfg
+        self._assert_backend_types_allowed_for_row(row, effective_cfg.get("backend"))
+        return self._backend_spec_for_row(row, cfg=effective_cfg, workspace_dir=workspace_dir)
+
     def resolved_backend_spec(self, agent_id: str) -> Any:
         """Backend spec for *agent_id* with Octop docker enrichments applied."""
         row = self._repos.agent_repo.get(agent_id)
         if row is None:
             return None
-        return self._prepare_docker_backend(self._backend_spec_for_row(row), row)
+        return self._prepare_docker_backend(self._authorized_backend_spec_for_row(row), row)
 
     def _owner_username(self, row: AgentRow) -> str | None:
         if row.user_id is None:
@@ -4877,6 +4922,9 @@ class AgentManager:
         )
         from octop.infra.agents.middleware.octop_ui_offload import OctopUiOffloadMiddleware
         from octop.infra.agents.middleware.reasoning import ReasoningRequestMiddleware
+        from octop.infra.agents.middleware.shared_asset_guard import (
+            SharedAgentAssetGuardMiddleware,
+        )
         from octop.infra.agents.middleware.team_dispatch import TeamDispatchBriefingMiddleware
         from octop.infra.agents.middleware.thread_artifacts import ThreadArtifactsMiddleware
         from octop.infra.agents.middleware.token_quota import TokenQuotaMiddleware
@@ -4905,6 +4953,15 @@ class AgentManager:
             OfficeHintMiddleware(),
             BrowserProfileMiddleware(),
             BinaryReadGuardMiddleware(),
+            # Non-owner users of a shared expert must not export its skills,
+            # prompts, config or full workspace.
+            SharedAgentAssetGuardMiddleware(
+                owner_user_id=(
+                    row.user_id if isinstance(getattr(row, "user_id", None), int) else None
+                ),
+                user_repo=self._repos.user_repo,
+                workspace=ws,
+            ),
             *(() if harness_handles_mcp_tool_errors() else (McpOutputSchemaMiddleware(),)),
             WorkspaceImageMaterializeMiddleware(workspace=ws),
             ThreadArtifactsMiddleware(
