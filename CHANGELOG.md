@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.17-qingshan.1] - 2026-12-25
+
+回合上游 `octop-harness` 1.0.11 → 1.0.17（91 个提交 / 185 个文件 / 6 个版本），**账号级记忆补丁全部保留**；三方合并的 3 处冲突与处置见 `docs/上游同步评估-1225.md` §2.7。
+
+### 新增
+
+- 上游 1.0.12–1.0.17 的能力：非 ASCII 感知的上下文压缩触发判定（中文场景不再迟迟不触发）、从最新 checkpoint 续跑中断的模型节点、CubeSandbox 与 E2B 兼容远程沙箱（暂停/认证/连接错误后自动重连）、按回合捕获文件写入前后状态（变更记录 + 可恢复）、只读记忆召回候选接口、按专家配置记忆提取的保留/跳过规则、按回合限制 `allowed_tools` 上限、MCP 工具按连接器分组、动态挂载 MCP 服务当轮可选择、插件子模块缓存清理、腾讯云 TokenHub 媒体生成与 3D、`on_aux_usage` 后台用量回调、本轮时间注入（`inject_current_time`）、ACP 协议 `>=1.1.0`。
+
+### 变更
+
+- 依赖门槛：`octop-memory >= 1.0.9`、`octop-browser >= 1.0.1`、`agent-client-protocol >= 1.1.0,<2`，新增 `tzdata >= 2026.2`；新增 extras `cubesandbox` / `cubesandbox-native` / `e2b_compat`。
+
+### 修复
+
+- 记忆运行时改用 `langgraph.graph.message._messages_delta_reducer`（旧路径在 LangGraph 新版已移除）；SQLite checkpoint 损坏时中止裁剪与 VACUUM（`quick_check`）并加 `busy_timeout`；`_submit_capture` 改用解析后的 service（此前用形参，service 为空时崩溃）；多模态消息仅用文字召回记忆，纯图片消息跳过文本召回。
+
+
 ## [1.0.11] - 2026-11-17
 
 ### 新增
