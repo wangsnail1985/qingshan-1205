@@ -28,7 +28,6 @@ import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import SubagentCatalogDrawer from "./SubagentCatalogDrawer";
 import SkillCatalogDrawer from "./SkillCatalogDrawer";
 import ChannelCatalogDrawer from "./ChannelCatalogDrawer";
-import MemoryCatalogDrawer from "./MemoryCatalogDrawer";
 import ToolCatalogDrawer from "./ToolCatalogDrawer";
 import PluginCatalogDrawer from "./PluginCatalogDrawer";
 import { request } from "../../../api/request";
@@ -111,9 +110,6 @@ export default function AgentExpertsTable({
     string | null
   >(null);
   const [channelCatalogAgentId, setChannelCatalogAgentId] = useState<
-    string | null
-  >(null);
-  const [memoryCatalogAgentId, setMemoryCatalogAgentId] = useState<
     string | null
   >(null);
   const [subagentCatalogAgentId, setSubagentCatalogAgentId] = useState<
@@ -551,7 +547,6 @@ export default function AgentExpertsTable({
                   onTools={() => setToolSettingsAgentId(row.agent_id)}
                   onPlugins={() => setPluginCatalogAgentId(row.agent_id)}
                   onMbti={() => openMbtiCatalog(row.agent_id)}
-                  onMemory={() => setMemoryCatalogAgentId(row.agent_id)}
                   onChannels={() => setChannelCatalogAgentId(row.agent_id)}
                 />
               </>
@@ -632,11 +627,6 @@ export default function AgentExpertsTable({
         agentId={channelCatalogAgentId ?? ""}
         open={channelCatalogAgentId !== null}
         onClose={() => setChannelCatalogAgentId(null)}
-      />
-      <MemoryCatalogDrawer
-        agentId={memoryCatalogAgentId ?? ""}
-        open={memoryCatalogAgentId !== null}
-        onClose={() => setMemoryCatalogAgentId(null)}
       />
       <SubagentCatalogDrawer
         agentId={subagentCatalogAgentId ?? ""}

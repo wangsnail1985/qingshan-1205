@@ -25,6 +25,12 @@ export interface ManualMemoryReview {
   candidate_ids: string[];
 }
 
+/** The account's USER.md (manual profile document). */
+export interface UserProfileFile {
+  content: string;
+  exists: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // Wire types
 // ---------------------------------------------------------------------------
@@ -46,6 +52,8 @@ export type Confidence = "low" | "medium" | "high";
 export type MemoryScope = "agent" | "user";
 
 export interface AtomItem {
+  /** Raw conversation events this atom was distilled from. */
+  raw_event_ids?: string[];
   id: string;
   entity_id: string;
   candidate_id: string;
@@ -241,6 +249,8 @@ export type CandidateStatus =
   | "rejected";
 
 export interface CandidateItem {
+  /** Extra data the bridge attaches to a draft. */
+  payload?: { evidence_quotes?: Record<string, string> };
   id: string;
   raw_event_ids: string[];
   candidate_type: AtomKind;
@@ -414,10 +424,46 @@ export interface ListCandidatesBody {
 }
 
 // ---------------------------------------------------------------------------
+// Atlas (memory canvas) wire types
+// ---------------------------------------------------------------------------
+
+export type AtlasAtomIndex = Pick<
+  AtomItem,
+  "id" | "importance" | "confidence" | "entity_id" | "candidate_id" | "kind"
+>;
+
+export type AtlasDraftIndex = Pick<
+  CandidateItem,
+  | "id"
+  | "importance"
+  | "confidence"
+  | "target_entity_id"
+  | "candidate_type"
+  | "status"
+  | "subject_name"
+  | "subject_entity_type"
+>;
+
+export type AtlasIndexPage<T> = {
+  items: T[];
+  total: number;
+  has_more: boolean;
+};
+
+export type AtlasIndexQuery = {
+  offset: number;
+  limit: number;
+  query?: string;
+};
+
+// ---------------------------------------------------------------------------
 // Client
 // ---------------------------------------------------------------------------
 
-const base = (aid: string) => `/agents/${aid}/memory`;
+// Memory belongs to the signed-in account, never to an expert: every request
+// goes to the account-scoped surface. The expert id stays in the signatures so
+// components that pass one keep working, but it selects nothing any more.
+const base = (_aid?: string) => `/memory`;
 
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, {
@@ -560,43 +606,44 @@ export const memoryDashboardApi = {
       body: JSON.stringify({ confirmed: true }),
     }),
 
-  getStrongMemory: (agentId: string) =>
-    request<StrongMemoryFile>(
-      `/agents/${encodeURIComponent(agentId)}/memory/strong`,
+  getStrongMemory: (_agentId?: string) =>
+    request<StrongMemoryFile>(`${base()}/strong`),
+
+  putStrongMemory: (_agentId: string, content: string) =>
+    request<StrongMemoryFile>(`${base()}/strong`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
+
+  getUserProfile: (_agentId?: string) =>
+    request<UserProfileFile>(`${base()}/user`),
+
+  putUserProfile: (_agentId: string, content: string) =>
+    request<UserProfileFile>(`${base()}/user`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
+
+  getManualMemoryReview: (_agentId?: string) =>
+    request<ManualMemoryReview>(`${base()}/manual-review`),
+
+  reviewManualMemory: (_agentId?: string) =>
+    post<ManualMemoryReview>(`${base()}/manual-review`, {}),
+
+  /** The account's conversations, across every expert. */
+  listAccountThreads: (limit = 100) =>
+    request<import("./octopThreads").OctopThread[]>(
+      `${base()}/threads?limit=${limit}`,
     ),
 
-  putStrongMemory: (agentId: string, content: string) =>
-    request<StrongMemoryFile>(
-      `/agents/${encodeURIComponent(agentId)}/memory/strong`,
-      {
-        method: "PUT",
-        body: JSON.stringify({ content }),
-      },
-    ),
+  // memory canvas
+  atlasAtoms: (aid: string, body: AtlasIndexQuery) =>
+    post<AtlasIndexPage<AtlasAtomIndex>>(`${base(aid)}/atlas/atoms/index`, body),
 
-  getUserProfile: (agentId: string) =>
-    request<StrongMemoryFile>(
-      `/agents/${encodeURIComponent(agentId)}/memory/user`,
-    ),
-
-  putUserProfile: (agentId: string, content: string) =>
-    request<StrongMemoryFile>(
-      `/agents/${encodeURIComponent(agentId)}/memory/user`,
-      {
-        method: "PUT",
-        body: JSON.stringify({ content }),
-      },
-    ),
-
-  getManualMemoryReview: (agentId: string) =>
-    request<ManualMemoryReview>(
-      `/agents/${encodeURIComponent(agentId)}/memory/manual-review`,
-    ),
-
-  reviewManualMemory: (agentId: string) =>
-    post<ManualMemoryReview>(
-      `/agents/${encodeURIComponent(agentId)}/memory/manual-review`,
-      {},
+  atlasDrafts: (aid: string, body: AtlasIndexQuery) =>
+    post<AtlasIndexPage<AtlasDraftIndex>>(
+      `${base(aid)}/atlas/candidates/index`,
+      body,
     ),
 
   // listings
@@ -619,8 +666,10 @@ export const memoryDashboardApi = {
     post<ListRawEventsResponse>(`${base(aid)}/raw_events/list`, body),
 
   // single fetches
-  getAtom: (aid: string, atomId: string) =>
-    request<AtomItem>(`${base(aid)}/atoms/${encodeURIComponent(atomId)}`),
+  getAtom: (aid: string, atomId: string, signal?: AbortSignal) =>
+    request<AtomItem>(`${base(aid)}/atoms/${encodeURIComponent(atomId)}`, {
+      signal,
+    }),
 
   getEntity: (aid: string, entityId: string) =>
     request<EntityDetail>(
@@ -635,9 +684,10 @@ export const memoryDashboardApi = {
   getRawEvent: (aid: string, eventId: string) =>
     request<unknown>(`${base(aid)}/raw_events/${encodeURIComponent(eventId)}`),
 
-  getCandidate: (aid: string, candidateId: string) =>
-    request<unknown>(
+  getCandidate: (aid: string, candidateId: string, signal?: AbortSignal) =>
+    request<CandidateItem>(
       `${base(aid)}/candidates/${encodeURIComponent(candidateId)}`,
+      { signal },
     ),
 
   // stats / overview

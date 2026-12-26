@@ -453,6 +453,10 @@ class ThreadRegistry:
         """Threads this user owns, plus ones contributed on the same expert."""
         return self._threads.list_visible(agent_id=agent_id, user_id=user_id, limit=limit)
 
+    def list_threads_for_user(self, *, user_id: int, limit: int = 100) -> list[ThreadRow]:
+        """Threads this user owns across every expert (account scope)."""
+        return self._threads.list_threads_for_user(user_id=user_id, limit=limit)
+
     def set_contributed(self, thread_id: str, contributed: bool) -> None:
         self._threads.set_contributed(thread_id, contributed)
 

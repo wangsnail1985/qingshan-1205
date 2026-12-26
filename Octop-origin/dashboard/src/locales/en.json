@@ -4748,7 +4748,7 @@
     "settings": {
       "title": "Memory settings",
       "description": "Control whether this agent uses memory and when conversations become long-term memory.",
-      "descriptionAccountScope": "The memory itself belongs to your account and is shared by every expert; these settings decide when and how the selected expert distils conversations into it.",
+      "descriptionAccountScope": "Memory belongs to your account and is shared by every expert; these settings decide when and how your conversations are distilled into it.",
       "storageTitle": "Store memory",
       "storageDescription": "Allow the agent to read existing memories and keep learning from new conversations.",
       "enabled": "On",
@@ -4760,9 +4760,9 @@
       "extractModelTitle": "Extraction model",
       "extractModelDescription": "The model used to distill memories. \"Auto\" follows the chat default model; you can also pin a cheaper or faster model for extraction.",
       "extractModelAuto": "Auto (follow chat model)",
-      "reloadHint": "Saving reloads the agent automatically. Current conversations are retained.",
+      "reloadHint": "Saving takes effect immediately; the current conversation is kept.",
       "loadFailed": "Failed to load memory settings",
-      "saved": "Saved — the agent will reload automatically",
+      "saved": "Saved",
       "saveFailed": "Save failed",
       "advancedTitle": "Advanced memory settings",
       "advancedDescription": "Tune extraction calls, inspect memory storage, and track maintenance.",
@@ -4950,7 +4950,14 @@
     },
     "list": {
       "importanceMin": "Importance at least",
-      "kind": "Type"
+      "kind": "Type",
+      "filters": "Filters",
+      "matchingTopics": "Matching topics",
+      "noMatches": "No matching memories",
+      "quoteLabel": "Source",
+      "quoteMatches": "Same as the memory text",
+      "quoteMissing": "No excerpt provided",
+      "unnamedTopic": "Unnamed topic"
     },
     "migrate": {
       "alreadyAdopted": "Already migrated, skipped",
@@ -5186,11 +5193,138 @@
       "viewConfig": "Care settings",
       "hintConfig": "Configure how often and where the expert reaches out when idle",
       "hintEpisodes": "Emotional and event records the proactive care draws on"
-    }
+    },
+    "atlas": {
+      "candidateError": "Could not load memory drafts.",
+      "confidence": "Confidence",
+      "derived": "Memories formed · {{n}}",
+      "draftsInMore": "Find your drafts ({{n}}) under More views.",
+      "events": "Source events · {{n}}",
+      "filters": {
+        "history": "Memories and all drafts (including resolved)",
+        "important": "High importance",
+        "uncertain": "Low confidence"
+      },
+      "focusTopic": "Focus on {{name}}",
+      "formal": "Memory",
+      "hasDraft": "Linked draft",
+      "importance": "Importance",
+      "inspect": "Card details",
+      "layersMap": {
+        "candidate": "Memory drafts",
+        "conflict": "Conflicts"
+      },
+      "nearbyTopics": "{{n}} nearby topics",
+      "proposed": "Proposed topic",
+      "unassigned": "Topic not yet assigned",
+      "ungrouped": "Unassigned",
+      "view": "Atlas",
+      "visible": "{{n}} cards in view",
+      "moreViews": "More views",
+      "combined": "Memories and drafts",
+      "noFormed": "Your memory tree is empty.",
+      "noCandidates": "No open memory drafts.",
+      "noConflicts": "No drafts with possible conflicts.",
+      "minimap": "Navigate the minimap",
+      "cards": "memory cards",
+      "title": "Memory atlas canvas",
+      "memory": "Memory",
+      "expand": "Expand canvas",
+      "exit": "Close expanded canvas",
+      "touchHint": "Pinch to zoom",
+      "hint": "Drag the canvas or cards · Scroll or pinch to zoom",
+      "fit": "Fit all memories",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "pause": "Pause motion",
+      "play": "Resume motion",
+      "noMatches": "No cards match these filters.",
+      "empty": "Your first memory will appear here.",
+      "kinds": {
+        "Fact": "Fact",
+        "Decision": "Decision",
+        "Task": "Task",
+        "Preference": "Preference",
+        "ConflictCandidate": "Potential conflict"
+      },
+      "all": "All",
+      "layers": "Map layers",
+      "lens": "Filter insights",
+      "states": {
+        "pending": "Pending",
+        "needs_review": "Needs review",
+        "conflict": "Possible conflict",
+        "promoted": "Accepted",
+        "rejected": "Dismissed"
+      },
+      "levels": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "unknown": "Unknown"
+      }
+    },
+    "catalog": {
+      "documents": "Memory documents",
+      "forgotten": "Forgotten",
+      "total": "Total {{n}}"
+    },
+    "digest": {
+      "count": "{{n}}",
+      "kinds": "Type breakdown",
+      "kindsFailed": "Memory types could not be loaded.",
+      "loading": "Loading memory types…",
+      "newTopics": "{{n}} new topics in 7 days",
+      "retry": "Retry",
+      "sample": "This breakdown covers the 10,000 active memories returned by the API.",
+      "unknown": "Unclassified"
+    },
+    "topicBrowser": {
+      "alias": "Also known as {{names}}",
+      "atomFailed": "Could not load memories.",
+      "branchEmpty": "No memories in this topic yet.",
+      "dirty": "Pending refresh",
+      "empty": "No memory topics yet. Topics appear when long-term memories are created.",
+      "loadFailed": "Could not load topics.",
+      "loaded": "{{n}} memories loaded",
+      "open": "View full tree",
+      "openTopic": "Open this topic in the memory tree",
+      "top": "Top {{n}} of {{total}} topics by memory count"
+    },
+    "topicGraph": {
+      "list": "List",
+      "next": "Next",
+      "previous": "Previous",
+      "view": "Memory tree view"
+    },
+    "workspace": {
+      "all": "All memories",
+      "library": "Memory tree",
+      "care": "Mood and care",
+      "account": "Current account",
+      "pending": "Awaiting review",
+      "categoryLabel": "Settings category",
+      "expert": "Current expert",
+      "global": "Global defaults",
+      "globalScope": "Extraction model and memory rules",
+      "sharing": "Sharing and access",
+      "saveExpert": "Save expert settings",
+      "saveGlobal": "Save global defaults"
+    },
+    "libraryNav": {
+      "title": "Memory tree navigation",
+      "more": "More views",
+      "profiles": "Profiles and instructions",
+      "records": "Sources and history",
+      "pending": "Pending drafts ({{count}})",
+      "pending_one": "{{count}} pending draft",
+      "pending_other": "{{count}} pending drafts"
+    },
+    "conversationSearchPlaceholder": "Search conversation titles or session IDs"
   },
   "personalization": {
     "title": "Personalization",
-    "description": "Configure this expert's skills, tools, plugins, subagents, channels, and memory",
+    "description": "Configure skills, tools, plugins, subagents, channels and your memory",
     "tabs": {
       "skills": "Skills",
       "tools": "Tools",
@@ -6603,30 +6737,52 @@
     "colPayload": "Payload",
     "empty": "No audit entries",
     "actions": {
-      "agent.create": "Create Agent",
-      "agent.delete": "Delete Agent",
-      "agent.stream.error": "Stream Error",
-      "auth.failed": "Login Failed",
-      "auth.login": "Login",
-      "auth.logout": "Logout",
-      "backup.restore": "Restore Backup",
-      "connector.instance.create": "Create Connection",
-      "connector.instance.delete": "Delete Connection",
-      "cron.create": "Create Cron Job",
-      "cron.delete": "Delete Cron Job",
-      "cron.run_ok": "Cron Job Succeeded",
-      "cron.run_failed": "Cron Job Failed",
-      "security.policy.update": "Update Security Policy",
-      "security.tool_guard_rules.update": "Update Tool Guard Rules",
-      "security.tool_guard_rules.reset": "Reset Tool Guard Rules",
-      "user.create": "Create User",
-      "user.delete": "Delete User",
-      "user.disable": "Disable User",
-      "user.enable": "Enable User",
-      "user.unlock_login": "Unlock User Login",
-      "user.password_changed": "Password Changed",
-      "user.password_reset": "Password Reset",
-      "user.set_role": "Set Role"
+      "agent": {
+        "create": "Create Agent",
+        "delete": "Delete Agent",
+        "stream": {
+          "error": "Stream Error"
+        }
+      },
+      "auth": {
+        "failed": "Login Failed",
+        "login": "Login",
+        "logout": "Logout"
+      },
+      "backup": {
+        "restore": "Restore Backup"
+      },
+      "connector": {
+        "instance": {
+          "create": "Create Connection",
+          "delete": "Delete Connection"
+        }
+      },
+      "cron": {
+        "create": "Create Cron Job",
+        "delete": "Delete Cron Job",
+        "run_ok": "Cron Job Succeeded",
+        "run_failed": "Cron Job Failed"
+      },
+      "security": {
+        "policy": {
+          "update": "Update Security Policy"
+        },
+        "tool_guard_rules": {
+          "update": "Update Tool Guard Rules",
+          "reset": "Reset Tool Guard Rules"
+        }
+      },
+      "user": {
+        "create": "Create User",
+        "delete": "Delete User",
+        "disable": "Disable User",
+        "enable": "Enable User",
+        "unlock_login": "Unlock User Login",
+        "password_changed": "Password Changed",
+        "password_reset": "Password Reset",
+        "set_role": "Set Role"
+      }
     }
   },
   "connectors": {

@@ -566,7 +566,8 @@
     "WEBAUTHN_CONFIG_INVALID": "Passkeys are not available on this address yet. An administrator needs to enter this site’s domain and full URL under App settings → Passkeys. If that is already saved, open the exact URL that was registered. localhost does not need this setup.",
     "WEBAUTHN_INVALID_DOMAIN": "Passkeys need a hostname. Open Coxwork via http://localhost (not an IP address such as 127.0.0.1).",
     "WEBAUTHN_LOGIN_DISABLED": "Passkey sign-in on the login page is turned off. An administrator can enable it under App settings → Passkeys.",
-    "MEMORY_ACCOUNT_SCOPE": "This instance uses account-level memory: memory belongs to each user, not to an expert, so an expert's store cannot be exported, imported, or checked."
+    "MEMORY_ACCOUNT_SCOPE": "This instance uses account-level memory: memory belongs to each user, not to an expert, so an expert's store cannot be exported, imported, or checked.",
+    "MEMORY_EXPERT_SCOPE": "This instance keeps memory per expert: memory belongs to experts rather than to accounts, so the account-level memory API is unavailable."
   },
   "desktop": {
     "install_log_deps": "Installing Python dependencies…",

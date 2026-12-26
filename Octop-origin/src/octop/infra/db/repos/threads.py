@@ -294,6 +294,22 @@ class ThreadRepo:
             ).fetchall()
         return map_rows(rows, ThreadRow)
 
+    def list_threads_for_user(self, *, user_id: int, limit: int = 100) -> list[ThreadRow]:
+        """Threads this user owns, across every expert.
+
+        The account-scoped memory page lists conversations by account rather
+        than by expert, so the expert is part of the row, not of the filter.
+        """
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM threads WHERE user_id = ? "
+                "ORDER BY pinned DESC, "
+                "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
+                "thread_id DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+        return map_rows(rows, ThreadRow)
+
     def set_contributed(self, thread_id: str, contributed: bool) -> None:
         with self._db.transaction() as conn:
             conn.execute(

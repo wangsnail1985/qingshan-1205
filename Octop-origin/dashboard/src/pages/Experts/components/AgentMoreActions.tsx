@@ -4,7 +4,6 @@ import {
   Bot,
   Brain,
   MoreHorizontal,
-  Notebook,
   Puzzle,
   Sparkles,
   Waypoints,
@@ -19,7 +18,6 @@ interface AgentMoreActionsProps {
   onTools: () => void;
   onPlugins: () => void;
   onMbti: () => void;
-  onMemory: () => void;
   onChannels: () => void;
   /** Managed experts omit MBTI. Tools and plugins stay. */
   managed?: boolean;
@@ -39,7 +37,6 @@ export default function AgentMoreActions({
   onTools,
   onPlugins,
   onMbti,
-  onMemory,
   onChannels,
   managed = false,
 }: AgentMoreActionsProps) {
@@ -84,12 +81,6 @@ export default function AgentMoreActions({
             onClick: onMbti,
           },
         ]),
-    {
-      key: "memory",
-      icon: <Notebook size={14} />,
-      label: t("experts.memoryBtn"),
-      onClick: onMemory,
-    },
     {
       key: "channels",
       icon: <Waypoints size={14} />,

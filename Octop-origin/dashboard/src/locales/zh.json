@@ -4671,7 +4671,7 @@
     "settings": {
       "title": "记忆设置",
       "description": "控制这个专家是否使用记忆，以及对话内容何时被整理成长期记忆。",
-      "descriptionAccountScope": "记忆内容属于你的账号，由所有专家共享；这里设置的是所选专家何时、如何把对话提炼进这份记忆。",
+      "descriptionAccountScope": "记忆内容属于你的账号，由所有专家共享；这里设置的是你的账号何时、如何把对话提炼进这份记忆。",
       "storageTitle": "存储记忆",
       "storageDescription": "允许专家读取已有记忆，并从新对话中持续积累记忆。",
       "enabled": "已开启",
@@ -4683,9 +4683,9 @@
       "extractModelTitle": "记忆提取模型",
       "extractModelDescription": "提炼记忆时调用的模型。选择“自动”跟随对话使用的默认模型；也可以指定一个更便宜或更快的模型专门做提炼。",
       "extractModelAuto": "自动（跟随对话模型）",
-      "reloadHint": "保存后专家会自动重载，当前对话不会被删除。",
+      "reloadHint": "保存后立即生效，当前对话不会被删除。",
       "loadFailed": "记忆设置加载失败",
-      "saved": "已保存，专家将自动重载",
+      "saved": "已保存",
       "saveFailed": "保存失败",
       "advancedTitle": "记忆高级设置",
       "advancedDescription": "调整提炼调用参数，检查记忆存储并查看维护进度。",
@@ -4794,7 +4794,14 @@
     },
     "list": {
       "kind": "类型",
-      "importanceMin": "重要程度不低于"
+      "importanceMin": "重要程度不低于",
+      "filters": "筛选",
+      "matchingTopics": "匹配的主题",
+      "noMatches": "没有符合条件的记忆",
+      "quoteLabel": "原文",
+      "quoteMatches": "同正文",
+      "quoteMissing": "未提供",
+      "unnamedTopic": "未命名主题"
     },
     "tree": {
       "title": "按主题浏览",
@@ -5186,11 +5193,138 @@
       "viewConfig": "关心设置",
       "hintConfig": "设置专家在空闲时段主动关心的频率与范围",
       "hintEpisodes": "主动关心参考的情绪与事件记录"
-    }
+    },
+    "atlas": {
+      "candidateError": "记忆草稿加载失败。",
+      "confidence": "置信度",
+      "derived": "形成 {{n}} 条记忆",
+      "draftsInMore": "{{n}} 条记忆草稿可在「更多视图」中查看。",
+      "events": "{{n}} 个来源事件",
+      "filters": {
+        "history": "记忆与全部草稿（含已处理）",
+        "important": "高重要性",
+        "uncertain": "低置信度"
+      },
+      "focusTopic": "聚焦 {{name}}",
+      "formal": "记忆",
+      "hasDraft": "可追溯至草稿",
+      "importance": "重要性",
+      "inspect": "卡片信息",
+      "layersMap": {
+        "candidate": "记忆草稿",
+        "conflict": "可能冲突"
+      },
+      "nearbyTopics": "附近 {{n}} 个主题",
+      "proposed": "提议主题",
+      "unassigned": "待定主题",
+      "ungrouped": "未归类",
+      "view": "全景",
+      "visible": "当前 {{n}} 张",
+      "moreViews": "更多视图",
+      "combined": "记忆与草稿",
+      "noFormed": "记忆树里暂时没有记忆。",
+      "noCandidates": "当前没有待处理的记忆草稿。",
+      "noConflicts": "当前没有可能冲突的草稿。",
+      "minimap": "在缩略图中定位",
+      "cards": "张记忆卡片",
+      "title": "记忆全景画布",
+      "memory": "记忆",
+      "expand": "展开大图",
+      "exit": "退出大图",
+      "touchHint": "双指缩放",
+      "hint": "拖动画布或卡片 · 滚轮或双指缩放",
+      "fit": "回到全景",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "pause": "暂停动效",
+      "play": "播放动效",
+      "noMatches": "当前筛选下没有匹配的卡片。",
+      "empty": "有了记忆，这里就会出现第一张卡片。",
+      "kinds": {
+        "Fact": "事实",
+        "Decision": "决定",
+        "Task": "任务",
+        "Preference": "偏好",
+        "ConflictCandidate": "可能冲突"
+      },
+      "all": "全部",
+      "layers": "信息图层",
+      "lens": "筛选线索",
+      "states": {
+        "pending": "待处理",
+        "needs_review": "待复核",
+        "conflict": "可能冲突",
+        "promoted": "已采纳",
+        "rejected": "已忽略"
+      },
+      "levels": {
+        "high": "高",
+        "medium": "中",
+        "low": "低",
+        "unknown": "未知"
+      }
+    },
+    "catalog": {
+      "documents": "记忆文档",
+      "forgotten": "已忘记",
+      "total": "{{n}} 条"
+    },
+    "digest": {
+      "count": "{{n}} 条",
+      "kinds": "类型分布",
+      "kindsFailed": "暂时无法读取类型分布。",
+      "loading": "正在读取类型分布…",
+      "newTopics": "近 7 天新增 {{n}} 个主题",
+      "retry": "重试",
+      "sample": "分布按接口返回的 10,000 条在用记忆计算。",
+      "unknown": "未分类"
+    },
+    "topicBrowser": {
+      "alias": "也叫 {{names}}",
+      "atomFailed": "记忆加载失败。",
+      "branchEmpty": "此主题暂无记忆。",
+      "dirty": "待刷新",
+      "empty": "还没有记忆主题。产生长期记忆后，主题会显示在这里。",
+      "loadFailed": "主题加载失败。",
+      "loaded": "已载入 {{n}} 条记忆",
+      "open": "查看完整记忆树",
+      "openTopic": "在记忆树中查看此主题",
+      "top": "按记忆数量展示前 {{n}} 个主题，共 {{total}} 个"
+    },
+    "topicGraph": {
+      "list": "列表",
+      "next": "下一页",
+      "previous": "上一页",
+      "view": "记忆树视图"
+    },
+    "workspace": {
+      "all": "全部记忆",
+      "library": "记忆树",
+      "care": "情绪与关心",
+      "account": "当前账号",
+      "pending": "待确认",
+      "categoryLabel": "设置栏目",
+      "expert": "当前专家",
+      "global": "全局默认",
+      "globalScope": "提取模型与记忆规则",
+      "sharing": "共享与接入",
+      "saveExpert": "保存专家设置",
+      "saveGlobal": "保存全局默认"
+    },
+    "libraryNav": {
+      "title": "记忆树导航",
+      "more": "更多视图",
+      "profiles": "画像与档案",
+      "records": "来源与记录",
+      "pending": "{{count}} 条待处理草稿",
+      "pending_one": "{{count}} 条待处理草稿",
+      "pending_other": "{{count}} 条待处理草稿"
+    },
+    "conversationSearchPlaceholder": "搜索对话标题或会话 ID"
   },
   "personalization": {
     "title": "个性化",
-    "description": "配置当前专家的技能、工具、插件、子智能体、通道与记忆",
+    "description": "配置技能、工具、插件、子智能体、通道与你的记忆",
     "tabs": {
       "skills": "技能",
       "tools": "工具",
@@ -6603,30 +6737,52 @@
     "colPayload": "详情",
     "empty": "暂无审计记录",
     "actions": {
-      "agent.create": "创建智能体",
-      "agent.delete": "删除智能体",
-      "agent.stream.error": "对话异常",
-      "auth.failed": "登录失败",
-      "auth.login": "登录",
-      "auth.logout": "登出",
-      "backup.restore": "恢复备份",
-      "connector.instance.create": "创建连接",
-      "connector.instance.delete": "删除连接",
-      "cron.create": "创建定时任务",
-      "cron.delete": "删除定时任务",
-      "cron.run_ok": "定时任务执行成功",
-      "cron.run_failed": "定时任务执行失败",
-      "security.policy.update": "更新安全策略",
-      "security.tool_guard_rules.update": "更新工具防护规则",
-      "security.tool_guard_rules.reset": "重置工具防护规则",
-      "user.create": "创建用户",
-      "user.delete": "删除用户",
-      "user.disable": "禁用用户",
-      "user.enable": "启用用户",
-      "user.unlock_login": "解锁用户登录",
-      "user.password_changed": "修改密码",
-      "user.password_reset": "重置密码",
-      "user.set_role": "设置角色"
+      "agent": {
+        "create": "创建智能体",
+        "delete": "删除智能体",
+        "stream": {
+          "error": "对话异常"
+        }
+      },
+      "auth": {
+        "failed": "登录失败",
+        "login": "登录",
+        "logout": "登出"
+      },
+      "backup": {
+        "restore": "恢复备份"
+      },
+      "connector": {
+        "instance": {
+          "create": "创建连接",
+          "delete": "删除连接"
+        }
+      },
+      "cron": {
+        "create": "创建定时任务",
+        "delete": "删除定时任务",
+        "run_ok": "定时任务执行成功",
+        "run_failed": "定时任务执行失败"
+      },
+      "security": {
+        "policy": {
+          "update": "更新安全策略"
+        },
+        "tool_guard_rules": {
+          "update": "更新工具防护规则",
+          "reset": "重置工具防护规则"
+        }
+      },
+      "user": {
+        "create": "创建用户",
+        "delete": "删除用户",
+        "disable": "禁用用户",
+        "enable": "启用用户",
+        "unlock_login": "解锁用户登录",
+        "password_changed": "修改密码",
+        "password_reset": "重置密码",
+        "set_role": "设置角色"
+      }
     }
   },
   "connectors": {

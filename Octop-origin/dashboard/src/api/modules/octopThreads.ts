@@ -44,6 +44,8 @@ export function normalizeThreadArtifacts(
 
 export interface OctopThread {
   thread_id: string;
+  /** The expert a conversation belongs to (account-scoped listings). */
+  agent_id?: string;
   title: string | null;
   channel_type: string;
   session_key: string;

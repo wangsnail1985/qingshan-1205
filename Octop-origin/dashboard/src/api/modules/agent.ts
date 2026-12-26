@@ -86,11 +86,15 @@ export const agentApi = {
       body: JSON.stringify(config),
     }),
 
-  getProactiveCareConfig: (agentId: string) =>
-    request<ProactiveCareConfig>(`/agents/${agentId}/proactive-care`),
+  // 主动关心属于账号：所有专家看到同一份配置。
+  getProactiveCareConfig: (_agentId?: string) =>
+    request<ProactiveCareConfig>(`/memory/proactive-care`),
 
-  updateProactiveCareConfig: (agentId: string, config: ProactiveCareConfig) =>
-    request<ProactiveCareConfig>(`/agents/${agentId}/proactive-care`, {
+  updateProactiveCareConfig: (
+    _agentId: string,
+    config: ProactiveCareConfig,
+  ) =>
+    request<ProactiveCareConfig>(`/memory/proactive-care`, {
       method: "PUT",
       body: JSON.stringify(config),
     }),

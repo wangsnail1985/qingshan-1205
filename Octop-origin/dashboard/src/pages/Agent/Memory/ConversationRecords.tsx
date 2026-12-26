@@ -20,6 +20,7 @@ import {
   Typography,
 } from "antd";
 import { message } from "@/utils/antdMessage";
+import { isAccountScope } from "./accountScope";
 
 import type { ColumnsType } from "antd/es/table";
 import { Eye, RefreshCw, Trash2 } from "lucide-react";
@@ -31,6 +32,7 @@ import {
   octopThreadsApi,
   type OctopThread,
 } from "../../../api/modules/octopThreads";
+import memoryApi from "../../../api/modules/memoryDashboard";
 import {
   extractText,
   filterDialogueHistoryMessages,
@@ -180,12 +182,15 @@ export default function ConversationRecords({
     typeof confirmDeleteConversation
   > | null>(null);
 
+  const accountScope = isAccountScope(agentId);
   const loadThreads = useCallback(async () => {
     const isCurrent = listGate.begin();
     if (!isCurrent) return;
     setListLoading(true);
     try {
-      const list = await octopThreadsApi.list(agentId, 100);
+      const list = accountScope
+        ? await memoryApi.listAccountThreads(100)
+        : await octopThreadsApi.list(agentId, 100);
       if (!isCurrent()) return;
       list.sort((a, b) => b.last_active - a.last_active);
       setThreads(list);
@@ -196,7 +201,7 @@ export default function ConversationRecords({
     } finally {
       if (isCurrent()) setListLoading(false);
     }
-  }, [agentId, t, listGate]);
+  }, [agentId, accountScope, t, listGate]);
 
   const resetHistoryState = useCallback(() => {
     setMessages([]);
@@ -227,11 +232,16 @@ export default function ConversationRecords({
   }, [agentId, loadThreads]);
 
   const fetchThreadHistory = useCallback(
-    async (threadId: string, offset: number) => {
-      const history = await octopThreadsApi.history(agentId, threadId, {
-        limit: CHAT_HISTORY_PAGE_SIZE,
-        offset,
-      });
+    async (threadId: string, offset: number, threadAgentId?: string) => {
+      // 账号级列表里的会话带着它自己的专家：读取历史要用那个专家。
+      const history = await octopThreadsApi.history(
+        threadAgentId || agentId,
+        threadId,
+        {
+          limit: CHAT_HISTORY_PAGE_SIZE,
+          offset,
+        },
+      );
       return {
         messages: (history.messages ?? []) as HistoryMessage[],
         hasMore: Boolean(history.has_more),
@@ -248,7 +258,11 @@ export default function ConversationRecords({
       setHistoryLoading(true);
       resetHistoryState();
       try {
-        const page = await fetchThreadHistory(thread.thread_id, 0);
+        const page = await fetchThreadHistory(
+          thread.thread_id,
+          0,
+          accountScope ? thread.agent_id : undefined,
+        );
         setMessages(page.messages);
         setHistoryHasMore(page.hasMore);
         setHistoryNextOffset(page.nextOffset);
@@ -283,6 +297,7 @@ export default function ConversationRecords({
       const page = await fetchThreadHistory(
         selectedThread.thread_id,
         historyNextOffset,
+        accountScope ? selectedThread.agent_id : undefined,
       );
       setMessages((prev) => [...page.messages, ...prev]);
       setHistoryHasMore(page.hasMore);
