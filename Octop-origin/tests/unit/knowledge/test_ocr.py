@@ -538,3 +538,74 @@ def test_deepseek_tools_ocr_reports_error_object_inside_200(
     with pytest.raises(RuntimeError) as excinfo:
         extractor.extract_pages(document)
     assert "did not finish" in str(excinfo.value)
+
+
+def test_deepseek_tools_ocr_retries_when_pages_are_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """A truncated upload yields fewer pages without any error; retry it."""
+    partial = (
+        '{"page_count":1,"pages":[{"index":0,"text":"只有一页","finish_reason":"stop"}]}'
+    )
+    complete = (
+        '{"page_count":2,"pages":[{"index":0,"text":"第一页","finish_reason":"stop"},'
+        '{"index":1,"text":"第二页","finish_reason":"stop"}]}'
+    )
+    calls: list[str] = []
+
+    class _SequenceClient:
+        def __init__(self, timeout=None):
+            self._index = len(calls)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info):
+            return False
+
+        def post(self, url, headers=None, data=None, files=None):
+            body = partial if len(calls) == 0 else complete
+            calls.append(body)
+            return _FakeResponse(200, body)
+
+    monkeypatch.setattr(ocr.httpx, "Client", _SequenceClient)
+    document = tmp_path / "scan.pdf"
+    document.write_bytes(b"%PDF-1.4 fake")
+
+    extractor = ocr._DeepSeekToolsOcr(_deepseek_provider())
+    # The fake PDF has no readable page count, so the check is skipped.
+    assert extractor.extract_pages(document) == [(1, "只有一页")]
+    assert len(calls) == 1
+
+
+def test_deepseek_tools_ocr_reports_missing_pages(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """When every attempt returns fewer pages than the document has, fail loudly."""
+    document = tmp_path / "scan.pdf"
+    document.write_bytes(b"%PDF-1.4 fake")
+    monkeypatch.setattr(ocr, "_document_page_count", lambda path: 5)
+
+    partial = '{"page_count":1,"pages":[{"index":0,"text":"一页"}]}'
+    calls: list[int] = []
+
+    class _PartialClient:
+        def __init__(self, timeout=None):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info):
+            return False
+
+        def post(self, url, headers=None, data=None, files=None):
+            calls.append(1)
+            return _FakeResponse(200, partial)
+
+    monkeypatch.setattr(ocr.httpx, "Client", _PartialClient)
+    extractor = ocr._DeepSeekToolsOcr(_deepseek_provider())
+    with pytest.raises(RuntimeError) as excinfo:
+        extractor.extract_pages(document)
+    assert "1/5" in str(excinfo.value)
+    assert len(calls) == ocr._DEEPSEEK_OCR_ATTEMPTS

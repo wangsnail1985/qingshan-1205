@@ -33,6 +33,27 @@ _DEEPSEEK_OCR_HOST = "api.deepseek.com"
 _DEEPSEEK_OCR_PURPOSE = "text_recognition"
 _DEEPSEEK_OCR_TIMEOUT_SECONDS = 180.0
 _DEEPSEEK_OCR_MAX_BYTES = 100 * 1024 * 1024
+_DEEPSEEK_OCR_ATTEMPTS = 3
+
+
+def _document_page_count(path: Path) -> int | None:
+    """Number of pages in *path*, or ``None`` when it cannot be determined.
+
+    Used to detect a truncated upload: the OCR service recognises only the
+    pages it received and reports no error for the missing ones.
+    """
+    if path.suffix.lower() != ".pdf":
+        return None
+    try:
+        import pymupdf
+
+        document = pymupdf.open(path)
+        try:
+            return int(document.page_count)
+        finally:
+            document.close()
+    except Exception:  # noqa: BLE001 - an unknown page count is not fatal
+        return None
 
 # One OCR unit: ``(page_number, text)``. ``None`` marks a non-paginated image.
 OcrPageText = tuple[int | None, str]
@@ -333,39 +354,57 @@ class _DeepSeekToolsOcr:
             raise RuntimeError("OCR 文件超过 100 MiB 上限")
         files = {"file": (path.name, data, "application/octet-stream")}
         headers = {"Authorization": f"Bearer {self._api_key}"}
-        with httpx.Client(timeout=_DEEPSEEK_OCR_TIMEOUT_SECONDS) as client:
-            response = client.post(
-                self._endpoint(),
-                headers=headers,
-                data={"purpose": _DEEPSEEK_OCR_PURPOSE},
-                files=files,
-            )
-        # The service keeps the connection alive with newlines while it works;
-        # the body is one JSON object once the recognition finishes.
-        try:
-            payload = json.loads(response.text.strip() or "{}")
-        except json.JSONDecodeError as exc:
-            raise RuntimeError("OCR 服务返回了无法解析的内容") from exc
-        if response.status_code >= 400 or (
-            isinstance(payload, dict) and payload.get("error")
-        ):
-            self._raise_for_error(response.status_code, payload)
-        pages = payload.get("pages") if isinstance(payload, dict) else None
-        if not isinstance(pages, list):
-            raise RuntimeError("OCR 服务未返回分页结果")
-        units: list[OcrPageText] = []
-        for page in pages:
-            if not isinstance(page, dict):
+        expected = _document_page_count(path)
+        last_error: RuntimeError | None = None
+        for _attempt in range(_DEEPSEEK_OCR_ATTEMPTS):
+            with httpx.Client(timeout=_DEEPSEEK_OCR_TIMEOUT_SECONDS) as client:
+                response = client.post(
+                    self._endpoint(),
+                    headers=headers,
+                    data={"purpose": _DEEPSEEK_OCR_PURPOSE},
+                    files=files,
+                )
+            # The service keeps the connection alive with newlines while it
+            # works; the body is one JSON object once the recognition finishes.
+            try:
+                payload = json.loads(response.text.strip() or "{}")
+            except json.JSONDecodeError as exc:
+                raise RuntimeError("OCR 服务返回了无法解析的内容") from exc
+            if response.status_code >= 400 or (
+                isinstance(payload, dict) and payload.get("error")
+            ):
+                self._raise_for_error(response.status_code, payload)
+            pages = payload.get("pages") if isinstance(payload, dict) else None
+            if not isinstance(pages, list):
+                raise RuntimeError("OCR 服务未返回分页结果")
+            units: list[OcrPageText] = []
+            for page in pages:
+                if not isinstance(page, dict):
+                    continue
+                text = str(page.get("text") or "").strip()
+                if not text:
+                    continue
+                index = page.get("index")
+                number = int(index) + 1 if isinstance(index, int) else None
+                units.append((number, text))
+            if not units:
+                raise RuntimeError("OCR 未识别出任何文本")
+            if expected and len(units) < expected:
+                # A truncated upload makes the service recognise only the pages
+                # it received, and it reports no error. Indexing the partial
+                # document would silently drop pages, so retry and then fail.
+                last_error = RuntimeError(
+                    f"OCR 仅返回 {len(units)}/{expected} 页（上传可能被截断）"
+                )
+                logger.warning(
+                    "DeepSeek OCR returned %d of %d pages for %s; retrying",
+                    len(units),
+                    expected,
+                    path.name,
+                )
                 continue
-            text = str(page.get("text") or "").strip()
-            if not text:
-                continue
-            index = page.get("index")
-            number = int(index) + 1 if isinstance(index, int) else None
-            units.append((number, text))
-        if not units:
-            raise RuntimeError("OCR 未识别出任何文本")
-        return units
+            return units
+        raise last_error or RuntimeError("OCR 识别失败")
 
     def __call__(self, path: Path) -> str:
         return "\n\n".join(text for _page_no, text in self.extract_pages(path))
