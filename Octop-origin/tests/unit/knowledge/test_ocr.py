@@ -402,3 +402,139 @@ def test_remote_ocr_skips_failed_page_but_keeps_good_pages(
     extractor = ocr._RemoteOcr(SimpleNamespace(), "vision")
 
     assert extractor.extract_pages(pdf) == [(1, "第1页正文"), (3, "第3页正文")]
+
+
+def _deepseek_provider(**overrides):
+    row = {
+        "id": 1,
+        "name": "DeepSeek",
+        "base_url": "https://api.deepseek.com/v1",
+        "api_key": "sk-test",
+        "enabled": True,
+        "kind": "openai",
+        "extra_json": "{}",
+    }
+    row.update(overrides)
+    return SimpleNamespace(**row)
+
+
+def test_detects_deepseek_ocr_provider_by_host() -> None:
+    assert ocr.is_deepseek_ocr_provider(_deepseek_provider()) is True
+    assert (
+        ocr.is_deepseek_ocr_provider(
+            _deepseek_provider(base_url="https://maas.qianwenaiapi.com/compatible-mode/v1")
+        )
+        is False
+    )
+    assert ocr.is_deepseek_ocr_provider(None) is False
+
+
+def test_remote_ready_accepts_deepseek_without_vision_model() -> None:
+    """DeepSeek's OCR endpoint needs no model id, so a reachable provider is enough."""
+    assert ocr._remote_ready(_deepseek_provider(), "deepseek-ocr") is True
+    # A non-DeepSeek provider still needs a vision-capable model.
+    other = _deepseek_provider(base_url="https://example.test/v1")
+    other.get_models = lambda: [{"id": "text-only", "enabled": True, "input": ["text"]}]
+    assert ocr._remote_ready(other, "text-only") is False
+
+
+def test_remote_ocr_extractor_routes_deepseek_to_tools_endpoint() -> None:
+    extractor = ocr._remote_ocr_extractor(_deepseek_provider(), "deepseek-ocr")
+    assert isinstance(extractor, ocr._DeepSeekToolsOcr)
+    chat = ocr._remote_ocr_extractor(
+        _deepseek_provider(base_url="https://example.test/v1"), "some-vl"
+    )
+    assert isinstance(chat, ocr._RemoteOcr)
+
+
+class _FakeResponse:
+    def __init__(self, status_code: int, text: str) -> None:
+        self.status_code = status_code
+        self.text = text
+
+
+class _FakeClient:
+    def __init__(self, response: _FakeResponse, recorder: dict) -> None:
+        self._response = response
+        self._recorder = recorder
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+    def post(self, url, headers=None, data=None, files=None):
+        self._recorder["url"] = url
+        self._recorder["headers"] = headers
+        self._recorder["data"] = data
+        self._recorder["files"] = files
+        return self._response
+
+
+def test_deepseek_tools_ocr_parses_pages(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    payload = (
+        "\n\n"
+        '{"id":"ocr-1","object":"ocr.result","page_count":2,"pages":['
+        '{"index":0,"text":"第一页","finish_reason":"stop"},'
+        '{"index":1,"text":"第二页","finish_reason":"stop"}]}'
+    )
+    recorder: dict = {}
+
+    def fake_client(timeout=None):
+        return _FakeClient(_FakeResponse(200, payload), recorder)
+
+    monkeypatch.setattr(ocr.httpx, "Client", fake_client)
+    document = tmp_path / "scan.pdf"
+    document.write_bytes(b"%PDF-1.4 fake")
+
+    extractor = ocr._DeepSeekToolsOcr(_deepseek_provider())
+    units = extractor.extract_pages(document)
+
+    assert units == [(1, "第一页"), (2, "第二页")]
+    assert recorder["url"] == "https://api.deepseek.com/v1/tools/ocr"
+    assert recorder["data"] == {"purpose": "text_recognition"}
+    assert recorder["files"]["file"][0] == "scan.pdf"
+    assert recorder["headers"]["Authorization"] == "Bearer sk-test"
+
+
+def test_deepseek_tools_ocr_maps_service_errors(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    document = tmp_path / "scan.pdf"
+    document.write_bytes(b"%PDF-1.4 fake")
+
+    cases = [
+        (402, "{}", "余额不足"),
+        (413, "{}", "100 MiB"),
+        (429, "{}", "并发"),
+        (400, '{"error":{"message":"The file is password-protected"}}', "password-protected"),
+    ]
+    for status, body, needle in cases:
+        recorder: dict = {}
+
+        def fake_client(timeout=None, _status=status, _body=body, _recorder=recorder):
+            return _FakeClient(_FakeResponse(_status, _body), _recorder)
+
+        monkeypatch.setattr(ocr.httpx, "Client", fake_client)
+        extractor = ocr._DeepSeekToolsOcr(_deepseek_provider())
+        with pytest.raises(RuntimeError) as excinfo:
+            extractor.extract_pages(document)
+        assert needle in str(excinfo.value)
+
+
+def test_deepseek_tools_ocr_reports_error_object_inside_200(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    body = '{"error":{"message":"OCR did not finish in time"}}'
+    recorder: dict = {}
+
+    def fake_client(timeout=None):
+        return _FakeClient(_FakeResponse(200, body), recorder)
+
+    monkeypatch.setattr(ocr.httpx, "Client", fake_client)
+    document = tmp_path / "scan.pdf"
+    document.write_bytes(b"%PDF-1.4 fake")
+
+    extractor = ocr._DeepSeekToolsOcr(_deepseek_provider())
+    with pytest.raises(RuntimeError) as excinfo:
+        extractor.extract_pages(document)
+    assert "did not finish" in str(excinfo.value)

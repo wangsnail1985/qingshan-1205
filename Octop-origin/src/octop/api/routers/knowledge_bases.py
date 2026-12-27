@@ -53,6 +53,7 @@ from octop.infra.knowledge.jobs import enqueue_index_document, reindex_all_docum
 from octop.infra.knowledge.ocr import (
     ensure_ocr_deps_async,
     get_ocr_capability,
+    is_deepseek_ocr_provider,
     set_ocr_settings,
     validate_ocr_settings,
 )
@@ -605,6 +606,17 @@ async def ocr_options(
     remote = []
     for provider in server.services.provider_repo.list_all():
         if not provider.enabled or not provider.api_key or not provider.base_url:
+            continue
+        if is_deepseek_ocr_provider(provider):
+            # DeepSeek's dedicated OCR endpoint needs no model id; a reachable
+            # provider is enough.
+            remote.append(
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "models": [{"id": "deepseek-ocr", "name": "DeepSeek OCR (tools/ocr)"}],
+                }
+            )
             continue
         models = [
             {"id": str(model["id"]), "name": str(model.get("name") or model["id"])}

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+import httpx
 from langchain_core.messages import HumanMessage
 
 from octop.infra.agents.providers.model_flags import is_chat_eligible_model, is_vision_model
@@ -23,6 +24,15 @@ from octop.infra.utils.runtime_packages import PackageInstallSpec, install_packa
 logger = logging.getLogger(__name__)
 
 OCR_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+
+# DeepSeek exposes a dedicated OCR endpoint (``POST /v1/tools/ocr``) that
+# uploads the document itself and answers with per-page text. It takes no
+# model id and sends no image payload, so it is both faster than the chat
+# endpoints and immune to their image-modality handling.
+_DEEPSEEK_OCR_HOST = "api.deepseek.com"
+_DEEPSEEK_OCR_PURPOSE = "text_recognition"
+_DEEPSEEK_OCR_TIMEOUT_SECONDS = 180.0
+_DEEPSEEK_OCR_MAX_BYTES = 100 * 1024 * 1024
 
 # One OCR unit: ``(page_number, text)``. ``None`` marks a non-paginated image.
 OcrPageText = tuple[int | None, str]
@@ -170,6 +180,10 @@ def _provider_for_config(provider_repo: Any, config: OcrConfig) -> Any | None:
 def _remote_ready(provider: Any | None, model_id: str) -> bool:
     if not (provider and provider.enabled and provider.api_key and provider.base_url and model_id):
         return False
+    if _is_deepseek_provider(provider):
+        # DeepSeek's dedicated OCR endpoint takes no model id; the provider
+        # being reachable is all it needs.
+        return True
     return any(
         str(model.get("id") or "").strip() == model_id
         and is_chat_eligible_model(
@@ -264,6 +278,110 @@ def validate_ocr_settings(
     return OcrConfig(enabled, selected_backend, selected_model, selected_provider_id)
 
 
+def is_deepseek_ocr_provider(provider: Any) -> bool:
+    """True when *provider* points at DeepSeek's own API host."""
+    if provider is None:
+        return False
+    base = str(getattr(provider, "base_url", "") or "").lower()
+    return _DEEPSEEK_OCR_HOST in base
+
+
+# Backwards-compatible alias for internal callers.
+_is_deepseek_provider = is_deepseek_ocr_provider
+
+
+class _DeepSeekToolsOcr:
+    """DeepSeek's dedicated OCR endpoint (``POST {base}/tools/ocr``).
+
+    The document is uploaded as-is and the service answers with one text unit
+    per page. Unlike the chat-based OCR it needs no model id and never sends a
+    rendered page image, so a scanned PDF is recognised in a single request.
+    """
+
+    def __init__(self, provider: Any) -> None:
+        self._base_url = str(getattr(provider, "base_url", "") or "").rstrip("/")
+        self._api_key = str(getattr(provider, "api_key", "") or "")
+
+    def _endpoint(self) -> str:
+        base = self._base_url or "https://api.deepseek.com/v1"
+        if not base.endswith("/v1"):
+            base = f"{base}/v1"
+        return f"{base}/tools/ocr"
+
+    @staticmethod
+    def _raise_for_error(status: int, payload: Any) -> None:
+        message = ""
+        if isinstance(payload, dict):
+            error = payload.get("error")
+            if isinstance(error, dict):
+                message = str(error.get("message") or "")
+        if status == 402:
+            raise RuntimeError("OCR 服务余额不足，请检查 DeepSeek 账户余额")
+        if status == 413:
+            raise RuntimeError("OCR 文件超过 100 MiB 上限")
+        if status == 429:
+            raise RuntimeError("OCR 并发已达上限，请稍后重试")
+        if status in (408, 504):
+            raise RuntimeError("OCR 识别超时，请拆分文件后重试")
+        if status == 400:
+            raise RuntimeError(message or "OCR 无法处理该文件（可能设有打开密码或格式不支持）")
+        raise RuntimeError(message or f"OCR 服务返回错误（HTTP {status}）")
+
+    def extract_pages(self, path: Path) -> list[OcrPageText]:
+        data = path.read_bytes()
+        if len(data) > _DEEPSEEK_OCR_MAX_BYTES:
+            raise RuntimeError("OCR 文件超过 100 MiB 上限")
+        files = {"file": (path.name, data, "application/octet-stream")}
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        with httpx.Client(timeout=_DEEPSEEK_OCR_TIMEOUT_SECONDS) as client:
+            response = client.post(
+                self._endpoint(),
+                headers=headers,
+                data={"purpose": _DEEPSEEK_OCR_PURPOSE},
+                files=files,
+            )
+        # The service keeps the connection alive with newlines while it works;
+        # the body is one JSON object once the recognition finishes.
+        try:
+            payload = json.loads(response.text.strip() or "{}")
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("OCR 服务返回了无法解析的内容") from exc
+        if response.status_code >= 400 or (
+            isinstance(payload, dict) and payload.get("error")
+        ):
+            self._raise_for_error(response.status_code, payload)
+        pages = payload.get("pages") if isinstance(payload, dict) else None
+        if not isinstance(pages, list):
+            raise RuntimeError("OCR 服务未返回分页结果")
+        units: list[OcrPageText] = []
+        for page in pages:
+            if not isinstance(page, dict):
+                continue
+            text = str(page.get("text") or "").strip()
+            if not text:
+                continue
+            index = page.get("index")
+            number = int(index) + 1 if isinstance(index, int) else None
+            units.append((number, text))
+        if not units:
+            raise RuntimeError("OCR 未识别出任何文本")
+        return units
+
+    def __call__(self, path: Path) -> str:
+        return "\n\n".join(text for _page_no, text in self.extract_pages(path))
+
+
+def _remote_ocr_extractor(provider: Any, model: str) -> Any:
+    """Pick the OCR client for *provider*.
+
+    DeepSeek's own API hosts a dedicated OCR endpoint; every other provider
+    goes through the chat endpoint with one rendered page per request.
+    """
+    if _is_deepseek_provider(provider):
+        return _DeepSeekToolsOcr(provider)
+    return _RemoteOcr(provider, model)
+
+
 def require_ocr_extractor(services: Any) -> OcrExtractor:
     config = load_ocr_config(services.settings_repo.get)
     if not config.enabled:
@@ -275,7 +393,7 @@ def require_ocr_extractor(services: Any) -> OcrExtractor:
     provider = _provider_for_config(services.provider_repo, config)
     if not _remote_ready(provider, config.model):
         raise RuntimeError("knowledge remote OCR provider is not ready")
-    return _RemoteOcr(provider, config.model)
+    return _remote_ocr_extractor(provider, config.model)
 
 
 def optional_ocr_extractor(services: Any) -> OcrExtractor | None:
@@ -305,7 +423,8 @@ def optional_ocr_page_extractor(services: Any) -> OcrPagesExtractor | None:
         provider = _provider_for_config(services.provider_repo, config)
         if not _remote_ready(provider, config.model):
             raise RuntimeError("knowledge remote OCR provider is not ready")
-        return _RemoteOcr(provider, config.model).extract_pages(path)
+        extractor = _remote_ocr_extractor(provider, config.model)
+        return extractor.extract_pages(path)
 
     return extract
 
