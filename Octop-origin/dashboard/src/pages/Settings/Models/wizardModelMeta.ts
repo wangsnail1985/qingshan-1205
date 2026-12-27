@@ -27,7 +27,17 @@ function inferInputModalities(id: string, explicit?: string[]): string[] {
   if (
     lower.includes("-vl") ||
     lower.includes("vision") ||
-    lower.includes("-image")
+    lower.includes("-image") ||
+    // Keep the hints in sync with the backend ``is_vision_model`` check
+    // (``model_flags.py``). A mismatch is silent and fatal for image input:
+    // the harness strips ``image_url`` from the request when the model's
+    // declared ``input`` lacks "image", so the model answers "no image was
+    // attached" and every page of an OCR job comes back empty.
+    lower.includes("ocr") ||
+    lower.includes("gpt-4o") ||
+    lower.includes("gpt-4.1") ||
+    lower.includes("claude-3") ||
+    lower.includes("gemini")
   ) {
     input.add("image");
   }

@@ -8,6 +8,7 @@ from octop.infra.agents.providers.model_flags import (
     is_chat_eligible_model,
     is_embedding_model,
     is_vision_model,
+    with_vision_modality,
 )
 from octop.infra.agents.providers.resolved import list_resolved_models
 
@@ -216,3 +217,34 @@ def test_list_resolved_models_skips_purpose_embedding_provider() -> None:
     ]
     resolved = list_resolved_models(providers)
     assert [r["model"] for r in resolved] == ["gpt-4o-mini"]
+
+
+def test_ocr_model_counts_as_vision() -> None:
+    """A vision model recognised by name must also declare the image modality.
+
+    The harness strips ``image_url`` blocks from a request whose model config
+    does not declare ``image``; a mismatch with ``is_vision_model`` therefore
+    silently breaks every image-based call (knowledge OCR included).
+    """
+    assert is_vision_model({"id": "qwen3.5-ocr", "input": ["text"]}) is True
+
+    enriched = with_vision_modality({"id": "qwen3.5-ocr", "input": ["text"]})
+    assert enriched["input"] == ["text", "image"]
+
+
+def test_with_vision_modality_keeps_declared_image() -> None:
+    model = {"id": "qwen3.5-ocr", "input": ["text", "image"]}
+    assert with_vision_modality(model) == model
+
+
+def test_with_vision_modality_leaves_text_models_alone() -> None:
+    model = {"id": "qwen3.7-plus", "input": ["text"]}
+    assert with_vision_modality(model) == model
+    plain = {"id": "qwen3.7-plus"}
+    assert with_vision_modality(plain) == plain
+
+
+def test_with_vision_modality_does_not_mutate_input() -> None:
+    model = {"id": "qwen-vl-ocr", "input": ["text"]}
+    with_vision_modality(model)
+    assert model["input"] == ["text"]

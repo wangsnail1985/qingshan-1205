@@ -14,6 +14,7 @@ from octop.infra.agents.providers.headers import (
     session_header_for_provider,
 )
 from octop.infra.agents.providers.model_flags import (
+    VISION_NAME_HINTS,
     is_chat_eligible_model,
     is_local_runtime_provider,
     is_vision_model,
@@ -235,15 +236,7 @@ def _infer_model_input_modalities(
     lower = model_id.lower()
     inputs: set[str] = set(explicit or ["text"])
     inputs.add("text")
-    if (
-        "-vl" in lower
-        or "vision" in lower
-        or "-image" in lower
-        or "gpt-4o" in lower
-        or "gpt-4.1" in lower
-        or "claude-3" in lower
-        or "gemini" in lower
-    ):
+    if any(hint in lower for hint in VISION_NAME_HINTS):
         inputs.add("image")
     if "audio" in lower or "whisper" in lower:
         inputs.add("audio")

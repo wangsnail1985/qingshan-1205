@@ -13,6 +13,7 @@ import httpx
 
 from octop.infra.agents.providers import KIND_TO_PROTOCOL
 from octop.infra.agents.providers.headers import assemble_provider_headers
+from octop.infra.agents.providers.model_flags import with_vision_modality
 from octop.infra.agents.providers.magpie import is_magpie_provider, magpie_catalog_model
 from octop.infra.agents.providers.presets import load_provider_presets
 
@@ -62,11 +63,16 @@ def build_probe_chat_model(
         probe=True,
     )
     models = row.get_models() if hasattr(row, "get_models") else []
-    mid = model_id or (models[0]["id"] if models else "gpt-4o-mini")
+    mid = model_id or (models[0]["id"] if models else "gpt-4o-minai")
     entry = next((m for m in models if m.get("id") == mid), None)
     model_data = dict(entry) if isinstance(entry, dict) else {}
     model_data["id"] = mid
     model_data.setdefault("name", mid)
+    # A vision model stored as text-only would have its ``image_url`` blocks
+    # stripped by the harness, so the model answers "no image was attached"
+    # and the caller sees an empty page. Declare the image modality whenever
+    # the model is vision-capable.
+    model_data = with_vision_modality(model_data)
     if api_mode is not None:
         model_data["api_mode"] = api_mode
     if api_fallback is not None:

@@ -138,27 +138,55 @@ def is_embedding_model(
     return is_onnx_local_provider(provider_name, provider_api_key=provider_api_key)
 
 
+#: Name fragments that mark a model as image-capable. Shared by every
+#: modality check so the backend, the provider store, the probe path and the
+#: dashboard agree: a mismatch is silent and fatal for image input.
+VISION_NAME_HINTS: tuple[str, ...] = (
+    "-vl",
+    "vision",
+    "-image",
+    "ocr",
+    "gpt-4o",
+    "gpt-4.1",
+    "claude-3",
+    "gemini",
+)
+
+
+def _declares_image(model: dict[str, Any]) -> bool:
+    raw_input = model.get("input")
+    return isinstance(raw_input, list) and any(
+        str(modality).strip().lower() == "image" for modality in raw_input
+    )
+
+
 def is_vision_model(model: dict[str, Any]) -> bool:
     """True when a model entry declares or conventionally supports image input."""
-    model_id = str(model.get("id") or "").strip().lower()
-    raw_input = model.get("input")
-    if isinstance(raw_input, list) and any(
-        str(modality).strip().lower() == "image" for modality in raw_input
-    ):
+    if _declares_image(model):
         return True
-    return any(
-        hint in model_id
-        for hint in (
-            "-vl",
-            "vision",
-            "-image",
-            "ocr",
-            "gpt-4o",
-            "gpt-4.1",
-            "claude-3",
-            "gemini",
-        )
-    )
+    model_id = str(model.get("id") or "").strip().lower()
+    return any(hint in model_id for hint in VISION_NAME_HINTS)
+
+
+def with_vision_modality(model: dict[str, Any]) -> dict[str, Any]:
+    """Return *model* with the ``image`` modality declared when it is vision-capable.
+
+    The harness strips ``image_url`` blocks from a request whose model config
+    does not declare ``image``, so a vision model stored as text-only answers
+    "no image was attached" and every page of an OCR job comes back empty —
+    with no error anywhere. Callers that build a model config from a stored
+    row pass it through this helper so the declared modalities match
+    :func:`is_vision_model`.
+    """
+    if not is_vision_model(model) or _declares_image(model):
+        return model
+    declared = model.get("input")
+    modalities = [m for m in (declared or []) if isinstance(m, str)]
+    if "text" not in modalities:
+        modalities.insert(0, "text")
+    updated = dict(model)
+    updated["input"] = [*modalities, "image"]
+    return updated
 
 
 def is_chat_eligible_model(
